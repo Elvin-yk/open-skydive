@@ -4,7 +4,9 @@ export function tokenCounts(usage) {
   const input = usage?.input_tokens ?? usage?.prompt_tokens
   const output = usage?.output_tokens ?? usage?.completion_tokens
   if (![input, output, input + output].every((n) => Number.isSafeInteger(n) && n >= 0)) return null
-  return { input, output }
+  const reasoning =
+    usage?.completion_tokens_details?.reasoning_tokens ?? usage?.output_tokens_details?.reasoning_tokens
+  return Number.isSafeInteger(reasoning) && reasoning >= 0 ? { input, output, reasoning } : { input, output }
 }
 
 export class Activity {
@@ -45,8 +47,16 @@ export class Activity {
     }))
     const count = (key) => requests.reduce((n, r) => n + (r.usage?.[key] ?? 0), 0)
     const input = count('input'),
-      output = count('output')
+      output = count('output'),
+      reasoning = count('reasoning')
+    const hasReasoning = requests.some((r) => r.usage?.reasoning != null)
     const reported = requests.filter((r) => r.usage).length
+    const tokens =
+      reported || !requests.length
+        ? hasReasoning
+          ? { input, output, reasoning, total: input + output }
+          : { input, output, total: input + output }
+        : null
     return {
       route: this.route,
       elapsedMs: Math.round(now - this.start),
@@ -57,7 +67,7 @@ export class Activity {
       actingMs: total('running'),
       requests,
       steps,
-      tokens: reported || !requests.length ? { input, output, total: input + output } : null,
+      tokens,
       reported,
     }
   }

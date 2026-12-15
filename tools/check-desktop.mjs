@@ -93,7 +93,7 @@ try {
     await $('#mode').selectOption('vision')
     assert.match(await $('#notice').innerText(), /No images|不发送图片/)
     await $('#apply').click()
-    assert.equal(await $('#model').innerText(), 'deepseek-v4.1-flash')
+    assert.equal(await $('#model').innerText(), process.env.SKYDIVE_MODEL || 'deepseek-v4.1-flash')
     console.log('Model switching and per-mode screen consent passed')
   }
   if (process.env.SKYDIVE_TEST_MODEL === '1') {

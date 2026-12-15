@@ -23,7 +23,8 @@
     "benchmark:speech": "node tools/benchmark-speech.mjs",
     "package:linux": "node tools/package-desktop.mjs",
     "demo:workflow": "node tools/demo-workflow.mjs",
-    "test:x11": "node tools/check-x11.mjs"
+    "test:x11": "node tools/check-x11.mjs",
+    "test:pk": "node tools/pk-x11.mjs"
   },
   "dependencies": {
     "koffi": "3.5.0",

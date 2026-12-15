@@ -166,6 +166,7 @@ export function describe(a) {
 
 export function needsReview(a, config) {
   if (!config.desktop || visibleOnly.has(a.name)) return false
+  if (config.autoApprove === true) return false
   if (a.review) return true
   // Even after opting in to fast navigation, keystrokes and text are always reviewed.
   return (

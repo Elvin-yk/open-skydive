@@ -1,4 +1,5 @@
 import { ocrTarget, parseResult } from '../src/actions.mjs'
+import { chatThinkingOptions, extractChatContent, isDeepSeekFlash } from './config.mjs'
 import { bindTextClick } from './ocr.mjs'
 import { instructions, requestText } from './vision.mjs'
 
@@ -18,8 +19,13 @@ export function screenRows(targets) {
 
 export async function textPlan(config, task, labels, signal, send = fetch) {
   if (!config.token) throw Error('Missing model key')
-  const url = new URL(config.responses)
-  url.pathname = url.pathname.replace(/responses$/, 'chat/completions')
+  const url = config.chatCompletions
+    ? new URL(config.chatCompletions)
+    : (() => {
+        const u = new URL(config.responses)
+        u.pathname = u.pathname.replace(/responses$/, 'chat/completions')
+        return u
+      })()
   const input = JSON.parse(requestText(task))
   const targets = labels
     ? Object.fromEntries(labels.map((b, i) => ['t' + i, b]))
@@ -54,15 +60,14 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
     )
     input.lastAction = input.completedActions.at(-1)
   }
+  const { thinkingEnabled, extra } = chatThinkingOptions(config)
   const req = {
     model: config.model,
     stream: false,
-    temperature: 0,
-    max_tokens: config.model === 'deepseek-v4.1-flash' ? 1400 : 760,
-    ...(config.model === 'deepseek-v4.1-flash'
-      ? { thinking: { type: 'disabled' }, reasoning_effort: 'none' }
-      : {}),
-    response_format: { type: 'json_object' },
+    ...(thinkingEnabled ? {} : { temperature: 0 }),
+    max_tokens: thinkingEnabled ? 2400 : isDeepSeekFlash(config.model) ? 1400 : 760,
+    ...extra,
+    ...(config.jsonFormat === false ? {} : { response_format: { type: 'json_object' } }),
     messages: [
       {
         role: 'system',
@@ -86,7 +91,7 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
         headers: { Authorization: 'Bearer ' + config.token, 'Content-Type': 'application/json' },
         body: JSON.stringify(req),
         redirect: 'error',
-        signal: AbortSignal.any([signal, AbortSignal.timeout(attempt ? 35000 : 20000)]),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(attempt ? 45000 : thinkingEnabled ? 35000 : 20000)]),
       })
     } catch {
       signal.throwIfAborted()
@@ -102,7 +107,7 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
     req.max_tokens *= 2
   }
   if (choice?.finish_reason && choice.finish_reason !== 'stop') throw Error('Incomplete model response')
-  const plan = resolveTextActions(choice?.message?.content, targets)
+  const plan = resolveTextActions(extractChatContent(choice?.message), targets)
   return labels ? plan.map((a) => bindTextClick(a, labels)) : plan
 }
 

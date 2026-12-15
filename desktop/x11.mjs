@@ -38,6 +38,8 @@ export function openX11({ clipboard }, display) {
   const rootWindow = x.func('unsigned long XDefaultRootWindow(void *)')
   const getFocus = x.func('int XGetInputFocus(void *, _Out_ unsigned long *, _Out_ int *)')
   const setFocus = x.func('int XSetInputFocus(void *, unsigned long, int, unsigned long)')
+  const internAtom = x.func('unsigned long XInternAtom(void *, const char *, int)')
+  const selectionOwner = x.func('unsigned long XGetSelectionOwner(void *, unsigned long)')
   const move = test.func('int XTestFakeMotionEvent(void *, int, int, int, unsigned long)')
   const button = test.func('int XTestFakeButtonEvent(void *, unsigned int, int, unsigned long)')
   const keyboard = test.func('int XTestFakeKeyEvent(void *, unsigned int, int, unsigned long)')
@@ -48,6 +50,8 @@ export function openX11({ clipboard }, display) {
   const escape = scanCode('escape')
   const flush = () => sync(connection, 0)
   const scale = display.scaleFactor
+  const cmAtom = internAtom(connection, '_NET_WM_CM_S0', 0)
+  const composited = cmAtom ? Boolean(selectionOwner(connection, cmAtom)) : false
   function key(name) {
     const codes = name.split('+').map(scanCode)
     if (codes.some((c) => !c)) throw Error('当前键盘布局不支持此快捷键')
@@ -59,6 +63,7 @@ export function openX11({ clipboard }, display) {
     }
   }
   return {
+    composited,
     close: () => close(connection),
     foreground() {
       const id = [0]

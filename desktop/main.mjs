@@ -12,7 +12,7 @@ import { Control } from './control.mjs'
 import { loadConfig, modelMenu, selectModel } from './config.mjs'
 import { recognize, resolveLabel } from './ocr.mjs'
 import { textPlan } from './text-model.mjs'
-import { infer } from './vision.mjs'
+import { boundFrames, infer } from './vision.mjs'
 import { Live } from './realtime.mjs'
 import { modelFiles } from './speech.mjs'
 
@@ -46,6 +46,7 @@ let mic = false,
   frameBusy = false,
   callId = 0,
   voiceRun = 0
+let frameHistory = { task: null, frames: [] }
 const requests = new Map()
 const send = (op, value) => {
   if (win && !win.isDestroyed()) win.webContents.send('event', op, value)
@@ -133,10 +134,16 @@ const host = {
       return live.next(task, frame, signal)
     }
     const inference = performance.now()
+    let visualInput = frame
+    if ((provider.visionApi === 'chat' || provider.api === 'chat') && (provider.maxFrames ?? 1) > 1) {
+      if (frameHistory.task !== session.task) frameHistory = { task: session.task, frames: [] }
+      frameHistory.frames = boundFrames([...frameHistory.frames, frame], provider.maxFrames)
+      visualInput = frameHistory.frames
+    }
     const actions = await infer(
       provider,
       { ...task, controls: control ? undefined : geometry },
-      frame,
+      visualInput,
       signal,
     )
     timing('inference', inference)
@@ -178,6 +185,7 @@ const host = {
 
 const session = new Session(host, (state) => {
   send('state', state)
+  if (['done', 'error', 'idle'].includes(state.phase)) frameHistory = { task: null, frames: [] }
   if (state.phase === 'review' || (!['thinking', 'running'].includes(state.phase) && !live?.speaking))
     send('endCapture')
 })
@@ -197,6 +205,7 @@ function stopMic() {
 
 function dispose() {
   stopMic()
+  frameHistory = { task: null, frames: [] }
   speech.close()
   live?.close()
   live = null
@@ -312,7 +321,11 @@ function makePanel() {
   overlay.setIgnoreMouseEvents(true, { forward: true })
   overlay.setAlwaysOnTop(true, 'pop-up-menu')
   overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
-  overlay.loadFile(join(root, 'ui/overlay.html')).then(() => overlay?.showInactive())
+  // Without an active X11 composite manager (_NET_WM_CM_S0), a transparent
+  // BrowserWindow renders as an opaque black cover over the display.
+  overlay.loadFile(join(root, 'ui/overlay.html')).then(() => {
+    if (control?.driver?.composited !== false) overlay?.showInactive()
+  })
 }
 
 function makeStudio() {
@@ -381,6 +394,7 @@ async function configure(options, notify = true) {
     instructions: String(options.instructions ?? '').slice(0, 1200),
     guide: !!options.guide,
     fastClicks: options.fastClicks === true && options.desktop === true,
+    autoApprove: config.autoApprove === true && options.desktop === true,
   }
   try {
     if (settings.desktop) {
