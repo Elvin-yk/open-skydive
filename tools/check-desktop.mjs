@@ -15,12 +15,19 @@ const flags = [
 ]
 const wav = process.env.SKYDIVE_TEST_WAV
 if (wav) flags.push('--use-file-for-fake-audio-capture=' + resolve(wav) + '%noloop')
-// Tests never need access to a real macOS Keychain.
+// Tests never need access to a real macOS Keychain or Linux GNOME Keyring.
 if (process.platform === 'darwin') flags.push('--use-mock-keychain')
+if (process.platform === 'linux') flags.push('--password-store=basic')
 if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
+const env = { ...process.env }
+if (process.platform === 'linux') {
+  delete env.DBUS_SESSION_BUS_ADDRESS
+  delete env.GNOME_KEYRING_CONTROL
+}
 const app = await _electron.launch({
   executablePath: process.env.SKYDIVE_TEST_EXECUTABLE || createRequire(import.meta.url)('electron'),
   args: process.env.SKYDIVE_TEST_EXECUTABLE ? flags : [...flags, '.'],
+  env,
   timeout: 30000,
 })
 const screenshots = process.env.SKYDIVE_SCREENSHOTS

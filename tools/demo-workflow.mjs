@@ -22,14 +22,17 @@ if (live && process.env.SKYDIVE_TEST_MODEL !== '1')
   throw Error('Set SKYDIVE_TEST_MODEL=1 to run the live quote workflow')
 await mkdir(output, { recursive: true })
 const profile = await mkdtemp(join(tmpdir(), 'skydive-workflow-'))
-const args = ['--disable-gpu', '--disable-dev-shm-usage', '--lang=en-US', '--user-data-dir=' + profile]
+const args = ['--disable-gpu', '--disable-dev-shm-usage', '--password-store=basic', '--lang=en-US', '--user-data-dir=' + profile]
 if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') args.push('--no-sandbox')
 if (!live)
   args.push('--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + wav + '%noloop')
+const env = { ...process.env, LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' }
+delete env.DBUS_SESSION_BUS_ADDRESS
+delete env.GNOME_KEYRING_CONTROL
 const desktop = await _electron.launch({
   executablePath: createRequire(import.meta.url)('electron'),
   args: [...args, fileURLToPath(new URL('../', import.meta.url))],
-  env: { ...process.env, LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' },
+  env,
 })
 const root = fileURLToPath(new URL('fixtures/', import.meta.url))
 const run = (...args) => execFileSync('xdotool', args.map(String)).toString().trim()

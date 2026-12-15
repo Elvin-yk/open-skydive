@@ -55,7 +55,7 @@ const resolvedCfg = loadConfig('.env', childEnv)
 const xdotool = (...args) => execFileSync('xdotool', args.map(String)).toString().trim()
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))
 const tmp = await mkdtemp(join(tmpdir(), 'open-skydive-pk-'))
-const flags = ['--disable-dev-shm-usage', '--disable-gpu', '--lang=en-US', '--user-data-dir=' + tmp]
+const flags = ['--disable-dev-shm-usage', '--disable-gpu', '--password-store=basic', '--lang=en-US', '--user-data-dir=' + tmp]
 if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
 
 const timings = []

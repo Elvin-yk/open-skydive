@@ -15,13 +15,17 @@ const run = (...args) => execFileSync('xdotool', args.map(String), { timeout: 50
 if (run('getdisplaygeometry') !== '1440 900') throw Error('Expected a 1440x900 Xvfb screen')
 
 const tmp = await mkdtemp(join(tmpdir(), 'open-skydive-bench-'))
-const flags = ['--disable-dev-shm-usage', '--disable-gpu', '--user-data-dir=' + tmp]
+const flags = ['--disable-dev-shm-usage', '--disable-gpu', '--password-store=basic', '--user-data-dir=' + tmp]
 if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
+const env = { ...process.env }
+delete env.DBUS_SESSION_BUS_ADDRESS
+delete env.GNOME_KEYRING_CONTROL
 let app
 try {
   app = await _electron.launch({
     executablePath: SKYDIVE_TEST_EXECUTABLE || createRequire(import.meta.url)('electron'),
     args: SKYDIVE_TEST_EXECUTABLE ? flags : [...flags, '.'],
+    env,
   })
   const page = await app.firstWindow()
   await page.waitForSelector('body[data-ready=yes]')
