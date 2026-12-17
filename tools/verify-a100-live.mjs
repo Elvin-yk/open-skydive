@@ -241,10 +241,11 @@ if (part === 'x11') {
 <style>
   *{box-sizing:border-box}
   body{margin:0;display:grid;place-content:center;min-height:100vh;background:#dce9f7;font:20px 'Noto Sans CJK SC',Arial,sans-serif;color:#1e293b}
-  main{width:680px;border-radius:20px;background:#fff;padding:36px;box-shadow:0 16px 48px rgba(30,41,59,.15)}
+  main{width:540px;border-radius:20px;background:#fff;padding:36px;box-shadow:0 16px 48px rgba(30,41,59,.15)}
   h1{margin:0 0 8px;font-size:30px}
   p.sub{margin:0 0 18px;color:#475569;font-size:16px}
-  input{width:100%;padding:16px 18px;font:24px 'Noto Sans CJK SC',Arial,sans-serif;border:2px solid #94a3b8;border-radius:12px}
+  input{width:100%;padding:14px 18px;font:24px 'Noto Sans CJK SC',Arial,sans-serif;border:2px solid #475569;border-radius:12px;text-align:center;color:#0f172a}
+  input::placeholder{color:#334155;opacity:1}
   .row{display:flex;gap:16px;margin-top:22px;align-items:center}
   button{border:0;border-radius:12px;padding:15px 30px;font:20px Arial,sans-serif;cursor:pointer;font-weight:600}
   #save{background:#1d4ed8;color:#fff}
