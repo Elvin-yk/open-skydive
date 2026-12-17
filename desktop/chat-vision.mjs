@@ -61,13 +61,17 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   }
   const headers = { 'Content-Type': 'application/json' }
   if (key) headers.Authorization = 'Bearer ' + key
-  const shortReview = task.reviewing && isDeepSeekTextModel(model)
+  const localEndpoint = isLoopbackUrl(url) || isPrivateNetworkUrl(url)
+  const deepseekModel = isDeepSeekTextModel(model)
+  const shortReview = task.reviewing && deepseekModel
+  const disableThinking = shortReview || (deepseekModel && localEndpoint)
   const prompt = task.reviewing ? reviewerInstructions : instructions
   const body = {
     model,
     temperature: 0,
     max_tokens: shortReview ? 192 : 1400,
-    ...(shortReview && { thinking: { type: 'disabled' } }),
+    ...(disableThinking && { thinking: { type: 'disabled' } }),
+    ...(deepseekModel && localEndpoint && { chat_template_kwargs: { thinking: false } }),
     messages: [
       { role: 'system', content: withScreenshotCoordinates(prompt, task.screenshotSize) },
       {

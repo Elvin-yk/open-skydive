@@ -1116,7 +1116,9 @@ function makePanel() {
   overlay.setIgnoreMouseEvents(true, { forward: true })
   overlay.setAlwaysOnTop(true, 'pop-up-menu')
   overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
-  overlay.loadFile(join(root, 'ui/overlay.html')).then(() => overlay?.showInactive())
+  overlay.loadFile(join(root, 'ui/overlay.html')).then(() => {
+    if (control?.driver?.composited?.() !== false) overlay?.showInactive()
+  })
 }
 
 function makeStudio() {

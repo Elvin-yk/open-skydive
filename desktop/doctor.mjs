@@ -150,7 +150,16 @@ function checkPlatformPermissions(platform, env, systemPreferences, arch) {
 
 function checkModels(config) {
   const ready = []
-  if (config?.deepseekKey) ready.push('DeepSeek Vision')
+  if (
+    config?.deepseekKey ||
+    (config?.deepseekUrl && (isLoopbackUrl(config.deepseekUrl) || isPrivateNetworkUrl(config.deepseekUrl)))
+  ) {
+    ready.push(
+      config?.deepseekUrl
+        ? `DeepSeek Vision (${config.deepseekModel || 'deepseek-flash'} @ ${config.deepseekUrl.origin})`
+        : 'DeepSeek Vision',
+    )
+  }
   if (config?.anthropicKey) ready.push(`Anthropic (${config.anthropicModel || 'claude-sonnet-4-5'})`)
   if (config?.chatUrl && (config.chatKey || isLoopbackUrl(config.chatUrl) || isPrivateNetworkUrl(config.chatUrl)))
     ready.push(`Chat (${config.chatModel || 'local'} @ ${config.chatUrl.origin})`)

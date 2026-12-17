@@ -17,12 +17,19 @@ if (run('getdisplaygeometry') !== '1440 900') throw Error('Expected a 1440x900 X
 
 const tmp = await mkdtemp(join(tmpdir(), 'open-skydive-bench-'))
 const flags = ['--disable-dev-shm-usage', '--disable-gpu', '--user-data-dir=' + tmp]
+if (process.platform === 'linux') flags.push('--password-store=basic')
 if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
+const launchEnv = { ...process.env }
+if (process.platform === 'linux') {
+  delete launchEnv.DBUS_SESSION_BUS_ADDRESS
+  delete launchEnv.GNOME_KEYRING_CONTROL
+}
 let app
 try {
   app = await _electron.launch({
     executablePath: SKYDIVE_TEST_EXECUTABLE || createRequire(import.meta.url)('electron'),
     args: SKYDIVE_TEST_EXECUTABLE ? flags : [...flags, '.'],
+    env: launchEnv,
   })
   const page = await app.firstWindow()
   await openPractice(page)

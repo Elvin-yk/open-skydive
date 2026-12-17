@@ -54,6 +54,10 @@ export function loadConfig(file, env = process.env) {
   const chatModel = customChat
     ? opts.CHAT_MODEL?.trim() || 'qwen2.5vl'
     : opts.OPENROUTER_MODEL?.trim() || 'anthropic/claude-sonnet-4.5'
+  const deepseekUrl = opts.DEEPSEEK_BASE_URL?.trim()
+    ? endpoint(opts.DEEPSEEK_BASE_URL, 'chat/completions')
+    : null
+  const deepseekModel = opts.DEEPSEEK_MODEL?.trim() || 'deepseek-flash'
   return {
     responses,
     ...profile(model),
@@ -61,6 +65,8 @@ export function loadConfig(file, env = process.env) {
     ocrLang: opts.SKYDIVE_OCR_LANG || 'eng',
     token,
     deepseekKey: opts.DEEPSEEK_API_KEY?.trim(),
+    deepseekUrl,
+    deepseekModel,
     anthropicKey,
     anthropicModel,
     chatUrl,
@@ -87,10 +93,16 @@ export function loadConfig(file, env = process.env) {
 const chatReady = (config) =>
   Boolean(config.chatUrl && (config.chatKey || isLoopbackUrl(config.chatUrl) || isPrivateNetworkUrl(config.chatUrl)))
 
+const deepseekReady = (config) =>
+  Boolean(
+    config.deepseekKey ||
+      (config.deepseekUrl && (isLoopbackUrl(config.deepseekUrl) || isPrivateNetworkUrl(config.deepseekUrl))),
+  )
+
 // Choose a configured image model for the launch form. An available public
 // endpoint alone is not consent to share a screenshot.
 export function defaultVisionSlot(config) {
-  if (config.deepseekKey) return 'deepseek'
+  if (deepseekReady(config)) return 'deepseek'
   if (config.token && !config.textOnly) return 'primary'
   if (config.token && config.alternate && !config.alternate.textOnly) return 'alternate'
   if (config.anthropicKey) return 'anthropic'
@@ -126,11 +138,12 @@ export function selectModel(config, slot = 'primary') {
       chatUrl: config.chatUrl,
       chatKey: config.chatKey || '',
     }
-  if (slot === 'deepseek' && config.deepseekKey)
+  if (slot === 'deepseek' && deepseekReady(config))
     return {
-      model: 'deepseek-flash',
+      model: config.deepseekModel || 'deepseek-flash',
       textOnly: false,
-      deepseekKey: config.deepseekKey,
+      deepseekKey: config.deepseekKey || '',
+      ...(config.deepseekUrl && { deepseekUrl: config.deepseekUrl }),
     }
   throw Error('所选模型未配置，请检查设置')
 }
@@ -155,8 +168,12 @@ export function modelMenu(config) {
         local: isLoopbackUrl(config.chatUrl),
       },
     }),
-    ...(config.deepseekKey && {
-      deepseek: { ...describe(selectModel(config, 'deepseek')), endpoint: 'https://api.deepseek.com' },
+    ...(deepseekReady(config) && {
+      deepseek: {
+        ...describe(selectModel(config, 'deepseek')),
+        endpoint: config.deepseekUrl ? config.deepseekUrl.origin : 'https://api.deepseek.com',
+        ...(config.deepseekUrl && { local: isLoopbackUrl(config.deepseekUrl) }),
+      },
     }),
     endpoint: config.responses.origin,
   }

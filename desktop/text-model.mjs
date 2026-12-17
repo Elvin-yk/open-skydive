@@ -5,7 +5,7 @@ import { comparisonRequested, compareRows } from './ocr-comparison.mjs'
 import { instructions, requestText } from './vision.mjs'
 
 export function isDeepSeekTextModel(model) {
-  return /^deepseek-v4\.1-flash(?:-\d{4})?$/.test(model)
+  return /^deepseek-v4\.1-flash(?:-\d{4})?$/i.test(String(model ?? '').trim())
 }
 
 const practiceControlNames = Object.freeze({

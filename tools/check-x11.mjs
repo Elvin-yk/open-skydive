@@ -15,10 +15,17 @@ if (!/^:\d+$/.test(process.env.DISPLAY) || process.env.DISPLAY !== process.env.S
 const run = (...args) => execFileSync('xdotool', args.map(String)).toString().trim()
 const tmp = await mkdtemp(join(tmpdir(), 'open-skydive-x11-'))
 const flags = ['--disable-dev-shm-usage', '--disable-gpu', '--user-data-dir=' + tmp]
+if (process.platform === 'linux') flags.push('--password-store=basic')
 if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
+const launchEnv = { ...process.env }
+if (process.platform === 'linux') {
+  delete launchEnv.DBUS_SESSION_BUS_ADDRESS
+  delete launchEnv.GNOME_KEYRING_CONTROL
+}
 const app = await _electron.launch({
   executablePath: process.env.SKYDIVE_TEST_EXECUTABLE || createRequire(import.meta.url)('electron'),
   args: process.env.SKYDIVE_TEST_EXECUTABLE ? flags : [...flags, '.'],
+  env: launchEnv,
 })
 const dir = process.env.SKYDIVE_SCREENSHOTS
 try {

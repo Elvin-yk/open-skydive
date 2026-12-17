@@ -1,6 +1,7 @@
 import { draftConfig } from './setup.mjs'
 import { selectModel } from './config.mjs'
 import { ANTHROPIC_URL } from './anthropic.mjs'
+import { isLoopbackUrl, isPrivateNetworkUrl } from './chat-vision.mjs'
 
 // A blue square on a light background, generated for the probe.
 const testImage =
@@ -32,7 +33,10 @@ function failure(status, imageProbe) {
 }
 
 async function checkConnection(config, signal, send, { openai, customChat }) {
-  const deepseek = !!config.deepseekKey
+  const localDeepSeek = Boolean(
+    config.deepseekUrl && (isLoopbackUrl(config.deepseekUrl) || isPrivateNetworkUrl(config.deepseekUrl)),
+  )
+  const deepseek = Boolean(config.deepseekKey || localDeepSeek)
   const anthropic = !!config.anthropicKey
   const chatApi = !!config.chatUrl
   const { model, textOnly } = deepseek
@@ -44,7 +48,7 @@ async function checkConnection(config, signal, send, { openai, customChat }) {
         : config
   const chat = !openai && (deepseek || chatApi || textOnly)
   const endpoint = deepseek
-    ? new URL('https://api.deepseek.com/chat/completions')
+    ? new URL(config.deepseekUrl || 'https://api.deepseek.com/chat/completions')
     : anthropic
       ? new URL(ANTHROPIC_URL)
       : chatApi
@@ -76,6 +80,7 @@ async function checkConnection(config, signal, send, { openai, customChat }) {
     body = {
       model,
       thinking: { type: 'disabled' },
+      ...(localDeepSeek && { chat_template_kwargs: { thinking: false } }),
       temperature: 0,
       max_tokens: 128,
       response_format: { type: 'json_object' },

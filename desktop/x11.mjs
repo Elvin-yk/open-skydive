@@ -38,6 +38,8 @@ function x11Api() {
   )
   const keymap = x.func('int XQueryKeymap(void *, void *)')
   const rootWindow = x.func('unsigned long XDefaultRootWindow(void *)')
+  const internAtom = x.func('unsigned long XInternAtom(void *, const char *, int)')
+  const selectionOwner = x.func('unsigned long XGetSelectionOwner(void *, unsigned long)')
   const getFocus = x.func('int XGetInputFocus(void *, _Out_ unsigned long *, _Out_ int *)')
   const setFocus = x.func('int XSetInputFocus(void *, unsigned long, int, unsigned long)')
   const move = test.func('int XTestFakeMotionEvent(void *, int, int, int, unsigned long)')
@@ -46,10 +48,12 @@ function x11Api() {
   const connection = open(null)
   if (!connection) throw Error('无法连接 X11 显示器')
   const root = rootWindow(connection)
+  const cmAtom = internAtom(connection, '_NET_WM_CM_S0', 0)
   const flush = () => sync(connection, 0)
   return {
     close: () => close(connection),
     flush,
+    composited: () => Boolean(cmAtom && selectionOwner(connection, cmAtom)),
     scanCode: (name) => code(connection, symbol(keyNames[name] ?? name)),
     foreground() {
       const id = [0]
@@ -141,6 +145,7 @@ export function openX11({ clipboard }, display, api = x11Api()) {
   }
 
   return {
+    composited: () => (closed ? false : api.composited ? Boolean(api.composited()) : true),
     foreground,
     activate(id) {
       if (closed || !validWindow(id)) throw Error('无法确认目标窗口，已取消输入')

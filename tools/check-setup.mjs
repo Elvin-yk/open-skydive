@@ -14,14 +14,21 @@ const flags = [
   '--disable-dev-shm-usage',
   '--use-fake-device-for-media-stream',
 ]
-// Tests never need access to a real macOS Keychain.
+// Tests never need access to a real macOS Keychain or host Linux keyring.
 if (process.platform === 'darwin') flags.push('--use-mock-keychain')
+if (process.platform === 'linux') flags.push('--password-store=basic')
 if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
+const launchEnv = { ...process.env }
+if (process.platform === 'linux') {
+  delete launchEnv.DBUS_SESSION_BUS_ADDRESS
+  delete launchEnv.GNOME_KEYRING_CONTROL
+}
 let app
 try {
   app = await _electron.launch({
     executablePath: exe || createRequire(import.meta.url)('electron'),
     args: exe ? flags : [...flags, '.'],
+    env: launchEnv,
     timeout: 30000,
   })
   const p = await app.firstWindow()

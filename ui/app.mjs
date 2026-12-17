@@ -398,9 +398,9 @@ function notice() {
         ? 'No API key required on the default endpoint. High-risk clicks (send, delete, pay, credentials) always require approval.'
         : '默认免费接口无需 API 密钥。发送、删除、付款或凭据等高风险点击始终需要确认。',
     )
-  if (mode === 'deepseek' || mode === 'anthropic' || (mode === 'chat' && !model?.local))
+  if ((mode === 'deepseek' && !model?.local) || mode === 'anthropic' || (mode === 'chat' && !model?.local))
     parts.push(t('可能产生 API 费用。连接失败时不会切换到其他服务。'))
-  if (mode === 'chat' && model?.local)
+  if ((mode === 'chat' || mode === 'deepseek') && model?.local)
     parts.push(
       en
         ? 'Runs against your local server with no API key required.'

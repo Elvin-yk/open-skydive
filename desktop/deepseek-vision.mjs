@@ -1,5 +1,6 @@
 import { parseResult } from '../src/actions.mjs'
 import { requestPlan } from './action-stream.mjs'
+import { isLoopbackUrl, isPrivateNetworkUrl } from './chat-vision.mjs'
 import { instructions, requestText, reviewerInstructions, withScreenshotCoordinates } from './vision.mjs'
 import { enforceVerification, verifyOnly, verifyPrompt, voiceDraft, voiceIntent } from './voice-intent.mjs'
 
@@ -95,15 +96,29 @@ function voiceReview(task, candidate) {
 
 async function requestImage(config, task, image, signal, send, indexing) {
   signal.throwIfAborted()
-  const key = config.deepseekKey?.trim()
-  if (!key) throw Error('未配置 DeepSeek 视觉模型密钥')
+  const customUrl = config.deepseekUrl
+    ? config.deepseekUrl instanceof URL
+      ? config.deepseekUrl
+      : new URL(String(config.deepseekUrl))
+    : null
+  if (customUrl && !['http:', 'https:'].includes(customUrl.protocol)) {
+    throw Error('DeepSeek 模型地址无效')
+  }
+  const localEndpoint = Boolean(customUrl && (isLoopbackUrl(customUrl) || isPrivateNetworkUrl(customUrl)))
+  const key = config.deepseekKey?.trim() || ''
+  if (!key && !localEndpoint) throw Error('未配置 DeepSeek 视觉模型密钥')
   if (typeof image !== 'string' || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(image)) {
     throw Error('DeepSeek 截图无效')
   }
   const { prompt, text: input, limit, verifying } = query(task, indexing)
+  const endpoint = customUrl ? customUrl.toString() : 'https://api.deepseek.com/chat/completions'
+  const model = typeof config.model === 'string' && config.model.trim() ? config.model.trim() : 'deepseek-flash'
+  const headers = { 'Content-Type': 'application/json' }
+  if (key) headers.Authorization = 'Bearer ' + key
   const body = {
-    model: 'deepseek-flash',
+    model,
     thinking: { type: 'disabled' },
+    ...(localEndpoint && { chat_template_kwargs: { thinking: false } }),
     temperature: 0,
     max_tokens: limit,
     response_format: { type: 'json_object' },
@@ -122,9 +137,9 @@ async function requestImage(config, task, image, signal, send, indexing) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(indexing ? 4800 : 45000)])
   let res, data
   try {
-    const request = (options) => send('https://api.deepseek.com/chat/completions', {
+    const request = (options) => send(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      headers,
       body: JSON.stringify({ ...body, ...options }),
       redirect: 'error',
       signal: deadline,
