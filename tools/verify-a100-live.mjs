@@ -299,10 +299,62 @@ if (part === 'x11') {
     }
     const focusTarget = () => runXdo('windowfocus', '--sync', fixture.id)
 
+    // Tap main-process fetch ONLY for telemetry (URL, model, stream, latency, reply JSON, usage)
+    await app.evaluate(() => {
+      const origFetch = globalThis.fetch
+      globalThis.__a100Trace = []
+      globalThis.fetch = async (url, init) => {
+        const started = performance.now()
+        const reqBody = init?.body ? JSON.parse(init.body) : null
+        const res = await origFetch(url, init)
+        const clone = res.clone()
+        const contentType = res.headers.get('content-type') || ''
+        void clone
+          .text()
+          .then((raw) => {
+            let content = ''
+            let usage = null
+            if (/text\/event-stream/i.test(contentType)) {
+              for (const line of raw.split(/\r?\n/)) {
+                if (!line.startsWith('data:')) continue
+                const payload = line.slice(5).trim()
+                if (!payload || payload === '[DONE]') continue
+                try {
+                  const ev = JSON.parse(payload)
+                  if (ev.usage) usage = ev.usage
+                  const delta = ev.choices?.[0]?.delta?.content
+                  if (typeof delta === 'string') content += delta
+                } catch {}
+              }
+            } else {
+              try {
+                const obj = JSON.parse(raw)
+                content = obj?.choices?.[0]?.message?.content || ''
+                usage = obj?.usage || null
+              } catch {}
+            }
+            globalThis.__a100Trace.push({
+              url: String(url),
+              model: reqBody?.model,
+              stream: Boolean(reqBody?.stream),
+              status: res.status,
+              elapsedMs: Math.round((performance.now() - started) * 10) / 10,
+              content,
+              usage,
+            })
+          })
+          .catch(() => {})
+        return res
+      }
+    })
+
     // Configure desktop vision mode using native DeepSeek slot -> local A100 vLLM
+    const speedMode = arg('--speed', 'fast')
+    const brainMode = arg('--brain', 'dual')
     await page.locator('#computer').click()
     await page.locator('#mode').selectOption('deepseek')
-    await page.locator('#speed').selectOption('fast')
+    await page.locator('#speed').selectOption(speedMode)
+    await page.locator('#brain').selectOption(brainMode)
     await page.locator('#apply').click()
     await page.waitForSelector('body.desktop', { timeout: 5000 })
     await page.waitForTimeout(400)
@@ -402,11 +454,15 @@ if (part === 'x11') {
     await page.waitForSelector('body:not(.desktop)', { timeout: 4000 })
     const doubleEscExitMs = Math.round(performance.now() - escStart)
 
+    await page.waitForTimeout(250)
+    const modelCalls = await app.evaluate(() => globalThis.__a100Trace || [])
     const report = {
       part: 'x11',
       timestamp: new Date().toISOString(),
       endpoint: baseUrl,
       model: modelId,
+      speedMode,
+      brainMode,
       approvalMode: 'scripted #allow click in isolated Xvfb (unmodified v0.6.0 needsReview gate)',
       bootDefaultVisionSlot: bootCaps.defaultVisionSlot,
       bootDeepSeek: bootCaps.deepseek,
@@ -418,6 +474,7 @@ if (part === 'x11') {
         residualClicksAfterMouse,
         doubleEscExitMs,
       },
+      modelCalls,
       timings,
     }
     await writeFile(join(outDir, 'a100-x11-results.json'), JSON.stringify(report, null, 2))
