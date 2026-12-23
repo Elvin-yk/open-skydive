@@ -147,6 +147,10 @@ In **v0.6.4**, you can also download or import the optional **Multilingual · Wh
 - In **Speech and action options → Voice trigger**, choose **In-panel push-to-talk (PTT)**. Hold the panel mic button or focus it and hold **Space**. Release to submit. **Esc**, losing focus or disconnecting the mic cancels the utterance.
 - **Global push-to-talk & customizable shortcuts (v0.6.3):** Opt into **Enable global push-to-talk (no focus steal)** to speak from any app without switching focus (defaults: `CommandOrControl+Shift+Space` on macOS/Linux X11, `CommandOrControl+Alt+Space` on Windows; `Alt+Space` / `Alt+Shift+Space` toggle voice; `Alt+Shift+X` emergency stop; `CommandOrControl+Shift+G` control numbers). Single-key, Shift-only and system/clipboard shortcuts are rejected. `Esc`, screen lock, sleep or a 60-second timeout cancels automatically. On **Wayland**, global key-release is unavailable to background apps, so the app degrades to in-panel PTT or toggle listening.
 
+### Undo the last desktop action
+
+When the result shows a window and `/undo`, type `/undo` once. On macOS a single local scroll with local OCR enabled needs a visible change and a verifiable window. Review the opposite wheel movement. Masked frames are compared locally again at the same point. Page edges and scroll acceleration can affect the distance. macOS layouts restore the immediately previous frame after window confirmation. Changes to the target can invalidate undo. No global Undo key is sent.
+
 ### Guided walkthroughs, saved workflows and experimental background browser (v0.6.4)
 
 - **Local tutorials.** In desktop Single with Guide only and English OCR, type `/tutorial` for the list. Start `/tutorial browser` in Chrome Settings to inspect camera permissions, `/tutorial python` with “Python: Select Interpreter” visible in the VS Code Command Palette to reach the executable picker (choose the file yourself), or `/tutorial obs` in OBS with Simple output mode for recording quality. You perform each step. Missing, duplicate or already visible results pause the lesson. Check language and version before resuming. Completion verifies a visible label only.
