@@ -489,13 +489,19 @@ export async function discardErrorBody(response) {
   }
 }
 
+export function planDeadline(signal, ms = 45000) {
+  const expiresAt = performance.now() + ms
+  const timeout = AbortSignal.timeout(ms)
+  return { signal: signal ? AbortSignal.any([signal, timeout]) : timeout, expiresAt }
+}
+
 // All native vision providers share one opt-in, cancellation and retry policy.
 // A speculative lookup or independent reviewer never owns a session channel.
 export async function requestPlan(
   task,
   signal,
   send,
-  { protocol, resolveTag, prepare, buffered, optionalParams, mapCanvas } = {},
+  { protocol, resolveTag, prepare, buffered, optionalParams, mapCanvas, expiresAt = Infinity } = {},
 ) {
   // A short ID is meaningful only in the observation that started this request.
   // Keep it across streaming, transport fallback and final JSON parsing.
@@ -508,6 +514,7 @@ export async function requestPlan(
     (!!resolveTag || (!task.unit && !task.landmarks))
   let emitted = 0
   let optionalRetries = 0
+  let quotaRetries = 0
   let retriedTransient = false
   const omitted = new Set()
   const notify = (candidate, index) => {
@@ -551,6 +558,20 @@ export async function requestPlan(
             if (optionalRetries >= 2) for (const name of remaining) omitted.add(name)
           }
           return await request(nextStream)
+        }
+      }
+      // Leave room for both retries in a 45 s plan. If a wait would consume
+      // the remaining budget, report the 429 instead of timing out in backoff.
+      if (res.status === 429 && !emitted && quotaRetries < 2) {
+        const configured = Number(process.env.SKYDIVE_QUOTA_RETRY_MS)
+        const base = Number.isFinite(configured) && configured >= 0 ? configured : 10000
+        const wait = base * (quotaRetries + 1)
+        if (performance.now() + wait < expiresAt) {
+          quotaRetries++
+          void discardErrorBody(res)
+          finish()
+          await delay(wait, signal)
+          return await request(stream)
         }
       }
       if (
