@@ -83,6 +83,7 @@ const sources = {
     'jev-decision.mjs',
     'landmarks.mjs',
     'local-discovery.mjs',
+    'selection.mjs',
     'setup.mjs',
     'single-instance.mjs',
     'speech-packs.mjs',
