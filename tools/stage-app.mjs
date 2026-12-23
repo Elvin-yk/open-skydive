@@ -57,6 +57,7 @@ const sources = {
     'deepseek-vision.mjs',
     'decision-answer.mjs',
     'decision-provider.mjs',
+    'dictation.mjs',
     'doctor.mjs',
     'dual-brain.mjs',
     'duplex.mjs',
