@@ -510,10 +510,11 @@ test('smart mode and dual brain cannot authorize Enter without a current search 
     assert.equal(evaluateApproval(press, turboCfg, { focus: 'term', focusName: 'Terminal' }).requiresReview, true)
     assert.equal(evaluateApproval(press, turboCfg, { focus: 'chat', sensitiveFocused: true }).requiresReview, true)
     assert.equal(evaluateApproval(press, turboCfg, { focus: 'chat', voice: true }).requiresReview, true)
+    assert.equal(evaluateApproval(press, turboCfg, { focus: 'chat', voice: true, flow: true }).requiresReview, true)
   }
 })
 
-test('only focused, typed Single desktop vision sessions can auto-send in explicit Turbo', () => {
+test('only focused, typed desktop vision sessions can auto-send in explicit Turbo', () => {
   const config = { desktop: true, mode: 'vision', brain: 'single', askPolicy: 'turbo' }
   const messageReview = { recipient: 'Alex', text: 'See you soon' }
   const click = { name: 'click', x: 100, y: 50 }
@@ -530,12 +531,17 @@ test('only focused, typed Single desktop vision sessions can auto-send in explic
     const a = action(raw)
     const check = (options, extra) => evaluateApproval(a, { ...config, ...options }, { ...ctx, ...evidence, ...extra })
     assert.equal(check().autoAllowed, true)
+    assert.equal(check({}, { voice: true }).autoAllowed, false)
+    assert.equal(check({}, { voice: true }).requiresReview, true)
+    if (a.messageReview) {
+      assert.equal(assessSafetyFloor(a, { ...ctx, voice: true, allowTurboSend: true }).reason, 'message-review')
+    }
     for (const options of [
       { askPolicy: 'always' }, { askPolicy: 'smart' }, { brain: 'dual' },
       { mode: 'local' }, { guide: true }, { askPolicy: null, turbo: true },
     ]) assert.equal(check(options).requiresReview, true, JSON.stringify(options))
     for (const extra of [
-      { voice: true }, { flow: true }, { local: true }, { external: true }, { crossCheck: true },
+      { voice: true, flow: true }, { live: true }, { flow: true }, { local: true }, { external: true }, { crossCheck: true },
       { focus: null }, { focusName: 'Terminal' }, { sensitiveFocused: true }, { protectedHit: true },
       { risk: 'unknown' }, { risk: 'needs_review' },
     ]) assert.equal(check({}, extra).requiresReview, true, JSON.stringify(extra))
@@ -673,8 +679,114 @@ test('Dual-brain Turbo enforces crossCheck on clicks, fastDecision low-risk vote
   // Blocked if risk is unknown or needs_review!
   assert.equal(evaluateApproval(sendClick, dualFastTurbo, { focus: 'chat', crossCheck: true, risk: 'unknown' }).autoAllowed, false)
   assert.equal(evaluateApproval(sendClick, dualFastTurbo, { focus: 'chat', crossCheck: true, risk: 'needs_review' }).autoAllowed, false)
-  // Voice sends and destructive actions still blocked even with crossCheck + risk:'low'!
+  // A low-risk vote cannot waive voice send confirmation.
   assert.equal(evaluateApproval(sendClick, dualFastTurbo, { focus: 'chat', crossCheck: true, risk: 'low', voice: true }).autoAllowed, false)
+  assert.equal(evaluateApproval(sendClick, dualFastTurbo, { focus: 'chat', crossCheck: true, risk: 'low', voice: true, flow: true }).autoAllowed, false)
   const delClick = action({ name: 'click', x: 500, y: 500 })
   assert.equal(evaluateApproval(delClick, dualFastTurbo, { focus: 'chat', crossCheck: true, risk: 'low', controlLabel: 'Delete' }).autoAllowed, false)
+})
+
+test('Turbo messageReview allows ordinary send prose notes and Enter-hint labels while still blocking risky send prose', () => {
+  const cfg = { desktop: true, mode: 'vision', brain: 'single', askPolicy: 'turbo' }
+  const messageReview = { recipient: '张智雄', text: '晚上好' }
+  for (const raw of [
+    { name: 'click', x: 950, y: 920, messageReview, note: '点击发送按钮把晚上好发送给张智雄' },
+    { name: 'key', key: 'enter', messageReview, expectedEffect: '按回车发送消息给张智雄' },
+    { name: 'click', x: 950, y: 920, messageReview, note: 'Click Send button to send message to Alex' },
+    // Multi-step progress notes on navigation & send clicks mentioning completed/upcoming sends.
+    { name: 'click', x: 218, y: 338, note: '已完成飞书发送，点击京me中的张智雄准备发送晚上好' },
+    { name: 'click', x: 938, y: 853, messageReview, note: '发送飞书消息；确认发送后，还需在京me发送同一条消息。' },
+  ]) {
+    const a = action(raw)
+    assert.equal(evaluateApproval(a, cfg, { focus: 'chat', observedLabel: raw.messageReview ? '发送 (Enter)' : '张智雄' }).autoAllowed, true)
+  }
+  for (const realReview of ['请确认发送这条消息。', 'Please confirm sending this message.', 'Try again', '收件人可能不对，请确认', 'Uncertain recipient']) {
+    const a = action({ name: 'click', x: 950, y: 920, messageReview, review: realReview })
+    assert.equal(evaluateApproval(a, cfg, { focus: 'chat' }).requiresReview, true, realReview)
+  }
+  for (const badNote of [
+    '发送红包给张智雄',
+    'Send money to Alex',
+    '发送给所有人通知',
+    '发送并删除聊天记录',
+    'Send and transfer funds',
+    '提交订单并发送',
+  ]) {
+    const a = action({ name: 'click', x: 950, y: 920, messageReview, note: badNote })
+    assert.equal(evaluateApproval(a, cfg, { focus: 'chat' }).requiresReview, true, badNote)
+  }
+})
+
+test('move/scroll hover notes, rightClick Turbo progress notes, and chat composer placeholders avoid false high-risk blocks', () => {
+  const smartCfg = { desktop: true, mode: 'vision', brain: 'single', askPolicy: 'smart' }
+  const turboCfg = { desktop: true, mode: 'vision', brain: 'single', askPolicy: 'turbo' }
+  // Non-mutating hover and scroll never trigger high-risk-action from progress notes.
+  for (const cfg of [smartCfg, turboCfg]) {
+    assert.equal(
+      evaluateApproval(
+        action({ name: 'move', x: 629, y: 785, note: '悬停消息A，A、B均未发送' }),
+        cfg,
+        { focus: 'chat' },
+      ).requiresReview,
+      false,
+    )
+    assert.equal(
+      evaluateApproval(
+        action({ name: 'scroll', dy: -400, note: '已发送1/3，继续上翻' }),
+        cfg,
+        { focus: 'chat' },
+      ).requiresReview,
+      false,
+    )
+  }
+  // Turbo rightClick / doubleClick allow ordinary send-progress notes while still blocking destructive/bulk/payment prose.
+  assert.equal(
+    evaluateApproval(
+      action({ name: 'rightClick', x: 627, y: 785, note: '右键消息A准备回复，A、B均未发送' }),
+      turboCfg,
+      { focus: 'chat' },
+    ).requiresReview,
+    false,
+  )
+  assert.equal(
+    evaluateApproval(
+      action({ name: 'rightClick', x: 627, y: 785, note: '右键后删除聊天记录' }),
+      turboCfg,
+      { focus: 'chat' },
+    ).requiresReview,
+    true,
+  )
+  // Chat composer placeholders ("发送给 丁晟元" / "Send a message to Alex") are editable fields, not Send buttons.
+  for (const placeholder of ['发送给 丁晟元', '给 丁晟元 发消息', 'Send a message to Alex']) {
+    assert.equal(
+      evaluateApproval(
+        action({ name: 'click', x: 420, y: 895 }),
+        smartCfg,
+        { focus: 'chat', observedLabel: placeholder },
+      ).requiresReview,
+      false,
+      placeholder,
+    )
+    assert.equal(
+      evaluateApproval(
+        action({ name: 'type', text: '草稿内容' }),
+        smartCfg,
+        { focus: 'chat', verifiedTarget: { focus: 'chat', label: placeholder, editable: true } },
+      ).requiresReview,
+      false,
+      `type:${placeholder}`,
+    )
+  }
+  // Bulk or money-transfer placeholders / labels remain strictly blocked.
+  for (const dangerous of ['发送给所有人', '发送红包', 'Send money', 'Send to all', '发送给 全体成员']) {
+    assert.equal(
+      evaluateApproval(
+        action({ name: 'click', x: 420, y: 895 }),
+        smartCfg,
+        { focus: 'chat', observedLabel: dangerous },
+      ).requiresReview,
+      true,
+      dangerous,
+    )
+  }
 })

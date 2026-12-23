@@ -3136,9 +3136,9 @@ test('local model-output validation errors self-correct once while HTTP/network 
   assert.equal(failed.session.state.phase, 'error')
   assert.equal(httpCalls, 1)
 
-  // Voice and localOcr tasks keep direct repeat errors in assertNextStep without StalePlan replans.
+  // Streaming voice flow and localOcr tasks keep direct repeat errors in assertNextStep without StalePlan replans.
   for (const [opts, submitOpts] of [
-    [{ desktop: true, mode: 'vision', fastClicks: true, countdown: false, quick: false }, { voice: true }],
+    [{ desktop: true, mode: 'vision', fastClicks: true, countdown: false, quick: false }, { voice: true, flow: { hold: false, cancel() {} } }],
     [{ desktop: true, mode: 'vision', localOcr: true, countdown: false, quick: false }, {}],
   ]) {
     let seenErr
@@ -4080,4 +4080,133 @@ test('transient voice hold released while perform() unwinds its abort still paus
     uncertain: false,
     complete: false,
   })
+})
+
+function approveEachReview(session) {
+  const reviews = []
+  session.publish = (state) => {
+    if (state.phase !== 'review') return
+    reviews.push(state)
+    queueMicrotask(() => session.review(state.id, true))
+  }
+  return reviews
+}
+
+test('repeated-click detection is scoped per foreground app so multi-app chat workflows can reuse composer/send coordinates', async () => {
+  let activeApp = 'Feishu'
+  const performed = []
+  const steps = [
+    [{ name: 'click', x: 300, y: 744 }, { name: 'type', text: '晚上好' }],
+    [{ name: 'click', x: 938, y: 853, messageReview: { recipient: '张智雄', text: '晚上好' } }],
+    [{ name: 'click', x: 532, y: 952, note: '飞书已发送，接下来切换京me发送' }],
+    [{ name: 'click', x: 300, y: 744 }, { name: 'type', text: '晚上好' }],
+    [{ name: 'click', x: 938, y: 853, messageReview: { recipient: '张智雄', text: '晚上好' } }],
+    [done],
+  ]
+  const { session } = harness(
+    {
+      focusToken: () => activeApp,
+      focusName: () => activeApp,
+      async plan(task) {
+        await task.observeAfterInput(async () => `${activeApp}-${task.rounds}`, String)
+        return steps[task.rounds - 1]
+      },
+      perform(a) {
+        performed.push([activeApp, a.name])
+        if (a.name === 'click' && a.x === 532 && a.y === 952) activeApp = 'JingME'
+      },
+    },
+    { desktop: true, mode: 'vision', brain: 'single', askPolicy: 'turbo', quick: false },
+  )
+  const reviews = approveEachReview(session)
+  await session.submit('打开飞书和京me分别给张智雄发送晚上好', { voice: true })
+  assert.deepEqual(reviews.flatMap((s) => s.messageReview?.text ?? []), ['晚上好', '晚上好'])
+  assert.equal(session.state.phase, 'done')
+  assert.deepEqual(performed, [
+    ['Feishu', 'click'],
+    ['Feishu', 'type'],
+    ['Feishu', 'click'],
+    ['Feishu', 'click'],
+    ['JingME', 'click'],
+    ['JingME', 'type'],
+    ['JingME', 'click'],
+  ])
+})
+
+test('offline voice tasks can re-focus the composer, confirm each send and compose multiline drafts in Turbo', async () => {
+  const performed = []
+  const steps = [
+    [{ name: 'scroll', dy: -400, note: '上翻查看历史，尚未发送' }],
+    [{ name: 'scroll', dy: -400, note: '继续上翻，尚未发送' }],
+    [{ name: 'scroll', dy: -400, note: '第三屏历史，尚未发送' }],
+    [{ name: 'click', x: 635, y: 896 }, { name: 'type', text: '消息一' }],
+    [{ name: 'click', x: 956, y: 896, messageReview: { recipient: '丁晟元', text: '消息一' } }],
+    [{ name: 'click', x: 632, y: 896 }, { name: 'type', text: '消息二' }],
+    [{ name: 'click', x: 956, y: 896, messageReview: { recipient: '丁晟元', text: '消息二' } }],
+    [{ name: 'move', x: 629, y: 785, note: '悬停消息准备引用回复，均未发送' }],
+    [{ name: 'rightClick', x: 629, y: 785, note: '右键打开回复菜单，尚未发送' }],
+    [{ name: 'click', x: 630, y: 896 }, { name: 'type', text: '第一行' }],
+    [{ name: 'key', key: 'shift+enter' }],
+    [{ name: 'type', text: '第二行' }],
+    [{ name: 'key', key: 'shift+enter' }],
+    [{ name: 'type', text: '第三行' }],
+    [done],
+  ]
+  const { session } = harness(
+    {
+      focusToken: () => 'Feishu',
+      focusName: () => 'Feishu',
+      async plan(task) {
+        await task.observeAfterInput(async () => `frame-${task.rounds}`, String)
+        return steps[task.rounds - 1]
+      },
+      perform(a) {
+        performed.push(a.name === 'key' ? `key:${a.key}` : a.name)
+      },
+    },
+    { desktop: true, mode: 'vision', brain: 'single', askPolicy: 'turbo', quick: false },
+  )
+  const reviews = approveEachReview(session)
+  await session.submit('在飞书发两条消息然后输入三行草稿', { voice: true })
+  assert.equal(session.state.phase, 'done')
+  assert.deepEqual(reviews.flatMap((s) => s.messageReview?.text ?? []), ['消息一', '消息二'])
+  assert.ok(reviews.every((s) => !s.countdownMs && !s.taskReview))
+  assert.deepEqual(performed, [
+    'scroll', 'scroll', 'scroll',
+    'click', 'type', 'click',
+    'click', 'type', 'click',
+    'move', 'rightClick',
+    'click', 'type', 'key:shift+enter', 'type', 'key:shift+enter', 'type',
+  ])
+})
+
+test('a stale focus after Enter, click or double-click pauses before typing into an unexpected app', async () => {
+  for (const first of [{ name: 'key', key: 'enter' }, click, { ...click, name: 'doubleClick' }]) {
+    let focus = 'Finder'
+    let calls = 0
+    const { session, actions } = harness(
+      {
+        focusToken: () => focus,
+        focusName: () => focus,
+        async plan(task) {
+          calls++
+          await task.observeAfterInput(async () => `${focus}-${calls}`, String)
+          if (calls === 1) return [first]
+          if (calls === 2) {
+            focus = 'Messages'
+            throw new StalePlan('focus')
+          }
+          return calls === 3 ? [{ name: 'type', text: '256*384' }] : [done]
+        },
+      },
+      { desktop: true, mode: 'vision', brain: 'single', askPolicy: 'turbo', quick: false },
+    )
+    approveEachReview(session)
+    await session.submit('打开计算器算 256*384', { voice: true })
+    assert.equal(session.state.phase, 'paused')
+    assert.match(session.state.text, /目标窗口已切换/)
+    assert.equal(calls, 2)
+    assert.deepEqual(actions, [first])
+    session.stop()
+  }
 })

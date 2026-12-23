@@ -19,9 +19,11 @@ import {
   assessSafetyFloor,
   canUseTurboSend,
   evaluateApproval,
+  hasMultilineText,
   isEditableLabel,
   isEditableRole,
   isSendAction,
+  isSensitiveDraftText,
   isSensitiveLabel,
   isSensitiveRole,
   isValidAskPolicy,
@@ -42,6 +44,8 @@ export const ROUNDS_PER_CHECKPOINT = 20
 export const MAX_ROUNDS = 60
 export const STEPS_PER_CHECKPOINT = 60
 export const MAX_STEPS = 180
+
+const actionFocus = Symbol('actionFocus')
 
 export function canCountdown(a, config) {
   if (isValidAskPolicy(config.askPolicy)) return false
@@ -114,14 +118,14 @@ function canRecoverValidation(task, config) {
     config.desktop &&
       !config.guide &&
       !config.localOcr &&
-      !task.voice &&
       !task.flow &&
+      !task.live &&
       (task.evidence != null || task.frame != null),
   )
 }
 
 function canRepeatNavigation(task, a, config) {
-  if (!config.desktop || config.guide || task.voice || task.flow) return false
+  if (!config.desktop || config.guide || task.flow || task.live) return false
   if (a.name !== 'scroll' && !(a.name === 'key' && repeatableNavKeys.has(a.key))) return false
   if (task.before == null || task.frame == null || task.frame === task.before) return false
   const recent = task.history.slice(-6)
@@ -158,7 +162,10 @@ function justTypedDraft(history, includeEdits = false) {
     if (!isInput(action)) continue
     if (action.name === 'type') draft = action.text + draft
     else if (action.name === 'key' && action.key === 'shift+enter') draft = '\n' + draft
-    else if (includeEdits && (action.name === 'scroll' || (action.name === 'key' && action.key !== 'enter'))) continue
+    else if (includeEdits && action.name === 'key' && action.key === 'primary+a') {
+      // Selecting all before subsequent typing replaces earlier text in the field.
+      if (draft) break
+    } else if (includeEdits && (action.name === 'scroll' || (action.name === 'key' && action.key !== 'enter'))) continue
     else break
   }
   return draft
@@ -168,8 +175,8 @@ function canRepeatClick(task, a, config) {
   if (
     !config.desktop ||
     config.guide ||
-    task.voice ||
     task.flow ||
+    task.live ||
     a.name !== 'click' ||
     !(a.review || a.messageReview) ||
     a[ocrTarget] ||
@@ -185,7 +192,7 @@ function canRepeatClick(task, a, config) {
   // A send cannot double as a pagination retry, even with an explicit review reason.
   if (a.messageReview || previous.messageReview) {
     if (!a.messageReview || !previous.messageReview) return false
-    return justTypedDraft(task.history) === a.messageReview.text
+    return justTypedDraft(task.history, true) === a.messageReview.text
   }
 
   // Reviewed pagination must be consecutive and is capped at three clicks.
@@ -256,19 +263,60 @@ function modelGoal(goal, revisions) {
   return revisions ? { originalRequest: goal, revisions } : goal
 }
 
+function pairedBatchType(pending) {
+  if (!Array.isArray(pending) || pending.length < 2) return null
+  if (pending[1]?.name === 'type') return pending[1]
+  if (pending[1]?.name === 'key' && pending[1].key === 'primary+a' && pending[2]?.name === 'type') {
+    return pending[2]
+  }
+  return null
+}
+
 // Ignore intermediate moves/waits, including A-B-A and other short toggle loops.
 // Distinct verified OCR labels can legitimately occupy the same location.
-function repeatedInput(history, a) {
+function repeatedInput(history, a, currentFocus = null, pending = null, frameChanged = false) {
   if (a.name === 'type') {
     const last = history.findLast((b) => isInput(b) && b.key !== 'primary+a')
     return last?.name === 'type' && last.text === a.text
   }
   if (!clicks.has(a.name)) return false
-  return recentClicks(history).some((b) => {
+  const recent = recentClicks(history)
+  const match = recent.findLast((b) => {
+    if (currentFocus != null && b[actionFocus] != null && b[actionFocus] !== currentFocus)
+      return false
     if (a[ocrTarget] && b[ocrTarget] && a[ocrTarget].toLowerCase() !== b[ocrTarget].toLowerCase())
       return false
     return sameSpot(a, b)
   })
+  if (!match) return false
+  // Re-focusing a composer/input field to type a fresh entry after an intervening
+  // Send/Enter/different-spot action (e.g. sending message #2 in the same chat)
+  // is a distinct workflow step, not a stuck repeat-click loop.
+  const nextType = a.name === 'click' && !a.messageReview && frameChanged ? pairedBatchType(pending) : null
+  if (nextType) {
+    const matchIndex = history.lastIndexOf(match)
+    if (matchIndex >= 0) {
+      const between = history.slice(matchIndex + 1)
+      const submittedOrSwitched = between.some(
+        (b) =>
+          Boolean(b.messageReview) ||
+          (b.name === 'key' && b.key === 'enter') ||
+          (clicks.has(b.name) && !sameSpot(a, b)),
+      )
+      if (submittedOrSwitched) {
+        const lastTyped = history.findLast((b) => b.name === 'type')
+        const sentSinceLastType =
+          lastTyped != null &&
+          history.slice(history.lastIndexOf(lastTyped) + 1).some(
+            (b) => Boolean(b.messageReview) || (b.name === 'key' && b.key === 'enter'),
+          )
+        if (!lastTyped || lastTyped.text !== nextType.text || sentSinceLastType) {
+          return false
+        }
+      }
+    }
+  }
+  return true
 }
 
 // An answer, a limitation or a guide annotation can be useful with zero
@@ -316,7 +364,9 @@ function checkModelStep(task, a, config) {
       last.length === 2 &&
       last.every((old) => describe(old) === describe(a)) &&
       !canRepeatNavigation(task, a, config))
-  const repeatedClickOrType = repeatedInput(task.history, a) && !canRepeatClick(task, a, config)
+  const frameChanged = task.before != null && task.frame != null && task.frame !== task.before
+  const repeatedClickOrType =
+    repeatedInput(task.history, a, task.focus, task.pending, frameChanged) && !canRepeatClick(task, a, config)
   if (repeatedNonClick || repeatedClickOrType) {
     const fallbackError = Error('检测到连续重复的动作，请接管或换个说法')
     if (canRecoverValidation(task, config) && !a[ocrTarget] && !isAxClick(a)) {
@@ -610,7 +660,7 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
     },
     canVerifyGoal: () => before != null && frame != null && frame !== before,
     assertNextStep: (next) =>
-      checkModelStep({ goal, revisions, history, before, frame, voice, flow: task.flow }, next, config),
+      checkModelStep({ goal, revisions, history, before, frame, voice, flow: task.flow, focus: task.focus }, next, config),
     observe: ({ hash }) => {
       signal.throwIfAborted()
       if (frame != null && frame !== hash) discardObservation()
@@ -659,7 +709,7 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
               prev?.name === 'click'
                 ? 'The previous click (' +
                   describe(prev) +
-                  ') produced no visible change on the screen. If you clicked a text input to focus it, emit primary+a (if replacing) and type directly without clicking it again; otherwise adjust your coordinates or try another control.'
+                  ') produced no visible change on the screen. If you clicked a text input to focus it, emit primary+a (if replacing) and type directly without clicking it again; otherwise adjust your coordinates or try another control (put any coordinate-adjustment explanation in "note", never in "review").'
                 : 'The previous action (' +
                   (prev ? describe(prev) : 'input') +
                   ') produced no visible change on the screen. Try a different control, adjusted coordinates, or another key, or explain why you are blocked.',
@@ -994,12 +1044,17 @@ export class Session {
     }
   }
 
-  takeOver(reason = '已由你接管') {
-    if (!this.controller || !this.task) return
-    if (this.task.observing) return this.stop('已停止选区提醒')
+  takeOver(reason = '已由你接管', { voiceBargeIn = false } = {}) {
+    if (this.task && !voiceBargeIn) this.task.voiceBargeIn = false
+    if (!this.controller || !this.task) return false
+    if (this.task.observing) {
+      this.stop('已停止选区提醒')
+      return false
+    }
     const isWalkthrough = Boolean(this.task.walkthrough)
     const prevWalkthrough = this.state.walkthrough
     this.task.pausedDuring = this.state.phase
+    this.task.voiceBargeIn = Boolean(voiceBargeIn)
     this.interrupt('takeover')
     if (isWalkthrough) {
       this.update('paused', reason === '已由你接管' ? '引导教学已暂停，准备好后可继续' : reason, {
@@ -1010,9 +1065,10 @@ export class Session {
           paused: true,
         },
       })
-      return
+      return true
     }
     this.update('paused', reason)
+    return true
   }
 
   holdVoiceInput(owner) {
@@ -1054,6 +1110,7 @@ export class Session {
     }
     this.cancelAnswer()
     this.task.pausedDuring = undefined
+    this.task.voiceBargeIn = false
     if (this.task.awaitingRevision) return this.stop('修改未完成，请重新下令')
     if (this.task.backgroundBrowser) return this.stop('后台检索已中断，请重新发起')
     if (this.task.external) return this.stop('外部操作已中断，请重新下令')
@@ -1364,6 +1421,7 @@ export class Session {
     this.takeOver()
     const task = this.task
     if (!task || this.state.phase !== 'paused') return
+    task.voiceBargeIn = false
     this.cancelAnswer()
     // A question is not the missing half of a correction. Retire its timeout
     // as well so a slow explanation cannot silently lose the paused task.
@@ -1465,11 +1523,18 @@ export class Session {
         ? (goalCorrection(text) ?? (draft || (!paused && route === 'revise') || awaitingRevision ? text : undefined))
         : undefined
     )
+    const voiceReplace =
+      paused &&
+      voice &&
+      route === 'replace' &&
+      Boolean(prev?.voiceBargeIn) &&
+      !prev?.awaitingRevision
     if (paused && correction === undefined) {
-      // Only an explicit replacement may abandon a paused goal. In
-      // particular quoted controls and conversational fragments are inert.
+      // Only an explicit replacement — or the Single-Brain voice turn that
+      // itself just paused the running task to listen — may abandon a paused goal.
+      // Quoted controls and conversational fragments remain inert.
       if (replacement) text = replacement[1]
-      else return this.#answerPaused('clarify', text)
+      else if (!voiceReplace) return this.#answerPaused('clarify', text)
     }
     if (paused || (!live && prev && this.state.phase === 'review')) {
       // Preserve constraints such as "日期范围别动" on an explicit
@@ -1490,6 +1555,7 @@ export class Session {
         if (!canRevise) return this.stop('请在原窗口修改进行中的任务，或输入完整要求')
         this.interrupt('revise-wait')
         prev.pending = []
+        prev.voiceBargeIn = false
         prev.awaitingRevision = true
         this.task = prev
         this.update('paused', '请说出修改后的要求，或说“取消”停止', { awaitingRevision: true })
@@ -1752,6 +1818,7 @@ export class Session {
           task.pending = []
           this.host.discardPlan?.(task)
           if (error.reason === 'focus') {
+            // A recent click or Enter cannot establish which app took focus.
             const acted = !cfg.dryRun && task.history.some(isInput)
             settleLiveTask(
               task,
@@ -2390,6 +2457,7 @@ export class Session {
         draft: explicitPolicy === 'turbo' && a.messageReview ? justTypedDraft(task.history, true) : '',
         previousSend: task.previousSend,
         sensitiveDraft: task.sensitiveDraft,
+        multilineDraft: task.multilineDraft,
         local: task.local,
         external: task.external,
         voice: Boolean(task.voice),
@@ -2901,6 +2969,7 @@ export class Session {
         }
       }
       task.validationFeedback = null
+      if (focus != null) Object.defineProperty(a, actionFocus, { value: focus, enumerable: false, configurable: true })
       task.history.push(a)
       task.spentSteps = (task.spentSteps ?? 0) + 1
       if (task.workflow) {
@@ -2943,12 +3012,15 @@ export class Session {
       if (explicitPolicy === 'turbo') {
         if (a.name === 'type') {
           task.previousSend = false
-          task.sensitiveDraft ||= needsDraftReview(a.text) || needsDraftReview(justTypedDraft(task.history, true))
+          const currentDraft = justTypedDraft(task.history, true)
+          task.sensitiveDraft ||= isSensitiveDraftText(a.text) || isSensitiveDraftText(currentDraft)
+          task.multilineDraft = hasMultilineText(currentDraft)
         } else if (a.name === 'key' && a.key === 'shift+enter') {
-          task.sensitiveDraft = true
+          task.multilineDraft = true
         } else if (isSendAction(a, approvalContext)) {
           task.previousSend = true
           task.sensitiveDraft = false
+          task.multilineDraft = false
         }
       }
       if (task.live) {

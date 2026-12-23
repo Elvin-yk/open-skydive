@@ -186,13 +186,44 @@ export function isHighRiskText(text) {
 
 // Only an ordinary messaging control qualifies. "Send money" and "发送红包"
 // still match the high-risk rule, even when a planner supplies messageReview.
-const isPlainSend = (s) => /^(?:send(?: message)?|发送(?:消息)?)$/i.test(s.trim())
+const isPlainSend = (s) =>
+  /^(?:send(?: message)?|发送(?:消息)?)(?:\s*[(（]\s*(?:enter|return|回车|⌘\+?↵|ctrl\+?↵)\s*[)）])?$/i.test(s.trim())
+const RISKY_PROSE_SEND_RE =
+  /\bsend\s+(?:money|funds|payment|to\s+(?:all|everyone))\b|发送红包|发送给(?:所有人|全体成员|全员)|发给(?:所有人|全体成员|全员)/i
 const mentionsEveryone = (s) => /@(?:everyone\b|here\b|channel\b|all\b|所有人|全体成员|全员)/i.test(s)
 const bulkRecipient = (s) => mentionsEveryone(s) || /^(?:everyone|all (?:staff|members|employees)|所有人|全体成员|全员)$/i.test(s.trim())
 const sensitiveText = (s) => looksLikeSecretText(s) || isSensitiveLabel(s)
 
+function isRiskySendProse(text) {
+  if (RISKY_PROSE_SEND_RE.test(text) || /\btransfer\b/i.test(text) || mentionsEveryone(text)) return true
+  const stripped = text.replace(/\bsend(?:ing)?\b/gi, ' ').replace(/发送/g, ' ')
+  return isHighRiskText(stripped)
+}
+
+// Benign chat composer placeholders (e.g. Feishu "发送给 丁晟元", Slack/Discord
+// "Send a message to Alex") identify an input field, not a Send button.
+const CHAT_COMPOSER_ZH_RE = /^(?:发送给\s*(.+)|给\s*(.+?)\s*发消息)$/
+const CHAT_COMPOSER_EN_RE = /^(?:send\s+(?:a\s+)?message\s+to|message)\s+(.+)$/i
+
+export function isChatComposerPlaceholder(text) {
+  if (typeof text !== 'string') return false
+  const s = text.trim()
+  if (!s || RISKY_PROSE_SEND_RE.test(s) || mentionsEveryone(s) || sensitiveText(s)) return false
+  const match = CHAT_COMPOSER_ZH_RE.exec(s) || CHAT_COMPOSER_EN_RE.exec(s)
+  if (!match) return false
+  const recipient = (match[1] || match[2] || '').trim()
+  if (!recipient || bulkRecipient(recipient) || isHighRiskText(recipient) || /\btransfer\b/i.test(recipient)) {
+    return false
+  }
+  return true
+}
+
+export function isSensitiveDraftText(text) {
+  return sensitiveText(text) || mentionsEveryone(text)
+}
+
 export function needsDraftReview(text) {
-  return sensitiveText(text) || hasMultilineText(text) || mentionsEveryone(text)
+  return isSensitiveDraftText(text) || hasMultilineText(text)
 }
 
 const EDITABLE_ROLES = new Set([
@@ -220,7 +251,7 @@ export function isEditableLabel(label) {
   if (typeof label !== 'string') return false
   const s = label.trim()
   if (!s) return false
-  return EDITABLE_LABEL_EN_RE.test(s) || EDITABLE_LABEL_ZH_RE.test(s)
+  return EDITABLE_LABEL_EN_RE.test(s) || EDITABLE_LABEL_ZH_RE.test(s) || isChatComposerPlaceholder(s)
 }
 
 export function isSearchControl(control) {
@@ -270,7 +301,7 @@ const FLOOR_MESSAGES = {
   'risk-unknown': '无法确认当前操作风险，需要你明确确认。',
 }
 
-function collectTargetTexts(a, ctx) {
+function collectControlTexts(a, ctx) {
   const texts = []
   const push = (v) => {
     if (typeof v === 'string' && v.trim()) texts.push(v.trim())
@@ -288,10 +319,19 @@ function collectTargetTexts(a, ctx) {
   if (a?.name === 'type' || a?.name === 'key') {
     push(ctx.verifiedTarget?.label)
   }
-  push(a?.expectedEffect)
-  push(a?.note)
   push(a?.label)
   return texts
+}
+
+function collectProseTexts(a) {
+  const texts = []
+  if (typeof a?.expectedEffect === 'string' && a.expectedEffect.trim()) texts.push(a.expectedEffect.trim())
+  if (typeof a?.note === 'string' && a.note.trim()) texts.push(a.note.trim())
+  return texts
+}
+
+function collectTargetTexts(a, ctx) {
+  return [...collectControlTexts(a, ctx), ...collectProseTexts(a)]
 }
 
 export function isSendAction(a, ctx) {
@@ -302,11 +342,9 @@ export function isSendAction(a, ctx) {
 export function assessSafetyFloor(a, ctx = {}) {
   if (!a || typeof a !== 'object') return { blocked: true, reason: 'risk-unknown', message: FLOOR_MESSAGES['risk-unknown'] }
   const isFlow = Boolean(ctx.flow || ctx.workflow)
-  const isVoice = Boolean(ctx.voice)
   const submit = a.name === 'key' && isSubmitKey(a.key)
-  const turboSend =
-    Boolean(ctx.allowTurboSend && !isFlow && !isVoice && !ctx.live && !ctx.local && !ctx.external) &&
-    (a.name === 'click' || submit)
+  const turboSession = Boolean(ctx.allowTurboSend && !isFlow && !ctx.voice && !ctx.live && !ctx.local && !ctx.external)
+  const turboSend = turboSession && (a.name === 'click' || submit)
   if (a.messageReview) {
     const { recipient, text } = a.messageReview
     if (sensitiveText(text) || sensitiveText(recipient)) {
@@ -348,9 +386,19 @@ export function assessSafetyFloor(a, ctx = {}) {
   }
   const targetTexts = collectTargetTexts(a, ctx)
   // A reviewed draft or a previous send is not consent to send again via a different control.
+  // Keep multiline drafts gated on actual sends (Enter/Send/messageReview) without blocking
+  // additional shift+enter newlines while composing a multi-line draft.
   const unknownClick = a.name === 'click' && !hasLocalClickEvidence(a, ctx)
-  if (turboSend && ((ctx.sensitiveDraft && unknownClick) ||
-    ((ctx.previousSend || ctx.sensitiveDraft) && isSendAction(a, ctx)))) {
+  const explicitSend =
+    Boolean(a.messageReview) ||
+    (a.name === 'key' && a.key === 'enter') ||
+    (a.name === 'click' && targetTexts.some(isPlainSend))
+  if (
+    turboSend &&
+    ((ctx.sensitiveDraft && (unknownClick || isSendAction(a, ctx))) ||
+      (ctx.previousSend && isSendAction(a, ctx)) ||
+      (ctx.multilineDraft && explicitSend))
+  ) {
     return { blocked: true, reason: 'message-review', message: FLOOR_MESSAGES['message-review'] }
   }
   if (targetTexts.some(isSensitiveLabel) || (a.name === 'type' && looksLikeSecretText(a.text))) {
@@ -365,8 +413,9 @@ export function assessSafetyFloor(a, ctx = {}) {
     }
   }
   // High-risk keyword check on target controls & action intent clues.
+  // Non-mutating hover/scroll actions cannot trigger sends, deletes, payments, or approvals.
   // For `type` into a known draft/search field, check the target control labels (not draft prose text).
-  const riskTexts =
+  const controlTexts =
     a.name === 'type'
       ? [
           ctx.axFocusedControl?.name,
@@ -374,12 +423,25 @@ export function assessSafetyFloor(a, ctx = {}) {
           ctx.verifiedTarget?.label,
           ctx.controlLabel,
         ].filter(Boolean)
-      : targetTexts
-  const riskyTarget = riskTexts.some((text) => {
-    if (turboSend && isPlainSend(text)) return false
-    return isHighRiskText(text) || (turboSend && /\btransfer\b/i.test(text))
-  })
-  if (riskyTarget) {
+      : collectControlTexts(a, ctx)
+  const proseTexts = a.name === 'type' ? [] : collectProseTexts(a)
+  const riskyControl =
+    realNonScrollInput &&
+    controlTexts.some((text) => {
+      if (turboSend && isPlainSend(text)) return false
+      if (!a.messageReview && (a.name === 'type' || a.name === 'click') && isChatComposerPlaceholder(text)) {
+        return false
+      }
+      return isHighRiskText(text) || (turboSend && /\btransfer\b/i.test(text))
+    })
+  const riskyProse =
+    realNonScrollInput &&
+    proseTexts.some((text) => {
+      if (turboSend && isPlainSend(text)) return false
+      if (turboSession) return isRiskySendProse(text)
+      return isHighRiskText(text)
+    })
+  if (riskyControl || riskyProse) {
     return { blocked: true, reason: 'high-risk-action', message: FLOOR_MESSAGES['high-risk-action'] }
   }
   if (isFlow && isSendAction(a, ctx)) {
@@ -485,7 +547,7 @@ export function evaluateApproval(a, config, ctx = {}) {
   // Stage ②: Unwaivable safety floor across all three policies.
   // Session-only Turbo permits ordinary message sends while still enforcing
   // password/secret, terminal, protected, destructive, payment, publish and auth gates.
-  // Workflow replays (flow: true) and voice-triggered flows NEVER receive Turbo auto-send.
+  // Voice commands, workflow replays and live sessions always require send confirmation.
   const floor = assessSafetyFloor(a, { ...ctx, flow: isFlow, allowTurboSend })
   if (floor.blocked) {
     return {
@@ -634,7 +696,7 @@ export function evaluateApproval(a, config, ctx = {}) {
   }
 
   // Turbo policy (session-only, Single or Dual desktop vision):
-  // Runs ordinary interactions, message sends, and Enter/Shift+Enter automatically.
+  // Only eligible typed sessions can auto-send or submit outside a verified search field.
   // In Dual mode, clicks still require independent reviewer cross-check, and when
   // fastDecision is enabled every action still requires a verified low-risk verdict.
   // Hard safety floor still blocks flagged reviews, protectedRects, sensitive/secret
