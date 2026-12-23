@@ -164,7 +164,11 @@ const translations = {
   'Polski · 波兰语 (pl)': 'Polski · Polish (pl)',
   '自动识别 · 多语 (auto)': 'Auto-detect · Multilingual (auto)',
   '中英流式 · Zipformer (134 MB · 默认)': 'Mandarin & English · Zipformer (134 MB · Default)',
+  '高精度中英多语 · Qwen3-ASR 0.6B + VAD (838 MB · Apache-2.0)':
+    'High-accuracy multilingual · Qwen3-ASR 0.6B + VAD (838 MB · Apache-2.0)',
   '多语言离线 · Whisper Base + VAD (198 MB · MIT)': 'Multilingual · Whisper Base + VAD (198 MB · MIT)',
+  '语音热词（可选，逗号分隔）': 'Speech hotwords (optional, comma-separated)',
+  '例如：京me, 飞书, Turbo, PR': 'e.g. Slack, Figma, Turbo, PR',
   '从 GitHub 下载并校验，安装后可离线使用。': 'Download from GitHub and verify the files for offline use.',
   '从 GitHub 下载并校验，或导入本地 .tar.bz2 离线归档，安装后可离线使用。':
     'Download from GitHub and verify, or import a local .tar.bz2 archive for offline use.',
@@ -178,6 +182,8 @@ const translations = {
   '离线语音归档校验失败，请确认文件完整且为官方中英语音包':
     'Archive SHA-256 verification failed. Make sure the official speech archive is intact.',
   '已在本机识别，未触发任何操作。': 'Recognized locally. No command was run.',
+  '请先下载或导入高精度离线语音包 (Qwen3-ASR)':
+    'Download or import the high-accuracy offline speech pack (Qwen3-ASR) first.',
   '请先下载或导入多语言离线语音包': 'Download or import the multilingual offline speech pack first.',
   '离线语音归档校验失败，请确认文件完整且为官方语音包':
     'Archive SHA-256 verification failed. Make sure the official speech archive is intact.',
@@ -698,6 +704,8 @@ const translations = {
   'Windows 未接受输入，请检查窗口和权限': 'Windows refused input. Check window permissions.',
   '检测到手动按键，已取消输入': 'Keyboard input detected. Automatic input canceled.',
   'Mac 未接受输入，请检查窗口和权限': 'macOS refused input. Check window permissions.',
+  '检测到按住 Esc，已取消操作': 'Esc is held down. Action canceled.',
+  '检测到按住修饰键（⌘/⇧/⌥/⌃），已取消操作，松开后再试': 'A modifier key (⌘/⇧/⌥/⌃) is held down. Release it and try again.',
   请先松开鼠标按键: 'Release the mouse buttons first.',
 
   退出: 'Exit',
@@ -1316,8 +1324,12 @@ const spanishTranslations = {
   "Polski · Polish (pl)": "Polski · Polaco (pl)",
   "Auto-detect · Multilingual (auto)": "Detección automática · Multilingüe (auto)",
   "Mandarin & English · Zipformer (134 MB · Default)": "Mandarín e inglés · Zipformer (134 MB · Predeterminado)",
+  "High-accuracy multilingual · Qwen3-ASR 0.6B + VAD (838 MB · Apache-2.0)": "Alta precisión multilingüe · Qwen3-ASR 0.6B + VAD (838 MB · Apache-2.0)",
   "Multilingual · Whisper Base + VAD (198 MB · MIT)": "Multilingüe · Whisper Base + VAD (198 MB · MIT)",
+  "Speech hotwords (optional, comma-separated)": "Palabras clave de voz (opcional, separadas por comas)",
+  "e.g. Slack, Figma, Turbo, PR": "p. ej., Slack, Figma, Turbo, PR",
   "Recognized locally. No command was run.": "Reconocido en el dispositivo. No se ejecutó ningún comando.",
+  "Download or import the high-accuracy offline speech pack (Qwen3-ASR) first.": "Primero descarga o importa el paquete de voz de alta precisión (Qwen3-ASR) sin conexión.",
   "Download or import the multilingual offline speech pack first.": "Primero descarga o importa el paquete de voz multilingüe sin conexión.",
   "Offline import of the multilingual pack requires silero_vad.onnx in the same folder.": "Para importar el paquete multilingüe sin conexión, coloca silero_vad.onnx en la misma carpeta.",
   "Unsupported speech pack.": "Paquete de voz no compatible.",
@@ -1693,6 +1705,8 @@ const spanishTranslations = {
   "Windows refused input. Check window permissions.": "Windows rechazó la entrada. Revisa los permisos de la ventana.",
   "Keyboard input detected. Automatic input canceled.": "Se detectó teclado físico. Entrada automática cancelada.",
   "macOS refused input. Check window permissions.": "macOS rechazó la entrada. Revisa los permisos de la ventana.",
+  "Esc is held down. Action canceled.": "Esc está presionado. Acción cancelada.",
+  "A modifier key (⌘/⇧/⌥/⌃) is held down. Release it and try again.": "Hay una tecla modificadora (⌘/⇧/⌥/⌃) presionada. Suéltala e inténtalo de nuevo.",
   "Release the mouse buttons first.": "Suelta primero los botones del mouse.",
   "Exit": "Salir",
   "Repeated action detected. Take over or rephrase your request.": "Se detectó una acción repetida. Toma el control o reformula tu solicitud.",
