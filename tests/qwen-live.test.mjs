@@ -12,6 +12,7 @@ import { classifyQwenUtterance } from '../desktop/live/providers/qwen.mjs'
 import { synthesize } from '../desktop/live/streams/synthetic.mjs'
 
 const env = { DASHSCOPE_API_KEY: 'test-only', DASHSCOPE_WORKSPACE_ID: 'ws-123' }
+const consoleEndpoint = 'wss://cn-beijing.maas.qianwenaiapi.com/api-ws/v1/realtime'
 const frame = 'data:image/jpeg;base64,YWJj'
 
 test('Qwen requires a destination, validates configuration and keeps keys out of renderer IPC', () => {
@@ -28,9 +29,36 @@ test('Qwen requires a destination, validates configuration and keeps keys out of
   assert.throws(() => qwenConfig({ ...env, QWEN_REALTIME_MODEL: 'other/model' }))
   assert.throws(() => qwenConfig({ DASHSCOPE_API_KEY: 'test', QWEN_REALTIME_URL: 'wss://other.example' }))
   assert.throws(() => liveOptions({ qwenLive: cfg }, { provider: 'qwen', inputMode: 'bad' }))
-  const url = 'wss://cn-beijing.maas.qianwenaiapi.com/api-ws/v1/realtime'
-  assert.equal(qwenConfig({ DASHSCOPE_API_KEY: 'test', QWEN_REALTIME_URL: url }).endpoint, url)
-  assert.throws(() => qwenConfig({ ...env, QWEN_REALTIME_URL: url }))
+  assert.equal(qwenConfig({ DASHSCOPE_API_KEY: 'test', QWEN_REALTIME_URL: consoleEndpoint }).endpoint, consoleEndpoint)
+  assert.throws(() => qwenConfig({ ...env, QWEN_REALTIME_URL: consoleEndpoint }))
+})
+
+test('Qwen setup errors name the failing setting without exposing the key or the rejected value', () => {
+  const key = 'sk-secret-marker'
+  const workspace = 'workspace-marker'
+  const endpointError = 'Qwen Live 实时地址无效或与业务空间冲突'
+  const cases = [
+    ['invalid workspace ID', { DASHSCOPE_WORKSPACE_ID: workspace + '/path' }, '百炼业务空间 ID 无效'],
+    ['invalid endpoint', { QWEN_REALTIME_URL: 'wss://endpoint-marker.example/api-ws/v1/realtime' }, endpointError],
+    [
+      'workspace and explicit endpoint',
+      { DASHSCOPE_WORKSPACE_ID: workspace, QWEN_REALTIME_URL: consoleEndpoint },
+      endpointError,
+    ],
+    ['invalid model ID', { DASHSCOPE_WORKSPACE_ID: workspace, QWEN_REALTIME_MODEL: 'model-marker' }, 'Qwen 实时模型名称无效'],
+  ]
+  for (const [name, settings, message] of cases)
+    assert.throws(
+      () => qwenConfig({ DASHSCOPE_API_KEY: key, ...settings }),
+      (error) => {
+        assert.equal(error.message, message, name)
+        for (const value of [key, ...Object.values(settings)]) assert(!error.stack.includes(value), name)
+        return true
+      },
+    )
+  const config = qwenConfig({ DASHSCOPE_API_KEY: key, DASHSCOPE_WORKSPACE_ID: workspace })
+  assert.equal(config.apiKey, key)
+  assert.doesNotMatch(JSON.stringify(publicQwenConfig(config)), /secret/)
 })
 
 class Socket extends EventEmitter {
