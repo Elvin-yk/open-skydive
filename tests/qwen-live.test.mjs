@@ -65,6 +65,7 @@ class Socket extends EventEmitter {
   readyState = 1
   bufferedAmount = 0
   sent = []
+  autoCancel = true
   constructor(url, { headers }) {
     super()
     assert.equal(headers.Authorization, 'Bearer test-only')
@@ -74,11 +75,15 @@ class Socket extends EventEmitter {
     const event = JSON.parse(data)
     this.sent.push(event)
     if (event.type === 'response.create') this.emit('next')
+    if (event.type === 'response.cancel' && this.autoCancel && this.activeId)
+      void this.deliver('response.done', { response: { id: this.activeId, status: 'cancelled', output: [] } })
   }
   close() {
     this.readyState = 3
   }
   async deliver(type, fields = {}) {
+    if (type === 'response.created') this.activeId = fields.response.id
+    if (type === 'response.done' && fields.response.id === this.activeId) this.activeId = null
     this.emit('message', JSON.stringify({ type, ...fields }))
     await tick()
   }
@@ -932,6 +937,156 @@ test('#179: records strict event ordering (interruption -> audio stop -> last na
   await tick()
 
   assert.deepEqual(events, ['audio_stop', 'interruption', 'proposal:c-fresh', 'native_input:600'])
+})
+
+test('early interrupt serializes replacement after the matching response.done', async (t) => {
+  let proposals = 0
+  const { live, socket, finish, call } = await connect(t, { onProposeActions: () => proposals++ })
+  socket.autoCancel = false
+  live.setScreenSharing(true)
+  const events = () => socket.sent.filter((e) => e.type.startsWith('response.')).map((e) => e.type)
+  await live.protocol.submit('First request')
+  live.interrupt('user_interrupt')
+  await live.protocol.submit('Superseded request')
+  await live.protocol.submit('Replacement request')
+  assert.deepEqual(events(), ['response.create'])
+  await socket.deliver('response.created', { response: { id: 'orphan' } })
+  assert.deepEqual(events(), ['response.create', 'response.cancel'])
+  assert.equal(Object.hasOwn(socket.sent.at(-1), 'response_id'), false)
+  await socket.deliver('response.created', { response: { id: 'orphan' } })
+  await finish('unrelated', [])
+  assert.deepEqual(events(), ['response.create', 'response.cancel'])
+  assert.equal(live.protocol.request.id, undefined)
+
+  // Completion can race cancellation. Ignore its tool, then start only the newest turn.
+  await finish('orphan', [call('late')])
+  assert.equal(proposals, 0)
+  assert.deepEqual(events(), ['response.create', 'response.cancel', 'response.create'])
+  const messages = socket.sent.filter((e) => e.item?.type === 'message')
+  assert.deepEqual(messages.map((e) => e.item.content[0].text), ['First request', 'Replacement request'])
+  await socket.deliver('response.created', { response: { id: 'current' } })
+  assert.equal(live.protocol.request.id, 'current')
+  await finish('current', [])
+  assert.equal(live.ready, true)
+  assert.equal(live.protocol.busy, false)
+})
+
+test('interrupting a queued replacement drops it even if the original cancellation arrives late', async (t) => {
+  const { live, socket, start, finish } = await connect(t)
+  socket.autoCancel = false
+  live.setScreenSharing(true)
+  await start('first')
+  await live.protocol.submit('Replacement')
+  assert.equal(socket.sent.filter((e) => e.type === 'response.cancel').length, 1)
+  live.interrupt('user_interrupt')
+  await finish('first', [])
+  assert.equal(socket.sent.filter((e) => e.type === 'response.create').length, 1)
+  assert.equal(live.protocol.busy, false)
+  await start('fresh')
+  assert.equal(live.protocol.request.id, 'fresh')
+  await finish('fresh', [])
+})
+
+test('a failed response.create does not block the next request', async (t) => {
+  const { live, socket, start, finish } = await connect(t)
+  const send = socket.send.bind(socket)
+  socket.send = (raw) => {
+    if (JSON.parse(raw).type === 'response.create') throw Error('write failed')
+    send(raw)
+  }
+  await assert.rejects(live.protocol.submit('First'), /发送失败/)
+  socket.send = send
+  await start('next')
+  assert.equal(live.protocol.request.id, 'next')
+  await finish('next', [])
+})
+
+test('QwenRealtime.send catches setup, video, and audio write/congestion failures without mutating state', async (t) => {
+  // 1. Setup write failure in onOpen must not throw synchronously; it fails the session cleanly.
+  class FailingSetupSocket extends Socket {
+    send() {
+      throw Error('socket write failed')
+    }
+  }
+  const setupErrors = []
+  const setupOptions = liveOptions({ qwenLive: qwenConfig(env) }, { provider: 'qwen', inputMode: 'text' })
+  const setupLive = new LiveSession(
+    { ...setupOptions, Socket: FailingSetupSocket, tagFrame: (image) => ({ image, scaleY: 1 }) },
+    { onError: (message) => setupErrors.push(message) },
+  )
+  t.after(() => setupLive.close())
+  const setupPending = setupLive.connect()
+  assert.doesNotThrow(() => setupLive.socket.emit('open'))
+  await assert.rejects(setupPending, /Qwen Live 发送失败/)
+  assert.equal(setupLive.ready, false)
+  assert.match(setupErrors[0], /Qwen Live 发送失败/)
+
+  // 2. Video send failure on input_image_buffer.append must return null without mutating video/frameCount.
+  {
+    const { live, socket } = await connect(t)
+    live.setScreenSharing(true)
+    const observed = []
+    const origFail = live.protocol.fail
+    live.protocol.fail = (reason) => {
+      observed.push({
+        reason,
+        video: live.protocol.video,
+        frameCount: live.protocol.frameCount,
+      })
+      origFail(reason)
+    }
+    const origSend = socket.send.bind(socket)
+    socket.send = (raw) => {
+      if (JSON.parse(raw).type === 'input_image_buffer.append') throw Error('frame write failed')
+      return origSend(raw)
+    }
+    assert.equal(live.sendFrame(frame, { force: true }), null)
+    assert.equal(live.frameContext, null)
+    assert.deepEqual(observed, [{ reason: 'Qwen Live 发送失败', video: false, frameCount: 0 }])
+  }
+
+  // 3. Video send congestion inside QwenRealtime.send() must return false without mutating video/frameCount/buffered.
+  {
+    const { live, socket } = await connect(t)
+    live.setScreenSharing(true)
+    const observed = []
+    const origFail = live.protocol.fail
+    live.protocol.fail = (reason) => {
+      observed.push({
+        reason,
+        video: live.protocol.video,
+        frameCount: live.protocol.frameCount,
+        buffered: live.protocol.buffered,
+      })
+      origFail(reason)
+    }
+    socket.bufferedAmount = 1_600_000
+    const ok = live.protocol.send({ realtimeInput: { video: { data: 'YWJj' } } })
+    assert.equal(ok, false)
+    assert.deepEqual(observed, [{ reason: 'Qwen Live 发送拥塞', video: false, frameCount: 0, buffered: false }])
+  }
+
+  // 4. Microphone audio write/congestion failure must return false without mutating busy/recording.
+  {
+    const { live, socket } = await connect(t, {}, 'microphone')
+    live.setMicActive(true)
+    const observed = []
+    const origFail = live.protocol.fail
+    live.protocol.fail = (reason) => {
+      observed.push({
+        reason,
+        busy: live.protocol.busy,
+        recording: live.protocol.recording,
+      })
+      origFail(reason)
+    }
+    socket.send = () => {
+      throw Error('audio write failed')
+    }
+    const speech = new Float32Array(1600).fill(0.1)
+    assert.equal(live.pushAudio(speech), false)
+    assert.deepEqual(observed, [{ reason: 'Qwen Live 发送失败', busy: false, recording: false }])
+  }
 })
 
 test('Qwen waits for the matching recording before allowing microphone proposals', async (t) => {
