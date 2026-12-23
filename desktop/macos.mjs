@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module'
+import { setTimeout as wait } from 'node:timers/promises'
 import { delay, keys } from '../src/actions.mjs'
 import { assertScreenUnlocked, classifyMacSystemWindow, macWindowLevels } from './window-policy.mjs'
 
@@ -35,6 +36,62 @@ const codes = {
 }
 const modifiers = [54, 55, 56, 58, 59, 60, 61, 62]
 const inputError = 'Mac 未接受输入，请检查窗口和权限'
+const MAC_KEY_V = 9
+// Qt 6 macOS apps like WeChat 4.x drop synthetic CGEventKeyboardSetUnicodeString
+// events for CJK/multi-char input; deliver via guarded clipboard paste + restore.
+const CLIPBOARD_TYPE_BUNDLES = new Set(['com.tencent.xinWeChat'])
+const PRESERVABLE_CLIPBOARD_FORMAT_RE = /^(?:text\/(?:plain|html|rtf)|image\/(?:png|jpeg|tiff))(?:\s*;|$)/i
+
+async function pasteMac({ clipboard, ClipboardItem }, api, text, signal, check, progress) {
+  const changed = '剪贴板已更改，请检查输入内容后重试'
+  const before = api.clipboardChangeCount()
+  const items = await clipboard.read()
+  if (items.some((item) => !item.types.length || item.types.some((type) => !PRESERVABLE_CLIPBOARD_FORMAT_RE.test(type)))) {
+    throw Error('剪贴板里有文件或特殊格式数据。为避免覆盖，本次输入已取消。')
+  }
+  // Materialize the original payloads while the system pasteboard still owns them.
+  const saved = []
+  for (const item of items) {
+    const data = {}
+    for (const type of item.types) data[type] = await item.getType(type)
+    saved.push(new ClipboardItem(data))
+  }
+  check()
+  if (api.clipboardChangeCount() !== before) throw Error(changed)
+  await clipboard.writeText(text)
+  const written = api.clipboardChangeCount()
+  if (written === before) throw Error(changed)
+  const ownsPaste = async () => api.clipboardChangeCount() === written &&
+    (await clipboard.readText()) === text && api.clipboardChangeCount() === written
+  const total = Array.from(text).length
+  let attempted = false
+  let owned
+  try {
+    if (!(await ownsPaste())) throw Error(changed)
+    check()
+    attempted = true
+    try {
+      api.key(MAC_KEY_V, true, 1 << 20)
+    } finally {
+      api.key(MAC_KEY_V, false, 1 << 20)
+    }
+    progress?.({ dispatched: total, uncertain: true })
+  } catch (error) {
+    if (attempted) progress?.({ dispatched: 0, uncertain: true })
+    throw error
+  } finally {
+    // A posted paste may still consume the draft after cancellation or a key-up error.
+    if (attempted) await wait(140)
+    owned = await ownsPaste()
+    if (owned) {
+      if (saved.length) await clipboard.write(saved)
+      else clipboard.clear()
+    }
+  }
+  signal.throwIfAborted()
+  if (!owned) throw Error(changed)
+  progress?.({ dispatched: total, complete: true })
+}
 
 // Check the session before opening a picker or requesting accessibility access.
 // Load native symbols only on first use and read a fresh dictionary each time.
@@ -237,6 +294,7 @@ function macApi({ systemPreferences }) {
   const poolPush = objc.func('void *objc_autoreleasePoolPush()')
   const poolPop = objc.func('void objc_autoreleasePoolPop(void *)')
   const utf8 = objc.func('objc_msgSend', 'str', ['void *', 'void *'])
+  const integer = objc.func('objc_msgSend', 'long', ['void *', 'void *'])
   const boolMsg = objc.func('objc_msgSend', 'bool', ['void *', 'void *'])
   const lookup = objc.func('objc_msgSend', 'void *', ['void *', 'void *', 'int'])
   const activate = objc.func('objc_msgSend', 'bool', ['void *', 'void *', 'unsigned long'])
@@ -344,11 +402,23 @@ function macApi({ systemPreferences }) {
     },
     foreground,
     focusName(id) {
+      if (!Number.isInteger(id) || id <= 0) return null
       const target = runningApp && lookup(runningApp, lookupSel, id)
       const name = target && !boolMsg(target, terminatedSel) && object(target, sel('localizedName'))
       return name && utf8(name, sel('UTF8String'))
     },
+    clipboardChangeCount() {
+      const board = object(cls('NSPasteboard'), sel('generalPasteboard'))
+      return integer(board, sel('changeCount'))
+    },
+    bundleId(id) {
+      if (!Number.isInteger(id) || id <= 0) return ''
+      const target = runningApp && lookup(runningApp, lookupSel, id)
+      const bundle = target && !boolMsg(target, terminatedSel) && object(target, bundleSel)
+      return bundle ? utf8(bundle, utf8Sel) || '' : ''
+    },
     exists(id) {
+      if (!Number.isInteger(id) || id <= 0) return false
       const target = runningApp && lookup(runningApp, lookupSel, id)
       return Boolean(target && !boolMsg(target, terminatedSel))
     },
@@ -387,13 +457,15 @@ function macApi({ systemPreferences }) {
 }
 
 export function openMac(platform, _display, api = macApi(platform)) {
-  const { screen } = platform
+  const { screen, clipboard } = platform
   let closed = false
   let held = null
   let keysCounter = api.counter()
   const available = () => {
     assertScreenUnlocked(platform.powerMonitor, api.screenLocked)
-    if (closed || modifiers.some((c) => api.pressed(c)) || api.pressed(codes.escape)) throw Error(inputError)
+    if (closed) throw Error(inputError)
+    if (api.pressed(codes.escape)) throw Error('检测到按住 Esc，已取消操作')
+    if (modifiers.some((c) => api.pressed(c))) throw Error('检测到按住修饰键（⌘/⇧/⌥/⌃），已取消操作，松开后再试')
   }
   const foreground = () => {
     if (closed) return null
@@ -489,6 +561,16 @@ export function openMac(platform, _display, api = macApi(platform)) {
     },
     async type(text, signal, assertFocus, reportInputProgress) {
       const target = foreground()
+      const bundleId = target && api.bundleId?.(target)
+      if (CLIPBOARD_TYPE_BUNDLES.has(bundleId) && clipboard) {
+        const check = () => {
+          guardFocus(target)
+          assertFocus?.()
+          signal.throwIfAborted()
+        }
+        check()
+        return pasteMac(platform, api, text, signal, check, reportInputProgress)
+      }
       // Chunk on Unicode code points, never between surrogate pairs.
       const chars = Array.from(text)
       const total = chars.length
