@@ -1779,7 +1779,11 @@ export class Session {
             stale = 0
             progress = task.history.length
           }
-          if (error.feedback) {
+          if (task.live) {
+            error = error.feedback
+              ? (error.feedback.fallbackError ?? Error('检测到连续重复的动作，请接管或换个说法'))
+              : Error(staleMessages[error.reason] ?? staleMessages.body, { cause: error })
+          } else if (error.feedback) {
             if (task.validationFeedback) {
               error = error.feedback.fallbackError ?? Error('检测到连续重复的动作，请接管或换个说法')
             } else {
@@ -2825,7 +2829,10 @@ export class Session {
             reportInputProgress,
           )
         } catch (error) {
-          if (!dispatch?.controller.signal.aborted || this.voiceHold?.task !== task) throw error
+          if (!dispatch?.controller.signal.aborted || parent.aborted) throw error
+          // A released hold still needs recovery if text may have reached the app.
+          // Keep the pre-press failure when speech invalidated an old approval.
+          if (this.voiceHold?.task !== task && !inputProgress?.dispatched && !inputProgress?.uncertain) throw error
         } finally {
           if (task.dispatchedAction === a) task.dispatchedSettled = true
           if (task.interruptedInput?.action === a) {
