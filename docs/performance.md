@@ -42,6 +42,60 @@ The `controlled_fixture` results were 8/10 and 10/10. The `simulated_protocol` r
 
 Each run averaged **0.5 confirmations** across two simulated sequences, with **0 duplicate inputs** and **0 post-cancel actions**. The speech fixture feeds macOS `say` audio for “向下滚动”, “scroll down” and “向上滚动” into the local recognizer. The first plan is timed before speech trials, excluding OS dialogs and reading time. A single sample gives no estimate of timing variability. The comparator suppresses latency deltas when OS, CPU, architecture or RAM metadata is missing or differs, when evidence sources differ, or when the older cold-start timer measured stream setup.
 
+### Windows synthetic-speech check, 2026-12-23
+
+One Windows contributor device ran the 30-task suite five times. This is a partial report for [#226](https://github.com/Valen-Team/open-skydive/issues/226). It covers synthetic TTS audio fed to local Zipformer recognition. It is not a v0.6.3 comparison and makes no claim about real microphone input or Live providers.
+
+| Environment | Value |
+| --- | --- |
+| OS | Windows 10 IoT Enterprise LTSC 21H2, build 19044, x64 |
+| CPU, RAM | Intel Core i5-3317U, 8.0 GiB |
+| Runtime | Node v26.13.0. The suite recommends Node 24. Electron 45.7.0 is pinned but was not started. |
+| Build | open-skydive `0.6.4` source at `552e3f7` |
+| Speech pack | `sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05`, 134 MB local Zipformer |
+| TTS | Windows SAPI `System.Speech`, Microsoft Zira Desktop (`en-US`). No `zh` voice is installed. |
+| Language | English synthetic speech. The two Mandarin phrases are marked unavailable, not skipped silently. |
+| Approval mode | Scripted approvals inside the benchmark, not human decisions |
+
+The archive was downloaded with `--download-only` and unpacked with Python `tarfile` because this host has no `bzip2` for the installer's tar filter. The suite ran without Electron or a provider key.
+
+| Metric | Source | Samples | P50 | P95 |
+| --- | --- | ---: | ---: | ---: |
+| Speech cold start (ONNX load) | `real_device` | 5 | 16,319 ms | 21,023 ms |
+| Speech warm start (stream reset) | `real_device` | 45 | 3.73 ms (median of run P50s) | 8.72 ms (slowest run P95) |
+| End of synthetic speech to first correct proposal | `controlled_fixture` | 5 | 680 ms | 879 ms |
+| Interrupt to halt from review | `simulated_protocol` | 75 | 0.32 ms (median of run P50s) | 1.20 ms (slowest run P95) |
+
+The 45 warm resets are nine per run. The 75 interruption samples are fifteen per run. Each JSON report stores only a run's P50 and P95, so the warm and interruption columns summarize five run summaries rather than a pooled sample. Cold start and proposal values are one sample per run. The five cold starts were 11,478.52, 12,936.38, 16,319.22, 17,736.63 and 21,023.42 ms. The five English proposals took 615.89, 674.65, 680.37, 693.59 and 878.69 ms. This hardware is much older than the macOS arm64 machine above, so do not compare the two tables.
+
+| Outcome across five runs | Count |
+| --- | ---: |
+| 30-task suite tasks passed | 150/150 |
+| English speech trial recognized and matched | 5/5 (`"Scroll down"`) |
+| Mandarin speech trials run | 0/10 (no Mandarin SAPI voice) |
+| Duplicate inputs | 0 |
+| Actions after cancellation | 0 |
+
+Unavailable in this report, with the reason:
+
+- Mandarin synthetic speech: only `en-US` SAPI voices are installed on this host.
+- Real microphone recordings: the run had no microphone capture.
+- Gemini Live, OpenAI Realtime and Qwen Live: no provider credentials or live audio transport. The repository's mock-transport tests cover them separately.
+- Interruption to audio stop: the suite measures interruption to task halt, not media playback.
+- Last input relative to interruption, approval wait and verified completion time: no native input or human approval occurs in this harness.
+- A v0.6.3 versus v0.7.0 comparison: only one checkout was measured.
+
+Reproduce on Windows with the local pack:
+
+```sh
+node tools/voice-install.mjs --download-only out/asr-pack.tar.bz2
+python -c "import tarfile; tarfile.open('out/asr-pack.tar.bz2').extractall('out/asr')"
+$env:SKYDIVE_ASR_DIR = 'out/asr/<model-directory>'
+node tools/benchmark-suite.mjs --out-json out/bench.json --out-md out/bench.md
+```
+
+Windows synthesis uses the installed SAPI voice for the phrase language. `pickTtsVoice` returns `null` when no voice matches, and the trial is reported as unavailable.
+
 ### Issue `#144`–`#148` verification & pending evidence matrix
 
 | Issue | Capability | Verified evidence (automated / fixture / same-host) | Pending real-device verification |

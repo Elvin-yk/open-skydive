@@ -13,6 +13,7 @@ import {
   compareWithBaseline,
   nearestRankPercentile,
   parseCliArgs,
+  pickTtsVoice,
   renderMarkdownReport,
   runBenchmarkSuite,
 } from '../tools/benchmark-suite.mjs'
@@ -23,6 +24,18 @@ test('nearestRankPercentile computes exact nearest-rank percentiles and even med
   assert.equal(nearestRankPercentile([10, 20, 30, 40], 50), 25)
   assert.equal(nearestRankPercentile([10, 20, 30, 40, 50], 50), 30)
   assert.equal(nearestRankPercentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 95), 10)
+})
+
+test('pickTtsVoice matches the language prefix and never borrows another voice', () => {
+  const voices = [
+    { name: 'Microsoft Zira Desktop', culture: 'en-US' },
+    { name: 'Microsoft Huihui Desktop', culture: 'zh-CN' },
+  ]
+  assert.equal(pickTtsVoice(voices, 'en'), 'Microsoft Zira Desktop')
+  assert.equal(pickTtsVoice(voices, 'zh'), 'Microsoft Huihui Desktop')
+  assert.equal(pickTtsVoice(voices, 'hi'), null)
+  assert.equal(pickTtsVoice([], 'en'), null)
+  assert.equal(pickTtsVoice(voices, ''), null)
 })
 
 test('runBenchmarkSuite produces complete 30-task schema with strict provenance separation', async () => {
@@ -81,6 +94,15 @@ test('runBenchmarkSuite produces complete 30-task schema with strict provenance 
   assert.equal(m.speechColdStartMs.n, 0)
   assert.equal(m.speechEndToFirstProposalMs.n, 0)
   assert.equal(m.interruptToStopMs.n, 15)
+  // With speech skipped, every expected phrase is still listed and marked
+  // unavailable, so the report never implies a smaller test matrix.
+  assert.equal(report.speechTrials.length, 3)
+  for (const trial of report.speechTrials) {
+    assert.equal(trial.available, false)
+    assert.equal(trial.matched, false)
+    assert.equal(trial.postFeedToProposalMs, null)
+    assert.ok(trial.unavailableReason.length > 0)
+  }
   assert.equal(m.duplicateInputs.count, 0)
   assert.equal(m.duplicateInputs.passed, true)
   assert.equal(m.postCancelActions.count, 0)
@@ -94,6 +116,9 @@ test('runBenchmarkSuite produces complete 30-task schema with strict provenance 
   }
   assert.match(md, /Duplicate inputs \(target 0\)/)
   assert.match(md, /Post-cancel actions \(target 0\)/)
+  assert.match(md, /## Speech trials/)
+  assert.match(md, /unavailable: Skipped via --skip-speech flag\./)
+  assert.doesNotMatch(md, /Zipformer recognized/)
 })
 
 test('pointer benchmark rejects a missing or duplicated click even when the cursor returns', async (t) => {

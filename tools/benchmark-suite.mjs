@@ -229,6 +229,82 @@ function synthesizeMacPcm16k(text, lang) {
   }
 }
 
+// Pick the first installed voice whose culture starts with the language code.
+// Pure so the Windows voice table can be tested without spawning PowerShell.
+export function pickTtsVoice(voices, lang) {
+  const prefix = String(lang || '').slice(0, 2).toLowerCase()
+  if (!prefix) return null
+  return (voices || []).find((v) => String(v.culture || '').toLowerCase().startsWith(prefix))?.name ?? null
+}
+
+let windowsVoices
+function windowsTtsVoices() {
+  if (windowsVoices) return windowsVoices
+  const script =
+    'Add-Type -AssemblyName System.Speech;' +
+    '(New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices() |' +
+    ' Where-Object { $_.Enabled } | ForEach-Object { $_.VoiceInfo.Name + "|" + $_.VoiceInfo.Culture.Name }'
+  windowsVoices = safeExec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script])
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const [name, culture] = line.split('|')
+      return { name, culture: culture || '' }
+    })
+  return windowsVoices
+}
+
+// Windows SAPI through System.Speech. The spoken text arrives on stdin, so it
+// never appears in a command line. Returns null without a matching voice.
+function synthesizeWindowsPcm16k(text, lang) {
+  if (platform() !== 'win32') return null
+  const voice = pickTtsVoice(windowsTtsVoices(), lang)
+  if (!voice) return null
+  const dir = mkdtempSync(join(tmpdir(), 'skydive-bench-audio-'))
+  try {
+    const wav = join(dir, 'clip.wav')
+    const script = [
+      'Add-Type -AssemblyName System.Speech;',
+      '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer;',
+      '$s.SelectVoice($env:SKYDIVE_BENCH_VOICE);',
+      '$f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000,',
+      '[System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen,',
+      '[System.Speech.AudioFormat.AudioChannel]::Mono);',
+      '$s.SetOutputToWaveFile($env:SKYDIVE_BENCH_WAV, $f);',
+      '$s.Speak([Console]::In.ReadToEnd());',
+      '$s.Dispose()',
+    ].join(' ')
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      input: text,
+      env: { ...process.env, SKYDIVE_BENCH_VOICE: voice, SKYDIVE_BENCH_WAV: wav },
+      stdio: ['pipe', 'ignore', 'ignore'],
+      timeout: 15000,
+    })
+    return readWavPcm16Mono(wav)
+  } catch {
+    return null
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+function synthesizePcm16k(text, lang) {
+  if (platform() === 'darwin') return synthesizeMacPcm16k(text, lang)
+  if (platform() === 'win32') return synthesizeWindowsPcm16k(text, lang)
+  return null
+}
+
+function ttsUnavailableReason(lang) {
+  if (platform() === 'darwin') return 'macOS say or afconvert unavailable'
+  if (platform() === 'win32') {
+    return pickTtsVoice(windowsTtsVoices(), lang)
+      ? 'Windows SAPI synthesis failed'
+      : `no installed Windows SAPI voice for language "${lang}"`
+  }
+  return `no TTS synthesizer for ${platform()}`
+}
+
 function makeDisplay(overrides = {}) {
   return {
     id: 101,
@@ -604,6 +680,27 @@ async function runSingleTask(meta, fn) {
   }
 }
 
+const SPEECH_PHRASES = Object.freeze([
+  { lang: 'zh', text: '向下滚动', expectAction: 'scroll' },
+  { lang: 'en', text: 'scroll down', expectAction: 'scroll' },
+  { lang: 'zh', text: '向上滚动', expectAction: 'scroll' },
+])
+
+// Every expected phrase gets a row, so an unsupported language or transport is
+// visible in the report instead of silently shrinking the sample.
+function unavailableSpeechTrials(reason) {
+  return SPEECH_PHRASES.map((phrase) => ({
+    lang: phrase.lang,
+    expected: phrase.text,
+    recognized: '',
+    matched: false,
+    postFeedToProposalMs: null,
+    source: 'controlled_fixture',
+    available: false,
+    unavailableReason: reason,
+  }))
+}
+
 function runRealSpeechBench({ skipSpeech = false, asrDir = process.env.SKYDIVE_ASR_DIR } = {}) {
   const result = {
     available: false,
@@ -616,11 +713,13 @@ function runRealSpeechBench({ skipSpeech = false, asrDir = process.env.SKYDIVE_A
   }
   if (skipSpeech) {
     result.note = 'Skipped via --skip-speech flag.'
+    result.phraseTrials = unavailableSpeechTrials(result.note)
     return result
   }
   const files = modelFiles(asrDir || undefined)
   if (!files) {
     result.note = 'Local speech pack not installed on this host.'
+    result.phraseTrials = unavailableSpeechTrials(result.note)
     return result
   }
   result.available = true
@@ -638,15 +737,22 @@ function runRealSpeechBench({ skipSpeech = false, asrDir = process.env.SKYDIVE_A
     result.warmSamples.push(performance.now() - t0)
   }
 
-  const phrases = [
-    { lang: 'zh', text: '向下滚动', expectAction: 'scroll' },
-    { lang: 'en', text: 'scroll down', expectAction: 'scroll' },
-    { lang: 'zh', text: '向上滚动', expectAction: 'scroll' },
-  ]
   const frameSamples = 320
-  for (const phrase of phrases) {
-    const pcm = synthesizeMacPcm16k(phrase.text, phrase.lang)
-    if (!pcm || !pcm.length) continue
+  for (const phrase of SPEECH_PHRASES) {
+    const pcm = synthesizePcm16k(phrase.text, phrase.lang)
+    if (!pcm || !pcm.length) {
+      result.phraseTrials.push({
+        lang: phrase.lang,
+        expected: phrase.text,
+        recognized: '',
+        matched: false,
+        postFeedToProposalMs: null,
+        source: 'controlled_fixture',
+        available: false,
+        unavailableReason: ttsUnavailableReason(phrase.lang),
+      })
+      continue
+    }
     lastFinal = ''
     speech.reset()
     for (let offset = 0; offset < pcm.length; offset += frameSamples) {
@@ -673,6 +779,7 @@ function runRealSpeechBench({ skipSpeech = false, asrDir = process.env.SKYDIVE_A
       matched,
       postFeedToProposalMs: round2(postMs),
       source: 'controlled_fixture',
+      available: true,
     })
   }
   return result
@@ -852,7 +959,7 @@ export async function runBenchmarkSuite({
         return {
           status: 'passed',
           source: 'controlled_fixture',
-          detail: zhTrial
+          detail: zhTrial?.available
             ? `Local grammar scroll dy=${plan[0].dy}; local Zipformer recognized "${zhTrial.recognized}" (${zhTrial.postFeedToProposalMs} ms).`
             : `Local grammar scroll dy=${plan[0].dy}.`,
         }
@@ -878,7 +985,7 @@ export async function runBenchmarkSuite({
         return {
           status: 'passed',
           source: 'controlled_fixture',
-          detail: enTrial
+          detail: enTrial?.available
             ? `Local grammar scroll dy=${plan[0].dy}; local Zipformer recognized "${enTrial.recognized}" (${enTrial.postFeedToProposalMs} ms).`
             : `Local grammar scroll dy=${plan[0].dy}.`,
         }
@@ -2527,6 +2634,19 @@ export function renderMarkdownReport(report) {
   lines.push(`| Duplicate inputs (target 0) | \`${dup.source}\` | — | **${dup.count}** | — | ${dup.passed ? 'PASS' : 'FAIL'} |`)
   const post = report.metrics.postCancelActions
   lines.push(`| Post-cancel actions (target 0) | \`${post.source}\` | — | **${post.count}** | — | ${post.passed ? 'PASS' : 'FAIL'} |`)
+  lines.push('')
+
+  lines.push('## Speech trials')
+  lines.push('')
+  lines.push('| Language | Expected | Recognized | Matched | Post-feed to proposal (ms) | Availability |')
+  lines.push('| --- | --- | --- | --- | ---: | --- |')
+  for (const trial of report.speechTrials || []) {
+    const recognized = (trial.recognized || '—').replaceAll('|', '\\|')
+    const availability = trial.available ? 'available' : `unavailable: ${trial.unavailableReason}`
+    lines.push(
+      `| ${trial.lang} | ${trial.expected} | ${recognized} | ${trial.matched} | ${trial.postFeedToProposalMs ?? '—'} | ${availability} |`,
+    )
+  }
   lines.push('')
 
   if (report.comparison) {
