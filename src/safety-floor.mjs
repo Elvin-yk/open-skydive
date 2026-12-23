@@ -200,6 +200,18 @@ function isRiskySendProse(text) {
   return isHighRiskText(stripped)
 }
 
+// Parse the spoken command independently of the planner. Preserve the exact
+// draft (including case-sensitive URLs) and fall back to review on ambiguity.
+export function matchesVoiceSendRequest(goal, { recipient, text }) {
+  const request = goal.replace(/^(?:please\s+|请(?:帮我)?|帮我)/i, '').trim()
+  const command = /^给(?<recipient>.+?)发送(?<text>.+)$/.exec(request) ??
+    /^send (?<text>.+?) to (?<recipient>.+?)\.?$/i.exec(request) ??
+    /^envía (?<text>.+?) a (?<recipient>.+?)\.?$/i.exec(request)
+  if (!command || command.groups.recipient !== recipient || command.groups.text !== text) return false
+  if (isRiskySendProse(request) || request.match(/\b(?:send|envía)\b|发送/gi)?.length !== 1) return false
+  return !/\b(?:and|or|to|y|o|todos|todas)\b| a |[和与及或、,，;；&+\/]/i.test(recipient)
+}
+
 // Benign chat composer placeholders (e.g. Feishu "发送给 丁晟元", Slack/Discord
 // "Send a message to Alex") identify an input field, not a Send button.
 const CHAT_COMPOSER_ZH_RE = /^(?:发送给\s*(.+)|给\s*(.+?)\s*发消息)$/
@@ -343,7 +355,10 @@ export function assessSafetyFloor(a, ctx = {}) {
   if (!a || typeof a !== 'object') return { blocked: true, reason: 'risk-unknown', message: FLOOR_MESSAGES['risk-unknown'] }
   const isFlow = Boolean(ctx.flow || ctx.workflow)
   const submit = a.name === 'key' && isSubmitKey(a.key)
-  const turboSession = Boolean(ctx.allowTurboSend && !isFlow && !ctx.voice && !ctx.live && !ctx.local && !ctx.external)
+  const voiceMatch = ctx.voiceSend === true && ctx.draft && ctx.draft === a.messageReview?.text
+  const turboSession = Boolean(
+    ctx.allowTurboSend && (!ctx.voice || voiceMatch) && !isFlow && !ctx.live && !ctx.local && !ctx.external,
+  )
   const turboSend = turboSession && (a.name === 'click' || submit)
   if (a.messageReview) {
     const { recipient, text } = a.messageReview
@@ -511,7 +526,7 @@ export function canUseTurboSend(config, ctx = {}, { ignoreRisk = false } = {}) {
       (ignoreRisk || ctx.risk !== 'unknown') &&
       !ctx.local &&
       !ctx.external &&
-      !ctx.voice &&
+      (!ctx.voice || (config.turboAutoSend === true && ctx.voiceSend === true && !!ctx.draft)) &&
       !ctx.live &&
       !isFlow,
   )
@@ -547,7 +562,7 @@ export function evaluateApproval(a, config, ctx = {}) {
   // Stage ②: Unwaivable safety floor across all three policies.
   // Session-only Turbo permits ordinary message sends while still enforcing
   // password/secret, terminal, protected, destructive, payment, publish and auth gates.
-  // Voice commands, workflow replays and live sessions always require send confirmation.
+  // Only a completed voice command bound to this exact draft can qualify.
   const floor = assessSafetyFloor(a, { ...ctx, flow: isFlow, allowTurboSend })
   if (floor.blocked) {
     return {
@@ -696,7 +711,7 @@ export function evaluateApproval(a, config, ctx = {}) {
   }
 
   // Turbo policy (session-only, Single or Dual desktop vision):
-  // Only eligible typed sessions can auto-send or submit outside a verified search field.
+  // Bare submit keys outside a verified search field stay gated for voice commands.
   // In Dual mode, clicks still require independent reviewer cross-check, and when
   // fastDecision is enabled every action still requires a verified low-risk verdict.
   // Hard safety floor still blocks flagged reviews, protectedRects, sensitive/secret

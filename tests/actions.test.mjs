@@ -514,7 +514,7 @@ test('smart mode and dual brain cannot authorize Enter without a current search 
   }
 })
 
-test('only focused, typed desktop vision sessions can auto-send in explicit Turbo', () => {
+test('Turbo auto-send requires focused desktop vision and extra evidence for speech', () => {
   const config = { desktop: true, mode: 'vision', brain: 'single', askPolicy: 'turbo' }
   const messageReview = { recipient: 'Alex', text: 'See you soon' }
   const click = { name: 'click', x: 100, y: 50 }
@@ -535,6 +535,18 @@ test('only focused, typed desktop vision sessions can auto-send in explicit Turb
     assert.equal(check({}, { voice: true }).requiresReview, true)
     if (a.messageReview) {
       assert.equal(assessSafetyFloor(a, { ...ctx, voice: true, allowTurboSend: true }).reason, 'message-review')
+      const spoken = { voice: true, voiceSend: true, draft: messageReview.text }
+      const enabled = { turboAutoSend: true }
+      assert.equal(check(enabled, spoken).autoAllowed, true)
+      assert.equal(check({}, spoken).requiresReview, true)
+      assert.equal(check({ turboAutoSend: false }, spoken).requiresReview, true)
+      for (const extra of [
+        { voiceSend: false }, { draft: '' }, { draft: 'Different' }, { flow: true }, { workflow: true },
+        { live: true }, { previousSend: true }, { multilineDraft: true }, { sensitiveDraft: true },
+        { focus: null }, { focusName: 'Terminal' }, { protectedHit: true }, { risk: 'needs_review' },
+      ]) assert.equal(check(enabled, { ...spoken, ...extra }).requiresReview, true, JSON.stringify(extra))
+    } else {
+      assert.equal(check({ turboAutoSend: true }, { voice: true, draft: messageReview.text }).requiresReview, true)
     }
     for (const options of [
       { askPolicy: 'always' }, { askPolicy: 'smart' }, { brain: 'dual' },
@@ -679,7 +691,7 @@ test('Dual-brain Turbo enforces crossCheck on clicks, fastDecision low-risk vote
   // Blocked if risk is unknown or needs_review!
   assert.equal(evaluateApproval(sendClick, dualFastTurbo, { focus: 'chat', crossCheck: true, risk: 'unknown' }).autoAllowed, false)
   assert.equal(evaluateApproval(sendClick, dualFastTurbo, { focus: 'chat', crossCheck: true, risk: 'needs_review' }).autoAllowed, false)
-  // A low-risk vote cannot waive voice send confirmation.
+  // A low-risk vote alone is insufficient for voice sends.
   assert.equal(evaluateApproval(sendClick, dualFastTurbo, { focus: 'chat', crossCheck: true, risk: 'low', voice: true }).autoAllowed, false)
   assert.equal(evaluateApproval(sendClick, dualFastTurbo, { focus: 'chat', crossCheck: true, risk: 'low', voice: true, flow: true }).autoAllowed, false)
   const delClick = action({ name: 'click', x: 500, y: 500 })
