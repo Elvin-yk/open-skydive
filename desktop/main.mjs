@@ -34,6 +34,7 @@ import { discoverLocalModels } from './local-discovery.mjs'
 import { fittingTiers, guideLocalModel, sampleToolbar } from './local-guide.mjs'
 import { SpeechPool } from './speech-pool.mjs'
 import electron from 'electron'
+import { parseBudget } from '../src/activity.mjs'
 import { viewport } from '../src/viewport.mjs'
 import { createVoiceTest } from '../src/voice-test.mjs'
 import { canvasGoal, canvasGoalMet, paletteNames } from '../src/canvas-state.mjs'
@@ -3445,6 +3446,13 @@ function register() {
               if (electron.Notification.isSupported()) new electron.Notification({ title: 'Open Skydive', body }).show()
               return body
             })
+          }
+          if (typeof data === 'string' && /^\s*\/budget\b/i.test(data)) {
+            if (op !== 'submit' || sharedLive || session.config.mode !== 'vision' || mic || ptt.isActive())
+              throw Error('请在单次或双脑视觉模式下用文字设置任务预算')
+            const options = parseBudget(data)
+            supersedeSpeech()
+            return session.budgetCommand(options)
           }
           if (op === 'liveSubmit' || session.config.mode === 'qwen-live') {
             const live = sharedLive
