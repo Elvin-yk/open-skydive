@@ -33,6 +33,76 @@ xvfb-run -a -s "-screen 0 1440x900x24" sh -c 'xcompmgr -n & SKYDIVE_PRIVATE_XVFB
 
 Enabling `SKYDIVE_TEST_MODEL=1` for that test additionally sends the **entire virtual screen** or OCR labels from it to your configured provider. Use a private display containing only the test. It asks the model to mark Save note and verifies the annotation against the actual button. For optional screenshot output set `SKYDIVE_SCREENSHOTS` to an existing local directory outside the repository.
 
+## Sharing a device report
+
+A report from a real device helps most in the issue that already tracks that platform or language, such as [Windows 10 and 11](https://github.com/Valen-Team/open-skydive/issues/144), [Bengali and Hindi](https://github.com/Valen-Team/open-skydive/issues/145), [packaged Linux on X11](https://github.com/Valen-Team/open-skydive/issues/195), [native Wayland](https://github.com/Valen-Team/open-skydive/issues/196) or [live interruptions](https://github.com/Valen-Team/open-skydive/issues/226). Copy the template below into a comment there and fill in what applies.
+
+Write one report per test mode. A real device, simulated input and a mock transport measure different things, so keep their results in separate reports. Before posting, remove private screen content, names, API keys and microphone recordings. Describe what the screen showed in words instead.
+
+```markdown
+### Device report
+
+- **OS and version:**
+- **Device:** <!-- model, CPU, RAM -->
+- **App version or commit:**
+- **Build:** <!-- installed package or source checkout -->
+- **Test mode:** <!-- real device, simulated input or mock transport -->
+
+**Steps**
+
+1.
+2.
+3.
+
+**Expected behavior:**
+
+**Actual behavior:**
+
+**Checks skipped, and why:**
+
+<details>
+<summary>Optional details</summary>
+
+- **Display scaling:** <!-- for example 150% on the main display -->
+- **Display server:** <!-- X11, native Wayland or XWayland -->
+- **Speech language and input mode:** <!-- for example Mandarin with push-to-talk, or typed commands -->
+
+</details>
+```
+
+This example is fictional:
+
+```markdown
+### Device report
+
+- **OS and version:** Windows 11 23H2
+- **Device:** Example laptop, 16 GB RAM
+- **App version or commit:** v0.6.4
+- **Build:** installed package
+- **Test mode:** real device
+
+**Steps**
+
+1. Open the practice canvas and start push-to-talk.
+2. Say "Open Filters and select Completed", then interrupt before the click.
+3. Say "Use Active instead. Continue."
+
+**Expected behavior:** One approved click on Active and no click on Completed.
+
+**Actual behavior:** Same as expected. The review showed Active only.
+
+**Checks skipped, and why:** Windows 10, because no device was available.
+
+<details>
+<summary>Optional details</summary>
+
+- **Display scaling:** 125%
+- **Display server:** not applicable
+- **Speech language and input mode:** English with push-to-talk
+
+</details>
+```
+
 <a id="single-model-voice-replay"></a>
 
 ## Live interruption and Windows typing recovery
