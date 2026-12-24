@@ -10,7 +10,7 @@ export const CONTINUATION_POLICY =
   ' After interruption wait for explicit continuation. Use a new frame and call ID. ' +
   'For the goal repeat the user’s request or latest corrected target. Never repeat a completed or uncertain input.'
 
-export const continuation = /^(?:continue|resume|继续)[.!。！]?$/i
+export const continuation = /^(?:(?:please\s+)?(?:continue|resume)|请?(?:继续(?:执行|操作)?|接着做))[.!。！]?$/i
 
 function summary(text) {
   if (isSensitiveLabel(text) || containsSecretOrSensitive(text)) return '[redacted]'

@@ -277,7 +277,7 @@ for (const provider of ['Gemini', 'OpenAI']) {
     assert.equal(live.liveGoal.snapshot(), undefined)
   })
 
-  async function correctSelection(t, correction) {
+  async function correctSelection(t, correction, resume = '继续') {
     const fixture = await connect(t, provider)
     const { live, session, say, propose, events } = fixture
     await say('选择已完成')
@@ -291,7 +291,7 @@ for (const provider of ['Gemini', 'OpenAI']) {
     await say(correction)
     const paused = live.status().paused
     if (provider === 'Gemini') live.pushAudio(new Float32Array(1600))
-    await say('继续')
+    await say(resume)
     return { ...fixture, previous, paused }
   }
 
@@ -342,6 +342,25 @@ for (const provider of ['Gemini', 'OpenAI']) {
       await propose('obsolete', '点击已完成')
       assert.equal(live.status().paused?.unclearIntent, true, correction)
       assert.deepEqual(events, ['proposal original', 'silence', '请重新说明目标'])
+    }
+  })
+
+  test(provider + ' recognizes explicit requests to resume a corrected selection', async (t) => {
+    for (const phrase of ['请继续', '继续执行。', '继续操作', '接着做', '请接着做', 'Please continue.', 'Please resume!']) {
+      const { session, propose, previous, events } = await correctSelection(t, '改成进行中', phrase)
+      await propose('old', '点击已完成')
+      await propose('new', '点击进行中')
+      assert.deepEqual(events, ['proposal original', 'silence', 'proposal new'], phrase)
+      assert.equal(session.state.phase, 'review')
+      assert.notEqual(session.state.id, previous)
+    }
+  })
+
+  test(provider + ' stays paused for a question, withdrawal or control label', async (t) => {
+    for (const phrase of ['请继续吗？', '先别继续', '点击继续', '继续输入', 'Please continue?', 'Please resume typing']) {
+      const { propose, events } = await correctSelection(t, '改成进行中', phrase)
+      await propose('early', '点击进行中')
+      assert.deepEqual(events, ['proposal original', 'silence'], phrase)
     }
   })
 
