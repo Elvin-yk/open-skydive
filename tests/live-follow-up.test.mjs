@@ -109,6 +109,20 @@ test('a fragment, report, withdrawal or condition cannot release a paused Live s
   ]) assert.equal(readOnly(text, true), true, text)
 })
 
+test('paused Mandarin corrections need a clear replacement', () => {
+  for (const [text, intent] of [
+    ['换为进行中', 'correction'], ['改用进行中', 'correction'], ['换用进行中', 'correction'],
+    ['点击切换用户', 'request'], ['输入换用', 'request'],
+  ]) {
+    const guard = new LiveFollowUpGuard()
+    guard.waitForInput()
+    assert.equal(guard.transcript(text), intent, text)
+    assert.equal(guard.readOnly, false, text)
+  }
+  for (const text of ['换为', '换用', '改用哪个？', '换为进行中吗？', '先别换为进行中'])
+    assert.equal(readOnly(text, true), true, text)
+})
+
 test('a late command, even a correction, cannot release a question across the interrupted model turn', () => {
   for (const text of ['Use Active instead.', '换成保存。', 'Click Save.', 'Choose Completed.']) {
     const guard = new LiveFollowUpGuard()

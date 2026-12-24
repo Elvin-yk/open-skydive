@@ -125,7 +125,8 @@ function classifySpeech(text, paused) {
   // The provider still receives the entire request including constraints.
   const [requestPart, restriction, ...extra] = goal.split(/ instead\b/i)
   if (extra.length || (restriction && (!/^ of \S/i.test(restriction) || vetoSpeech(restriction)))) return
-  const command = requestPart.replace(/(?:换成|改成|改为)/, '切换到')
+  // Keep 换用 inside labels like 点击切换用户 and dictated text literal.
+  const command = requestPart.replace(/^(?:换为|改用|换用)|换成|改成|改为/, '切换到')
   try {
     if (shortcut(command)) return 'request'
   } catch {

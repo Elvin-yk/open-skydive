@@ -1134,6 +1134,13 @@ test('#223: target corrections reject stale/substring goals and accept only exac
       validGoal: '点击进行中',
     },
     {
+      name: 'ZH 换为进行中',
+      initial: '选择已完成',
+      correction: '换为进行中',
+      staleGoals: ['点击已完成', '点击进行'],
+      validGoal: '点击进行中',
+    },
+    {
       name: 'ZH 改为进行中',
       initial: '选择已完成',
       correction: '改为进行中',
@@ -1228,6 +1235,8 @@ test('#223: ambiguous/empty corrections keep paused.active, unclearIntent, and r
   const ambiguous = [
     '改成',
     '换成',
+    '换为',
+    '换为哪个？',
     '改成哪个？',
     '换成那个',
     '换那个',
