@@ -297,6 +297,7 @@ for (const provider of ['Gemini', 'OpenAI']) {
 
   for (const [correction, goal, pausedGoal = correction] of [
     ['Use Active instead', 'Click Active'],
+    ['Switch that to Active.', 'Click Active', 'Active.'],
     ['改成进行中', '点击进行中'],
     ['换成进行中', '点击进行中'],
     ['换为进行中', '点击进行中'],
@@ -336,7 +337,7 @@ for (const provider of ['Gemini', 'OpenAI']) {
   test(provider + ' asks for a clear replacement instead of resuming the old selection', async (t) => {
     for (const correction of [
       '改成', '换成', '换为', '改用哪个？', '换用那个', '改成哪个？', '换成那个',
-      '不对', '不对，改成哪个？', '等等，换成那个',
+      '不对', '不对，改成哪个？', '等等，换成那个', 'Switch that to',
     ]) {
       const { live, propose, events } = await correctSelection(t, correction)
       await propose('obsolete', '点击已完成')

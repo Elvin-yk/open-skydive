@@ -1647,6 +1647,7 @@ test('spoken correction after partial prefix offers only the missing suffix, and
     ['改口：不要再输入任何文字', false],
     ['不要再输入任何文字', false, true],
     ['Revise: change the title to Project Summary', false],
+    ['Switch that to Project Summary', false],
     ['Modificar: cambia el título', false],
   ]) {
     const editor = createRecoveryEditor()
