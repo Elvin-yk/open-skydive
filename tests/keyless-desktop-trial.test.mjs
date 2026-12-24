@@ -477,3 +477,20 @@ test('desktop-trial helpers support bilingual deterministic local commands, perm
   }
   dryDriver.close()
 })
+
+test('Wayland trial asks again before undo and discards consent after a state change', async (t) => {
+  const { session, control, wheels } = realTrial(t)
+  control.capabilities = { ...control.capabilities, backend: 'wayland-portal', pointerInject: true }
+  const prompts = []
+  const run = (request, confirm) => runTrialScroll(session, control, request, () => wheels().length, (dy) => {
+    prompts.push(dy)
+    return confirm()
+  })
+  assert.equal((await run({}, () => false)).executed, false)
+  assert.equal((await run({}, () => { session.stop(); return true })).executed, false)
+  assert.equal(wheels().length, 0)
+  assert.equal((await run({}, () => true)).ok, true)
+  assert.equal((await run({ undo: true }, () => false)).executed, false)
+  assert.deepEqual(prompts, [200, 200, 200, -200])
+  assert.deepEqual(wheels(), [['wheel', 200, 0]])
+})

@@ -271,7 +271,9 @@ export function createPortalClient({
     if (msg.type === 'event') {
       onEvent?.(msg)
       if (msg.event === 'revoked' || msg.event === 'disconnected') {
-        emitRevoked(REVOKED_MESSAGE)
+        emitRevoked(msg.reason === 'emergency_stop' ? 'Wayland emergency stop activated.'
+          : msg.reason === 'shortcut_lost' ? 'Wayland stop shortcut lost. Desktop control stopped.'
+          : REVOKED_MESSAGE)
         terminate()
       }
       return
@@ -434,9 +436,33 @@ export async function openWaylandPortal(platform, display, options = {}) {
     })
 
   let auth
+  let emergencyStopAvailable = !options.guide && Boolean(options.emergencyStopAvailable)
   try {
+    if (!options.guide && options.promptStop) {
+      const { trigger } = await client.request('bind_stop', {}, {
+        signal: options.signal, timeoutMs: 150000,
+      }).catch(error => {
+        if (error.code === 'internal_error' && /UnknownInterface|UnknownMethod|NotFound/.test(error.message)) return {}
+        throw error
+      })
+      emergencyStopAvailable = false
+      if (trigger) {
+        const prompt = new AbortController()
+        const signal = options.signal ? AbortSignal.any([options.signal, prompt.signal]) : prompt.signal
+        try {
+          const result = await Promise.race([
+            client.request('verify_stop', {}, { signal, timeoutMs: 65000 }),
+            options.promptStop(trigger, signal).then(() => ({ verified: false })),
+          ])
+          if (result.verified !== true) throw Error('Stop shortcut not confirmed. Retry or choose Guide only.')
+          emergencyStopAvailable = true
+        } finally {
+          prompt.abort()
+        }
+      }
+    }
     const authReq = {
-      devices: options.emergencyStopAvailable && !options.guide ? PORTAL_DEVICE_POINTER : 0,
+      devices: emergencyStopAvailable ? PORTAL_DEVICE_POINTER : 0,
       sourceTypes: options.sourceTypes ?? PORTAL_SOURCE_MONITOR,
       cursorMode: options.cursorMode ?? 1,
       parentWindow: options.parentWindow ?? '',
@@ -496,7 +522,7 @@ export async function openWaylandPortal(platform, display, options = {}) {
   }
 
   const capabilities = evaluateWaylandCapabilities(auth, {
-    emergencyStopAvailable: Boolean(options.emergencyStopAvailable && !options.guide),
+    emergencyStopAvailable,
     verifiedElectronCapture,
   })
 
@@ -514,6 +540,7 @@ export async function openWaylandPortal(platform, display, options = {}) {
   const bounds = { ...matchedDisplay.bounds }
   const effectiveDisplay = {
     id: matchedDisplay.id,
+    rotation: matchedDisplay.rotation,
     scaleFactor: matchedDisplay.scaleFactor ?? 1,
     bounds,
     size: { width: bounds.width, height: bounds.height },

@@ -15,6 +15,7 @@ import { openX11, openX11Focus } from './x11.mjs'
 import { macScreenLocked, openMac, openMacFocus } from './macos.mjs'
 import { openWindows, openWindowsFocus } from './windows.mjs'
 import { assertScreenUnlocked } from './window-policy.mjs'
+import { isWaylandSession } from './wayland.mjs'
 
 function contains(rect, p) {
   return (
@@ -97,7 +98,8 @@ export function createDryRunDriver(platform, display, focus = null) {
         y: Math.round(display.bounds.y + display.bounds.height / 2),
       }
     : { x: 0, y: 0 }
-  const canSample = typeof platform?.screen?.getCursorScreenPoint === 'function'
+  const canSample = typeof platform?.screen?.getCursorScreenPoint === 'function' &&
+    !(process.platform === 'linux' && isWaylandSession())
   return {
     display,
     capabilities: {

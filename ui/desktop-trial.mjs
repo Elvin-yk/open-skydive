@@ -1,4 +1,4 @@
-import { en, t } from './language.mjs'
+import { en, pick, t } from './language.mjs'
 import { planLocal } from '../src/local.mjs'
 import { defaults } from '../src/session.mjs'
 
@@ -176,6 +176,13 @@ export function createDesktopTrial({
 
   function update() {
     const caps = getCaps() || {}
+    if (caps.linuxSession?.wayland && $('trialStep2Hint')) {
+      $('trialStep2Hint').textContent = pick(
+        'Place a scrollable window at the center of the shared area. Confirm the stop shortcut, then share the same monitor and allow mouse control. Each scroll targets the center, even if the window changes.',
+        '请将可滚动窗口放在共享区域中心。确认停止快捷键后，选择同一显示器并允许鼠标控制。即使窗口变化，每次滚动仍以区域中心为目标。',
+        'Coloca la ventana en el centro del área compartida. Confirma el atajo de parada, comparte el mismo monitor y permite el control del ratón. Cada desplazamiento apunta al centro, aunque cambie la ventana.',
+      )
+    }
     const cfg = getCfg() || defaults
     const displays = Array.isArray(caps.displays) ? caps.displays : []
     selectedDisplayId = syncDisplays($('trialDisplay'), caps.displays, selectedDisplayId)

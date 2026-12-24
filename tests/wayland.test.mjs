@@ -107,6 +107,61 @@ function defaultAuthResult(overrides = {}) {
   }
 }
 
+test('pointer permission follows verified stop only and losing the binding revokes input', async () => {
+  const display = { id: 1, scaleFactor: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 } }
+  for (const scenario of ['guide', 'unbound', 'cancel', 'timeout', 'shortcut_lost', 'emergency_stop']) {
+    const proc = createFakePortalProcess(({ op }) => {
+      if (op === 'bind_stop') return { ok: true, result: scenario === 'unbound' ? {} : { trigger: 'Ctrl+Alt+Shift+X' } }
+      if (op === 'verify_stop') {
+        if (scenario === 'cancel') return
+        return { ok: true, result: { verified: scenario !== 'timeout' } }
+      }
+      if (op === 'authorize') return { ok: true, result: defaultAuthResult() }
+      return { ok: true, result: {} }
+    })
+    let promptSignal
+    const opened = openWaylandPortal({}, display, {
+      env: { WAYLAND_DISPLAY: 'wayland-0' },
+      spawnProcess: () => proc,
+      guide: scenario === 'guide',
+      promptStop: async (trigger, signal) => {
+        assert.equal(trigger, 'Ctrl+Alt+Shift+X')
+        promptSignal = signal
+        if (scenario !== 'cancel') await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }))
+      },
+    })
+    if (scenario === 'cancel' || scenario === 'timeout') {
+      await assert.rejects(opened, /not confirmed/)
+      assert.ok(promptSignal.aborted)
+      assert.equal(proc.requests.some((r) => r.op === 'authorize'), false)
+      continue
+    }
+    const driver = await opened
+    try {
+      const auth = proc.requests.find((r) => r.op === 'authorize')
+      if (scenario === 'guide' || scenario === 'unbound') {
+        assert.equal(auth.devices, 0)
+        assert.equal(promptSignal, undefined)
+        assert.equal(driver.capabilities.mode, 'guide-only')
+        if (scenario === 'guide') assert.deepEqual(proc.requests.map((r) => r.op), ['authorize'])
+        continue
+      }
+      assert.ok(promptSignal.aborted)
+      assert.deepEqual(proc.requests.map((r) => r.op), ['bind_stop', 'verify_stop', 'authorize'])
+      assert.equal(auth.devices, PORTAL_DEVICE_POINTER)
+      assert.equal(driver.capabilities.keyboardInject, false)
+      assert.equal(driver.capabilities.pointerInject, true)
+      const revoked = new Promise((resolve) => driver.onRevoked(resolve))
+      proc.pushEvent({ event: 'revoked', reason: scenario })
+      assert.match(await revoked, /stop/i)
+      assert.throws(() => driver.move({ x: 100, y: 100 }))
+      assert.equal(proc.requests.some((r) => r.op === 'pointer_motion_absolute'), false)
+    } finally {
+      driver.close()
+    }
+  }
+})
+
 test('Wayland Portal authorization succeeds with honest capability grading, scaled stream mapping, and no fake X11 state', async (t) => {
   const proc = createFakePortalProcess((req) => {
     if (req.op === 'authorize') {
@@ -1126,6 +1181,37 @@ auth = h2.authorize({'devices': 0})
 assert auth['devices'] == 0 and auth['streams'][0]['nodeId'] == 12
 assert requests == [('CreateSession', '(a{sv})'), ('SelectSources', '(oa{sv})'), ('Start', '(osa{sv})')]
 h2.close()
+# GlobalShortcuts signals carry session_handle, shortcut_id, timestamp, options.
+class Params:
+  def __init__(self, *args): self.args = args
+  def unpack(self): return self.args
+
+for reason in ['emergency_stop', 'shortcut_lost']:
+  events = []
+  helper = mod.WaylandPortalHelper(events.append)
+  helper._stop_session = '/sess/stop'
+  helper._stop_trigger = 'Ctrl+Alt+Shift+X'
+  def shortcut(name, *args):
+    helper._shortcut_signal(None, None, None, None, name, Params(*args))
+  press = ('/sess/stop', 'skydive-stop', 42, {})
+  shortcut('Activated', '/sess/other', 'skydive-stop', 42, {})
+  shortcut('Deactivated', *press)
+  assert not helper._stop_verified.is_set()
+  shortcut('Activated', *press)
+  assert not helper._stop_verified.is_set()
+  shortcut('Deactivated', *press)
+  assert helper._stop_verified.is_set() and events == []
+  helper._session_handle = '/sess/authorized'
+  if reason == 'emergency_stop':
+    shortcut('Activated', *press)
+  else:
+    shortcut('ShortcutsChanged', '/sess/stop', [])
+  assert len(events) == 1 and events[0]['reason'] == reason
+  try:
+    helper._require_active()
+    raise AssertionError('input remained available')
+  except mod.PortalError as err:
+    assert err.code == 'revoked'
 print('PY_CLEANUP_OK')
 `,
         waylandPortalHelperPath(),

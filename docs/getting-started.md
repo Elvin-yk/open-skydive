@@ -216,7 +216,11 @@ node desktop/mcp.mjs --print-config claude
 ### Linux desktop and packaging
 
 - **X11** with `libX11` and `libXtst` is the verified path for full desktop control.
-- **Wayland** uses XDG Desktop Portal. Install a portal backend for your desktop, Python 3 and PyGObject. For direct PipeWire capture, install GStreamer with the PipeWire plugin. By default, only ScreenCast is requested for annotations. Pointer control also requires a verified global stop shortcut and RemoteDesktop pointer permission. Keyboard injection and cursor return are disabled. Launch with `SKYDIVE_WAYLAND_PORTAL=0` to disable the portal. There is no XWayland fallback.
+- **Wayland** uses XDG Desktop Portal, Python 3, PyGObject and GStreamer with the PipeWire plugin. Guide only uses ScreenCast. Set `SKYDIVE_WAYLAND_PORTAL=0` to disable portal access.
+
+  To click, drag or scroll, turn off **Guide only**, select **Ask every time** and enable desktop control. Allow the system shortcut and press and release the combination shown within one minute. The suggested shortcut is **Ctrl+Alt+Shift+X**. Press it again to end control. Losing the shortcut also ends control.
+
+  Grant pointer access and select the same monitor in the system dialog as in Open Skydive, even when you selected a smaller area in the app. Local scroll commands without coordinates and the scroll trial target the center of that area. Check the window there before each scroll. Wayland does not expose reliable window focus or global pointer state, so typing, cursor return and movement takeover are disabled.
 - **AppImage (source only)** is a separate packaging option. On Linux x64, install `appimagetool` on `PATH` or set `APPIMAGETOOL` to its path. Run `npm run package:linux -- --appimage` from the checkout after installing dependencies. GNOME/KDE Wayland sessions and AppImage startup on a clean Linux host still need real-machine verification.
 
 ### Common issues

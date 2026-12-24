@@ -58,7 +58,7 @@ import { VoiceFlow, awaitingReplacement, literalClicks } from './voice-flow.mjs'
 import { cancelled, unfinished, voiceLabel } from './voice-intent.mjs'
 import { Control, applyControlCapabilitiesToSettings } from './control.mjs'
 import { runTrialScroll } from './trial-scroll.mjs'
-import { hasVerifiedWaylandEmergencyStop, isWaylandPortalDisabled, isWaylandSession, openWaylandPortal } from './wayland.mjs'
+import { isWaylandPortalDisabled, isWaylandSession, openWaylandPortal, resolveStreamDisplay } from './wayland.mjs'
 import {
   createOverlayCaptureGuard,
   findDisplayById,
@@ -1438,6 +1438,10 @@ const host = {
     if (cfg.desktop) {
       if (!control) throw Error('桌面控制已退出')
       mark({ name: 'clearPreview' })
+      if (control.capabilities.backend === 'wayland-portal' && a.name === 'scroll' && a.x == null &&
+          session.task?.local && !session.task.external) {
+        a = { ...a, x: 500, y: 500 }
+      }
       await control.dodgePanelFor(a, signal)
       const settle = cfg.mode === 'vision' && !cfg.guide && !session.task?.flow && !session.task?.live
       const hasMoreInBatch = Boolean(session.task?.pending?.length)
@@ -2465,6 +2469,16 @@ function exitDesktopForDisplay(message) {
   send('error', message)
 }
 
+// KDE can emit display notifications while its sharing dialog opens. Compare
+// the selected output with the original geometry before interrupting consent.
+function waylandTargetUnchanged(target, removed) {
+  if (!target || String(removed?.id) === String(target.id)) return false
+  const current = findDisplayById(screen, target.id)
+  if (!sameDisplayMetrics(target, current) || target.rotation !== current.rotation) return false
+  if (!target.stream) return true
+  return Boolean(resolveStreamDisplay(target.stream, current, screen.getAllDisplays(), { expectedDisplayId: target.id }))
+}
+
 function exitControl() {
   if (control && process.platform === 'darwin' && trayController.hideToTray('exit-desktop')) return
   closeSession()
@@ -2523,6 +2537,7 @@ async function chooseRegion(options) {
     webPreferences: prefs('picker.cjs'),
   }))
   restrict(picker)
+  picker.targetDisplay = display
   picker.setBounds(display.bounds)
   picker.setAlwaysOnTop(true, 'screen-saver')
   const lang = request.language === 'zh' ? 'zh' : request.language === 'es' ? 'es' : 'en'
@@ -2558,7 +2573,12 @@ async function chooseRegion(options) {
   picker.webContents.on('render-process-gone', () => picker.destroy())
   try {
     const query = { lang, ...(request.label ? { display: String(request.label).slice(0, 80) } : {}) }
-    await picker.loadFile(join(root, 'ui/select.html'), { query })
+    try {
+      await picker.loadFile(join(root, 'ui/select.html'), { query })
+    } catch (error) {
+      if (picker.isDestroyed()) return null
+      throw error
+    }
     if (!picker.isDestroyed()) {
       checkDesktopStart()
       win.hide()
@@ -2736,16 +2756,25 @@ async function configure(options, notify = true) {
     if (settings.desktop) {
       checkDesktopStart()
       if (process.platform === 'linux' && isWaylandSession() && !settings.dryRun) {
-        pendingPortal = pending = new AbortController()
+        pending = new AbortController()
+        pending.targetDisplay = targetDisplay
+        pendingPortal = pending
         portal = await openWaylandPortal(electron, targetDisplay, {
           signal: pending.signal,
           expectedDisplayId: targetDisplay.id,
           guide: settings.guide,
-          emergencyStopAvailable: hasVerifiedWaylandEmergencyStop(process.env, Boolean(shortcut)),
+          promptStop: (trigger, signal) => dialog.showMessageBox(win, {
+            signal,
+            buttons: ['Cancel'],
+            cancelId: 0,
+            message: `Press and release ${trigger} to enable pointer control`,
+            detail: 'You have one minute. After this check, pressing the shortcut again ends desktop control. Choose the same monitor in the sharing dialog.',
+          }),
         })
         pending.signal.throwIfAborted()
         pendingPortal = null
-        if (!sameDisplayMetrics(targetDisplay, portal.display)) throw Error('显示器已变化，请重新选择屏幕')
+        if (!sameDisplayMetrics(targetDisplay, portal.display) || targetDisplay.rotation !== portal.display.rotation ||
+            !waylandTargetUnchanged(portal.display)) throw Error('显示器已变化，请重新选择屏幕')
       }
       control = new Control(electron, win, {
         dryRun: settings.dryRun,
@@ -3058,7 +3087,8 @@ function capabilities() {
       process.platform === 'linux'
         ? {
             wayland: isWaylandSession(process.env),
-            emergencyStop: hasVerifiedWaylandEmergencyStop(process.env, Boolean(shortcut)),
+            emergencyStop: control?.capabilities?.backend === 'wayland-portal' && control.capabilities.emergencyStop,
+            canRequestStop: isWaylandSession() && !isWaylandPortalDisabled(),
             portalDisabled: isWaylandPortalDisabled(process.env),
           }
         : null,
@@ -3716,7 +3746,17 @@ function register() {
             })
             return digest(frame)
           }
-          return await runTrialScroll(session, activeControl, data, capture)
+          return await runTrialScroll(session, activeControl, data, capture, async dy => {
+            const { response } = await dialog.showMessageBox(win, {
+              signal: activeControl.abortController.signal,
+              buttons: ['Cancel', dy < 0 ? 'Scroll up' : 'Scroll down'],
+              defaultId: 0,
+              cancelId: 0,
+              message: 'Scroll at the center of the shared area?',
+              detail: 'Wayland cannot identify the window there. Check which app is under that point before each scroll, including a reverse scroll.',
+            })
+            return response === 1 && activeControl === control
+          })
         }
         case 'erase':
           grid.clear()
@@ -4202,7 +4242,11 @@ else app.whenReady().then(async () => {
       send('displays', listDisplays(screen))
       // The menu bar and Dock can change the work area without changing capture coordinates.
       if (metrics?.length === 1 && metrics[0] === 'workArea') return
-      selecting?.destroy()
+      const wayland = process.platform === 'linux' && isWaylandSession()
+      const removed = event === 'display-removed' ? _display : null
+      if (selecting && !(wayland && waylandTargetUnchanged(selecting.targetDisplay, removed))) selecting.destroy()
+      const target = pendingPortal?.targetDisplay ?? control?.display
+      if (wayland && waylandTargetUnchanged(target, removed)) return
       exitDesktopForDisplay('显示器已变化，已退出桌面控制，请重新选择屏幕')
     })
   }

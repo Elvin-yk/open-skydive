@@ -360,6 +360,10 @@ const translations = {
     'Emergency stop cannot be guaranteed on this Wayland session; downgraded to view and guide-only mode.',
   'Wayland Portal 授权已撤销或连接已断开，已停止采集与输入':
     'Wayland Portal authorization was revoked or disconnected; capture and input have stopped.',
+  'Wayland Portal 授权的屏幕与所选区域或显示器不一致，请重新选择':
+    'Choose the same monitor in Open Skydive and the system sharing dialog. Share the whole monitor there, even for a cropped area.',
+  'Wayland Portal 未授予指针控制权限，已降级为仅查看与标注（Guide-only）模式':
+    'Pointer access was not granted. Guide only is active.',
   '请让 Open Skydive 与目标应用使用相同的权限级别。': 'Run Open Skydive and the target app at the same privilege level.',
   辅助功能: 'Accessibility',
   屏幕录制: 'Screen Recording',
@@ -1424,6 +1428,8 @@ const spanishTranslations = {
   "Wayland cannot read global physical pointer coordinates; pointer borrow-return and movement takeover detection are disabled.": "Wayland no puede leer coordenadas globales del puntero físico; se deshabilitan el retorno del cursor y la toma de control por movimiento.",
   "Emergency stop cannot be guaranteed on this Wayland session; downgraded to view and guide-only mode.": "No se puede garantizar la parada de emergencia en esta sesión Wayland; se cambió a modo solo ver y guiar.",
   "Wayland Portal authorization was revoked or disconnected; capture and input have stopped.": "Se revocó o desconectó la autorización de Wayland Portal; se detuvieron la captura y la entrada.",
+  "Choose the same monitor in Open Skydive and the system sharing dialog. Share the whole monitor there, even for a cropped area.": "Elige el mismo monitor en Open Skydive y en el diálogo del sistema. Comparte el monitor completo allí, aunque hayas seleccionado un área.",
+  "Pointer access was not granted. Guide only is active.": "No se concedió acceso al puntero. El modo Solo guía está activo.",
   "Run Open Skydive and the target app at the same privilege level.": "Ejecuta Open Skydive y la app objetivo con el mismo nivel de permisos.",
   "Accessibility": "Accesibilidad",
   "Screen Recording": "Grabación de pantalla",

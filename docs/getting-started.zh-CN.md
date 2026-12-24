@@ -219,7 +219,11 @@ node desktop/mcp.mjs --print-config claude
 ### Linux 桌面和打包
 
 - **X11** 配合 `libX11` 和 `libXtst` 是已验证的完整桌面控制路径。
-- **Wayland** 通过 XDG Desktop Portal 工作。请安装桌面对应的门户后端、Python 3 和 PyGObject。直接采集 PipeWire 流还需安装 GStreamer 和 PipeWire 插件。默认只申请 ScreenCast 权限用于标注。指针控制还需要经过验证的全局急停快捷键和 RemoteDesktop 指针权限。键盘注入和光标归位均已禁用。启动时设置 `SKYDIVE_WAYLAND_PORTAL=0` 可关闭门户，应用不会回退到 XWayland。
+- **Wayland** 通过 XDG Desktop Portal 工作。请安装桌面对应的门户后端、Python 3 和 PyGObject。直接采集 PipeWire 流还需安装 GStreamer 和 PipeWire 插件。默认只申请 ScreenCast 权限用于标注。启动时设置 `SKYDIVE_WAYLAND_PORTAL=0` 可关闭门户，应用不会回退到 XWayland。
+
+  如需点击、拖动或滚动，请取消勾选「只标注，不操作」，选择「每次询问」。在系统中授权急停快捷键，并在一分钟内按下再松开界面显示的组合键。建议组合键为 **Ctrl+Alt+Shift+X**。再次按下或快捷键失效时，控制会停止。
+
+  授予指针权限后，在系统共享对话框中选择与应用内相同的整台显示器，即使应用内只选了部分区域。无坐标的本地滚动指令和滚动试用均以共享区域中心为目标。每次滚动前请确认中心位置的窗口。键盘输入、光标归位和移动鼠标接管均不可用。
 - **AppImage（仅源码版）** 是独立的打包选项。在 Linux x64 上将 `appimagetool` 加入 `PATH`，或将 `APPIMAGETOOL` 设为该工具的路径。在源码目录装好依赖后运行 `npm run package:linux -- --appimage`。GNOME/KDE Wayland 会话和全新 Linux 主机上的 AppImage 启动仍待真机验证。
 
 ### 遇到问题

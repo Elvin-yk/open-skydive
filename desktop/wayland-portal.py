@@ -27,6 +27,7 @@ REQUEST_IFACE = 'org.freedesktop.portal.Request'
 SESSION_IFACE = 'org.freedesktop.portal.Session'
 REMOTE_DESKTOP_IFACE = 'org.freedesktop.portal.RemoteDesktop'
 SCREENCAST_IFACE = 'org.freedesktop.portal.ScreenCast'
+SHORTCUT_IFACE = 'org.freedesktop.portal.GlobalShortcuts'
 PROPERTIES_IFACE = 'org.freedesktop.DBus.Properties'
 
 DEVICE_KEYBOARD = 1
@@ -308,6 +309,11 @@ class WaylandPortalHelper:
     self._revoked = False
     self._closed = False
     self._state_lock = threading.Lock()
+    self._stop_session = None
+    self._stop_trigger = ''
+    self._stop_pressed = False
+    self._stop_verified = threading.Event()
+    self._stopped = threading.Event()
 
   def _ensure_bus(self):
     if self._gi is None:
@@ -402,8 +408,68 @@ class WaylandPortalHelper:
     if grabber is not None:
       grabber.close()
 
+  def _stop_control(self, reason):
+    if self._closed or self._stopped.is_set():
+      return
+    self._stopped.set()
+    self._emit({'type': 'event', 'event': 'revoked', 'reason': reason})
+
+  def _shortcut_signal(self, _conn, _sender, _path, _iface, signal_name, params):
+    session, value, *_ = params.unpack()
+    if session != self._stop_session:
+      return
+    if signal_name == 'ShortcutsChanged':
+      if self._stop_trigger and dict(value).get('skydive-stop', {}).get('trigger_description') != self._stop_trigger:
+        self._stop_control('shortcut_lost')
+    elif value == 'skydive-stop':
+      if signal_name == 'Activated':
+        if self._stop_verified.is_set():
+          self._stop_control('emergency_stop')
+        elif self._stop_trigger:
+          self._stop_pressed = True
+      elif signal_name == 'Deactivated' and self._stop_pressed:
+        self._stop_verified.set()
+
+  def bind_stop(self):
+    self._ensure_bus()
+    if self._stop_session or self._session_handle:
+      raise PortalError('invalid_request', 'Shortcut session already started')
+    variant = self._GLib.Variant
+    flags = self._Gio.DBusSignalFlags.NONE
+    code, result = self._call_portal_request(
+      SHORTCUT_IFACE, 'CreateSession', '(a{sv})',
+      ({'session_handle_token': variant('s', 'stop_' + uuid.uuid4().hex)},),
+    )
+    if code or not result.get('session_handle'):
+      return {}
+    self._stop_session = result['session_handle']
+    self._bus.connect('closed', lambda *_: self._stop_control('shortcut_lost'))
+    self._bus.signal_subscribe(PORTAL_BUS, SESSION_IFACE, 'Closed', self._stop_session, None,
+                               flags, lambda *_: self._stop_control('shortcut_lost'))
+    self._bus.signal_subscribe('org.freedesktop.DBus', 'org.freedesktop.DBus', 'NameOwnerChanged',
+                               '/org/freedesktop/DBus', PORTAL_BUS, flags,
+                               lambda *_: self._stop_control('shortcut_lost'))
+    for name in ('Activated', 'Deactivated', 'ShortcutsChanged'):
+      self._bus.signal_subscribe(PORTAL_BUS, SHORTCUT_IFACE, name, PORTAL_PATH, None,
+                                 flags, self._shortcut_signal)
+    shortcut = ('skydive-stop', {
+      'description': variant('s', 'Stop Open Skydive desktop control'),
+      'preferred_trigger': variant('s', 'CTRL+ALT+SHIFT+x'),
+    })
+    code, result = self._call_portal_request(
+      SHORTCUT_IFACE, 'BindShortcuts', '(oa(sa{sv})sa{sv})',
+      (self._stop_session, [shortcut], '', {}),
+    )
+    if code:
+      return {}
+    props = dict(result.get('shortcuts', [])).get('skydive-stop', {})
+    self._stop_trigger = props.get('trigger_description', '').strip()
+    return {'trigger': self._stop_trigger}
+
   def _require_active(self):
     with self._state_lock:
+      if self._stopped.is_set():
+        raise PortalError('revoked', 'Wayland control stopped')
       if self._closed:
         raise PortalError('closed', 'Wayland Portal session is closed')
       if self._revoked or not self._session_handle:
@@ -447,6 +513,8 @@ class WaylandPortalHelper:
     Gio = self._Gio
 
     requested_devices = int(req.get('devices', 0)) & DEVICE_POINTER
+    if self._stopped.is_set() or (requested_devices and not self._stop_verified.is_set()):
+      raise PortalError('revoked', 'Wayland emergency stop is unavailable')
     rd_props = _get_props(self._bus, Gio, GLib, REMOTE_DESKTOP_IFACE) if requested_devices else {}
     sc_props = _get_props(self._bus, Gio, GLib, SCREENCAST_IFACE)
     rd_ver = int(rd_props.get('version', 0))
@@ -822,6 +890,10 @@ def run_stdio():
         op = req.get('op')
         if op == 'probe':
           res = probe_environment()
+        elif op == 'bind_stop':
+          res = helper.bind_stop()
+        elif op == 'verify_stop':
+          res = {'verified': helper._stop_verified.wait(60) and not helper._stopped.is_set()}
         elif op == 'authorize':
           res = helper.authorize(req)
         elif op == 'capture':
