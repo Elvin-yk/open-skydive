@@ -2743,6 +2743,14 @@ body:not(.desktop) #status {
 #macIntro[data-page="access"] #macBody { padding-top: 12px; }
 #macIntro[data-page="access"] #macGlyph { margin-top: 12px; }
 #macIntro[data-page="access"] #macGlyph i { margin-bottom: 10px; }
+/* Both permission repair links can wrap on the compact onboarding window. */
+#macIntro[data-page="access"] { min-height: 0; }
+#macIntro[data-page="access"] #macBody { overflow-y: auto; }
+@media (max-height: 560px) {
+  #macIntro[data-page="access"] #macGlyph { display: none; }
+  #macAccess { margin-top: 12px; }
+  #macAccess > div { padding-block: 10px; }
+}
 #macBody #macNotice { font-size: 12px; margin-top: 5px; }
 #macKeys kbd {
   display: inline-block;
