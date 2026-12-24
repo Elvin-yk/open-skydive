@@ -287,6 +287,7 @@ Open Skydive 是 [Valen Team](https://github.com/Valen-Team) 独立开发的 [Op
     <td align="center"><a href="https://github.com/Torch4084"><img src="https://github.com/Torch4084.png?size=128" width="64" height="64" alt="Torch4084"><br><sub><b>Torch4084</b></sub></a></td>
     <td align="center"><a href="https://github.com/layneyu"><img src="https://github.com/layneyu.png?size=128" width="64" height="64" alt="layneyu"><br><sub><b>layneyu</b></sub></a></td>
     <td align="center"><a href="https://github.com/Gamedirection"><img src="https://github.com/Gamedirection.png?size=128" width="64" height="64" alt="Gamedirection"><br><sub><b>Gamedirection</b></sub></a></td>
+    <td align="center"><a href="https://github.com/SVolsa"><img src="https://github.com/SVolsa.png?size=128" width="64" height="64" alt="SVolsa"><br><sub><b>SVolsa</b></sub></a></td>
   </tr>
 </table>
 

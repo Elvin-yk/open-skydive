@@ -136,6 +136,7 @@ export function executionSettings(options, config, textVerifier = false, fastDec
       .slice(0, 1200),
     localOcr: desktop && (vision ? provider.textOnly : options.localOcr === true),
     localAx,
+    pointAndSpeak: localAx && !options.guide && (options.pointAndSpeak === undefined || options.pointAndSpeak === true),
     axTree,
     askPolicy,
     verifyGoal: !!(options.verifyGoal && textVerifier && provider.textOnly && !options.guide && !dryRun),

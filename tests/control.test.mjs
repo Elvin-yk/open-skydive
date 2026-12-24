@@ -1765,3 +1765,51 @@ test('Control.perform blocks drag crossing or ending inside protectedRects', asy
   )
   assert.equal(state.events.filter((e) => e[0] === 'button').length, 0)
 })
+
+test('a verified drag leaves the cursor alone while a physical button is held', async (t) => {
+  const { control, state } = harness(t)
+  state.sample.buttons = 1
+  control.observe()
+  await assert.rejects(control.perform(
+    { name: 'drag', x: 300, y: 500, x2: 700, y2: 500 },
+    { speed: 'fast' }, undefined, undefined, undefined, { async verifyDrag() {} },
+  ), /松开鼠标/)
+  assert.deepEqual(state.events.filter(([name]) => name === 'move' || name === 'button'), [])
+})
+
+test('verified drag rechecks after pointer travel and before any button press', async (t) => {
+  for (const mode of ['stale', 'movement', 'ok']) {
+    const { control, state } = harness(t)
+    let checks = 0
+    const run = control.perform(
+      { name: 'drag', x: 300, y: 500, x2: 700, y2: 500 },
+      { speed: 'fast' }, undefined, undefined, undefined,
+      { async verifyDrag() {
+        checks++
+        assert.equal(state.sample.x, 300)
+        assert.ok(!state.events.some(e => e[0] === 'button'))
+        if (mode === 'stale') throw Error('stale')
+        if (mode === 'movement') state.sample.x += 2
+      } },
+    )
+    if (mode === 'ok') await run
+    else await assert.rejects(run, mode === 'stale' ? /stale/ : /偏离/)
+    assert.equal(checks, 1)
+    const presses = state.events.filter(e => e[0] === 'button')
+    assert.deepEqual(presses.map(e => [e[2], e[3]]), mode === 'ok' ? [[true, 300], [false, 699]] : [])
+  }
+})
+
+test('a focus change mid-drag releases the button once and stops pointer travel', async (t) => {
+  const { control, state } = harness(t)
+  const checkFocus = () => {
+    if (state.events.some(e => e[0] === 'button' && e[2])) throw Error('focus lost')
+  }
+  await assert.rejects(control.perform(
+    { name: 'drag', x: 300, y: 500, x2: 700, y2: 500 },
+    { speed: 'fast' }, undefined, checkFocus, undefined, { async verifyDrag() {} },
+  ), /focus lost/)
+  assert.deepEqual(state.events.filter(e => e[0] === 'button').map(e => e[2]), [true, false])
+  assert.equal(state.sample.x, 300)
+  assert.equal(control.activePointerInput, false)
+})

@@ -919,6 +919,7 @@ test('hitTest verifies the reviewed control, climbs passthrough labels and repor
   })
   assert.equal(result.ok, true)
   assert.equal(result.matched, true)
+  assert.deepEqual(result.rawRect, saveBinding.rawRect)
   assert.equal(result.stats.matchedBy, 'role_name_context_rect')
   assert.equal(hitApi.doubleReleases, 0)
   assert.equal(hitApi.activeRefs, 0)

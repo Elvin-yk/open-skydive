@@ -146,7 +146,7 @@ export function panelPointsFor(action, area, sample) {
 
 // Clip the segment to the padded panel on both axes. Sampling can miss a
 // corner crossing between two points on a long drag.
-function intersectsPanel(start, end, pos, panel, padding) {
+export function intersectsPanel(start, end, pos, panel = pos, padding = 0) {
   let from = 0, to = 1
   for (const axis of ['x', 'y']) {
     const min = pos[axis] - padding

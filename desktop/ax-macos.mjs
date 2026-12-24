@@ -1178,7 +1178,7 @@ export function createMacAxReader(api = macAxApi(), now = () => performance.now(
             : binding.context
               ? 'role_name_context_rect'
               : 'role_name_rect'
-          return finish({ ok: true, matched: true })
+          return finish({ ok: true, matched: true, rawRect: rect })
         }
 
         // Only climb through provably subordinate decorative/wrapper elements that are visible & unoccluded.

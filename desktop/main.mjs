@@ -51,7 +51,7 @@ import {
 } from './ax.mjs'
 import { createGrid } from './grid.mjs'
 import { narrowTarget, chooseTarget, controlStrip } from './narrow-target.mjs'
-import { createControlNumberController } from './control-numbers.mjs'
+import { createControlNumberController, holdPointedControl } from './control-numbers.mjs'
 import { VisualStream } from './visual-stream.mjs'
 import { watchPlanning } from './planning-watch.mjs'
 import { VoiceFlow, awaitingReplacement, literalClicks } from './voice-flow.mjs'
@@ -1442,7 +1442,7 @@ const host = {
           session.task?.local && !session.task.external) {
         a = { ...a, x: 500, y: 500 }
       }
-      await control.dodgePanelFor(a, signal)
+      if (!verifyAx?.verifyDrag) await control.dodgePanelFor(a, signal)
       const settle = cfg.mode === 'vision' && !cfg.guide && !session.task?.flow && !session.task?.live
       const hasMoreInBatch = Boolean(session.task?.pending?.length)
       const mayLaunchApp =
@@ -1510,6 +1510,9 @@ const host = {
   },
   preview(a) {
     control?.rememberTarget(a)
+    if (a.name === 'drag') {
+      mark({ name: 'arrow', x: a.x, y: a.y, x2: a.x2, y2: a.y2, color: 'amber', preview: true })
+    }
     if (a.x != null) {
       mark({
         name: 'mark',
@@ -1994,9 +1997,15 @@ function startDictation() {
 const ptt = new PttSession({
   session,
   onPartial: (text) => send('transcript', { text, final: false, ptt: true }),
-  onCommit: (text) => {
+  onCommit: (text, pointing, gesture) => {
     send('voiceStage', '')
     send('transcript', { text: '', final: true, ptt: true })
+    if (pointing) {
+      void session.submitPointedControl(gesture === 'drag' ? pointing.resolveDrag : pointing.resolve, gesture)
+        .catch(error => send('error', error.message))
+        .finally(pointing.dispose)
+      return
+    }
     if (layoutCommand(text)) {
       void arrangeWindow(text).catch(error => send('error', error.message))
       return
@@ -2871,7 +2880,14 @@ async function startMic(options = false) {
   liveRun++
   if (mic || ptt.isActive()) stopMic('mic-restart')
   const run = ++voiceRun
-  if (isPtt) ptt.begin(pttId, tts.echo.snapshot(), options.literal)
+  if (isPtt) {
+    // Reserve pointing phrases even when the target is unavailable. Never
+    // let a failed local lookup turn into a model-selected coordinate.
+    const pointing = isGlobalPtt && !options.literal && control
+      ? holdPointedControl(session, controlNumbers, () => control, activeLive() || demonstration) ?? {}
+      : null
+    ptt.begin(pttId, tts.echo.snapshot(), options.literal, pointing)
+  }
   if (process.platform === 'darwin' && !(await systemPreferences.askForMediaAccess('microphone'))) {
     if (run !== voiceRun) return
     if (isPtt) ptt.cancel('mic-permission-denied')

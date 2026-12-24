@@ -256,6 +256,7 @@ export class Control {
     this.jitter = new JitterFilter()
     this.userInputSeq = 0
     this.nonJitterMoveSeq = 0
+    this.pointerPressSeq = 0
     this.activePointerInput = false
     this.activeBorrow = null
     this.lastBorrowMetrics = null
@@ -388,6 +389,7 @@ export class Control {
     // physical HID state, so physical left/right presses must never be masked.
     const heldMask = this.os === 'darwin' ? 0 : this.held ? (this.held.button === 'right' ? 6 : 1) : 0
     const down = this.capabilities.pointerButtons && Boolean(newButtons & ~heldMask)
+    if (down) this.pointerPressSeq++
     const typing = this.capabilities.keyState && current.typing && !panel
     if (unexpected || (down && !onPanel) || typing) {
       this.userInputSeq++
@@ -718,6 +720,7 @@ export class Control {
     const targetPoint = a.x != null ? toPoint(a, this.area) : null
     // Portal input is asynchronous and has no physical cursor to sample or return.
     if (!this.capabilities.pointerSample) {
+      if (verifyAx?.verifyDrag) throw Error('无障碍目标绑定已失效')
       if (axClick) throw Error('缺少全局指针位置采样，已取消无障碍点击')
       if (!targetPoint) throw Error('Wayland 会话无法读取当前指针位置，必须提供明确目标坐标')
       const check = (point) => {
@@ -1012,7 +1015,11 @@ export class Control {
       const emit = (p) => {
         this.observe()
         signal.throwIfAborted()
-        this.assertDisplay()
+        this.assertDisplay(verifyAx?.verifyDrag ? initial : undefined)
+        if (verifyAx?.verifyDrag) {
+          if (!dragging && this.sample.buttons) throw Error('请先松开鼠标按键')
+          assertFocus?.()
+        }
         if (dragging) {
           guard(p)
           if (verifyAx?.checkProtected?.(p)) throw Error('落点位于受保护区域，已取消点击')
@@ -1025,6 +1032,7 @@ export class Control {
       await delay(direct ? 18 : 36, signal)
       this.observe()
       signal.throwIfAborted()
+      if (dragging && verifyAx?.verifyDrag) assertFocus?.()
       if (pointDistance(end, this.sample) > 3) throw Error('指针偏离目标，已停止')
     }
 
@@ -1044,9 +1052,18 @@ export class Control {
         this.events.scroll?.()
         return a.dx ? this.driver.wheel(a.dy ?? 0, a.dx) : this.driver.wheel(a.dy)
       }
-      // drag
+      // Moving back to the source can open a popup or rearrange the UI.
+      // Recheck both actual endpoints before taking the mouse button.
+      if (verifyAx?.verifyDrag) {
+        const movement = this.nonJitterMoveSeq
+        assertFocus?.()
+        await verifyAx.verifyDrag(a, signal)
+        this.observe()
+        if (movement !== this.nonJitterMoveSeq || pointDistance(targetPoint, this.sample) !== 0)
+          throw Error('指针偏离目标，已停止')
+      }
       signal.throwIfAborted()
-      this.assertDisplay()
+      this.assertDisplay(verifyAx?.verifyDrag ? initial : undefined)
       guard(this.sample)
       if (verifyAx?.checkProtected?.(this.sample)) throw Error('落点位于受保护区域，已取消点击')
       if (a.name === 'drag' && verifyAx?.checkProtectedDrag?.(this.sample, toPoint({ x: a.x2, y: a.y2 }, this.area))) {

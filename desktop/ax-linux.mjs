@@ -1374,7 +1374,7 @@ export function createLinuxAxReader(
             : binding.context
               ? 'role_name_context_rect'
               : 'role_name_rect'
-          return finish({ ok: true, matched: true, bindingId: binding.id })
+          return finish({ ok: true, matched: true, rawRect: rect, bindingId: binding.id })
         }
 
         if (!PASSTHROUGH_ROLES.has(roleId))

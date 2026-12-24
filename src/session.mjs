@@ -87,6 +87,7 @@ export const defaults = Object.freeze({
   quick: true,
   localOcr: false,
   localAx: false,
+  pointAndSpeak: true,
   axTree: false,
   displayId: null,
   region: null,
@@ -1064,6 +1065,11 @@ export class Session {
   takeOver(reason = '已由你接管', { voiceBargeIn = false } = {}) {
     if (this.task && !voiceBargeIn) this.task.voiceBargeIn = false
     if (!this.controller || !this.task) return false
+    // A pointer binding is single-use. Never offer to resume it after takeover.
+    if (this.task.pointing) {
+      this.stop(reason, 'takeover')
+      return true
+    }
     if (this.task.observing) {
       this.stop('已停止选区提醒')
       return false
@@ -1340,7 +1346,12 @@ export class Session {
           resolve(value)
         },
       }
-      if (countdownMs > 0) {
+      if (this.task?.pointing) {
+        // A forgotten review must release the captured controls, never approve.
+        timer = setTimeout(() => {
+          if (this.approval?.id === id) this.stop('指向操作确认已过期，请重新指向后再说一次')
+        }, 60_000)
+      } else if (countdownMs > 0) {
         timer = setTimeout(() => this.review(id, true), countdownMs)
       }
       const title = backgroundApproval
@@ -1738,18 +1749,32 @@ export class Session {
       throw Error('请开启本地控件读取并结束当前任务')
     return this.#startExternal(
       [{ name: 'locate', gesture: 'click', label }, { name: 'done', text: '已完成' }],
-      'Target · ' + label, { targetHint: hint },
+      'Target · ' + label, { resolveTarget: signal => this.host.resolveNarrowTarget({ label, hint }, signal) },
     )
   }
 
-  #startExternal(pending, goal, { onAccepted, prepare, assertTarget, checkClick, targetHint }) {
+  // A one-shot resolver captured in the main process, never a renderer
+  // coordinate or a string that can fall through to OCR or a cloud planner.
+  async submitPointedControl(resolvePoint, gesture = 'click') {
+    if (!this.config.desktop || !this.config.localAx || this.task) throw Error('请开启本地控件读取并结束当前任务')
+    if (!this.config.pointAndSpeak) throw Error('请开启指向操作并结束当前任务')
+    if (typeof resolvePoint !== 'function' || !['click', 'drag'].includes(gesture))
+      throw Error('请先指向前台窗口中的可见控件，再按住快捷键说话')
+    const goal = gesture === 'drag' ? '拖动鼠标指向的控件' : '点击鼠标指向的控件'
+    return this.#startExternal(
+      [{ name: 'locate', gesture, label: '鼠标指向的控件' }, { name: 'done', text: '已完成' }],
+      goal, { resolveTarget: resolvePoint, voice: true, pointing: true },
+    )
+  }
+
+  #startExternal(pending, goal, { onAccepted, prepare, assertTarget, checkClick, resolveTarget, voice = false, pointing = false }) {
     if (
       this.config.guide &&
       pending.some((a) => !visibleOnly.has(a.name === 'locate' ? a.gesture : a.name))
     ) {
       throw Error('仅标注模式下不能操作界面，请改用“圈出”或“指出”')
     }
-    if (!targetHint && !this.config.localOcr && pending.some((a) => a.name === 'locate')) {
+    if (!resolveTarget && !this.config.localOcr && pending.some((a) => a.name === 'locate')) {
       throw Error('请在设置中启用本地文字定位')
     }
     onAccepted?.()
@@ -1760,12 +1785,13 @@ export class Session {
     this.task = {
       activity: new Activity(),
       goal: String(goal || 'MCP action').slice(0, 200),
-      voice: false,
+      voice,
       history: [],
       recordedSteps: [],
       pending,
+      resolveTarget,
+      pointing,
       prepare,
-      targetHint,
       assertTarget,
       checkClick,
       rounds: 1,
@@ -2282,12 +2308,18 @@ export class Session {
       }
       const previewControlTarget = (resolved, gesture) => {
         const item = resolved.item
+        const drag = gesture === 'drag'
         const label =
           (cfg.dryRun ? '预演：' : '仅标注：') +
           describe({ name: gesture }) +
           (item?.number ? ' #' + item.number : '') +
-          (item?.name ? ' ' + item.name : '')
-        const markAction = {
+          (drag ? ' ' + resolved.label : item?.name ? ' ' + item.name : '')
+        const markAction = drag ? {
+          name: 'arrow',
+          x: resolved.action.x, y: resolved.action.y,
+          x2: resolved.action.x2, y2: resolved.action.y2,
+          color: 'blue', label, preview: true,
+        } : {
           name: 'mark',
           shape: 'box',
           x: resolved.action.x,
@@ -2306,14 +2338,15 @@ export class Session {
         task.history.push(resolved.action)
         task.pending.shift()
         const prefix = cfg.dryRun ? '预演完成（未执行真实输入）：' : '仅标注模式（未执行真实输入）：已高亮目标 '
-        const targetText =
+        const targetText = drag ? resolved.label :
           (item?.number ? '#' + item.number + ' ' : '') + (item?.name || describe(resolved.action))
         const msg = prefix + targetText.trim()
         if (task.pending.length === 1 && task.pending[0].name === 'done') {
           task.pending[0] = { name: 'done', text: msg, controlPreview: true }
         }
       }
-      const byName = a.name === 'locate' && cfg.desktop && cfg.localAx && this.host.resolveControlName
+      const byName = a.name === 'locate' && cfg.desktop && cfg.localAx && (task.resolveTarget || this.host.resolveControlName)
+      if (a.name === 'locate' && task.resolveTarget && !byName) throw Error('请开启本地控件读取并结束当前任务')
       if (a.name === 'controlNumber' || byName) {
         task.skipMemory = true
         if (!cfg.desktop || (!byName && !this.host.resolveControlNumber)) {
@@ -2321,8 +2354,8 @@ export class Session {
         }
         this.update('thinking', byName ? a.label : '#' + a.number)
         signal.throwIfAborted()
-        const request = task.targetHint
-          ? this.host.resolveNarrowTarget({ label: a.label, hint: task.targetHint }, signal)
+        const request = task.resolveTarget
+          ? task.resolveTarget(signal)
           : byName ? this.host.resolveControlName(a, signal) : this.host.resolveControlNumber(a, signal)
         const resolved = await untilAbort(request, signal)
         signal.throwIfAborted()
@@ -2331,6 +2364,9 @@ export class Session {
           this.controller = this.task = null
           return
         }
+        if (task.pointing && (resolved.action?.name !== a.gesture || typeof resolved.verify !== 'function' ||
+            !resolved.axContext?.active || (a.gesture === 'click' && !isAxClick(resolved.action))))
+          throw Error('无障碍目标绑定已失效')
         // Marks borrow coordinates only. The controller keeps its binding for the next command.
         if (a.gesture !== 'mark') {
           if (cfg.guide || cfg.dryRun) {
@@ -2635,7 +2671,7 @@ export class Session {
       // A matching goal cannot prove that the new coordinates point at
       // the corrected control. Review the actual input even in Turbo.
       const continuing = task.live?.continuation && isInput(a)
-      const review = continuing || !!task.checkClick || !!task.targetHint || decision.requiresReview
+      const review = continuing || !!task.checkClick || !!task.resolveTarget || decision.requiresReview
       const strictWatch = Boolean(decision.safetyFloor || resolvedRisk === 'unknown')
       if (task.turn) task.turn.strictWatch = strictWatch
       const startApproval = decision.allowGrouped
@@ -2670,7 +2706,7 @@ export class Session {
           required:
             continuing ||
             !!task.checkClick ||
-            !!task.targetHint ||
+            !!task.resolveTarget ||
             Boolean(decision.safetyFloor) ||
             !decision.allowCountdown ||
             groupReview ||
@@ -2748,7 +2784,7 @@ export class Session {
           const current = await untilAbort(this.host.revalidatePlan(a, task, signal), signal)
           signal.throwIfAborted()
           if (!current) throw new StalePlan('revalidation')
-        } else if (axClick && task.local && typeof task.localVerify === 'function') {
+        } else if ((axClick || a.name === 'drag') && task.local && typeof task.localVerify === 'function') {
           assertFocus()
           this.host.clearPreview?.()
           await untilAbort(task.localVerify(a, signal), signal)
@@ -2907,6 +2943,11 @@ export class Session {
           checkProtectedDrag: (start, end) => ctx.hitsProtectedDrag(start, end),
         }
       }
+      if (a.name === 'drag' && task.pointing) {
+        if (protectedHit || !task.axContext?.active || typeof task.localVerify !== 'function')
+          throw Error('无障碍目标绑定已失效')
+        verifyAx = { ...verifyAx, verifyDrag: task.localVerify }
+      }
       const stepRecord = task.activity.dispatch(a.name)
       if (a.name === 'wait') await delay(a.ms, signal)
       else if (cfg.dryRun && typeof this.host.perform !== 'function' && !visibleOnly.has(a.name)) {
@@ -2940,6 +2981,8 @@ export class Session {
               if (guardVoice && (dispatchEpoch !== task.voiceEpoch || this.voiceHold?.task === task))
                 throw Error('指令未确认，已暂停操作')
               if (axClick) verifyAx.assertBinding()
+              // A scroll sampled after the last hit test invalidates both drag endpoints.
+              if (verifyAx?.verifyDrag && !task.axContext?.active) throw Error('无障碍目标绑定已失效')
               assertFocus()
               task.assertTarget?.(position)
             },

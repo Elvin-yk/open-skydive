@@ -356,6 +356,7 @@ test('disambiguates two Save buttons by parent panel context, filters disabled/c
   })
   assert.equal(hit1.ok, true)
   assert.equal(hit1.matched, true)
+  assert.deepEqual(hit1.rawRect, snap.observation.bindings.c1.rawRect)
   assert.equal(hit1.stats.matchedBy, 'nativeId_context')
 
   // Moving higher-Z-order foreign window over Save #1 causes hitTest to fail closed.

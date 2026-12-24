@@ -23,6 +23,11 @@ export function joinUtteranceParts(parts) {
   return out.trim()
 }
 
+// Only a complete standalone request may use a pointer binding. In
+// particular, quoted dictation and questions are not pointing gestures.
+const pointDrag = /^(?:请?\s*(?:把\s*这个|从\s*这里)\s*拖(?:动)?到\s*[这那](?:里|儿)|(?:please\s+)?drag\s+this\s+(?:to\s+)?(?:here|there)|arrastra\s+esto\s+(?:hasta\s+)?(?:all[íi]|aqu[íi]))$/i
+const pointClick = /^(?:请?\s*点(?:击)?\s*(?:这个(?:\s*按钮)?|这里)|(?:please\s+)?click\s+(?:this(?:\s+button)?|here)|haz clic aqu[íi])$/i
+
 export class PttSession {
   constructor({ session, isEcho, onPartial, onCommit, onDiscard, onCancel } = {}) {
     this.session = session
@@ -46,7 +51,7 @@ export class PttSession {
     return this.active ? this.active.id : null
   }
 
-  begin(id, echo = this.isEcho, literal = null) {
+  begin(id, echo = this.isEcho, literal = null, pointing = null) {
     if (this.active) this.cancel('superseded')
     const pttId = id ?? Symbol('ptt')
     // Bind before microphone permission or decoder startup can yield. A
@@ -55,6 +60,7 @@ export class PttSession {
     this.active = {
       id: pttId,
       literal,
+      pointing,
       echo,
       task,
       runId: task?.runId,
@@ -134,6 +140,14 @@ export class PttSession {
     hold.state = 'committing'
     let drained = true
     try {
+      // Latch the destination on key-up, before decoding the tail.
+      try {
+        hold.pointing?.release?.()
+      } catch {
+        // A failed pointer sample cannot skip flushing the speech decoder.
+        hold.pointing?.dispose?.()
+        hold.pointing = {}
+      }
       if (drain) drained = (await drain()) !== false
     } catch {
       drained = false
@@ -149,6 +163,7 @@ export class PttSession {
       }
       return this.finish(hold, drained)
     } finally {
+      hold.pointing?.dispose?.()
       hold.release?.()
     }
   }
@@ -191,7 +206,15 @@ export class PttSession {
     if (!finalText || recordingIntent(finalText) || unfinished(finalText)) {
       return this.incomplete(combined)
     }
-    this.onCommit?.(finalText)
+    // ASR can append a period to a question. Keep it out of the ordinary planner too.
+    const phrase = finalText.normalize('NFC').replace(/^[¿¡]|[。.!！?？\s]+$/gu, '').trim()
+    const drag = pointDrag.test(phrase)
+    if (hold.pointing && (drag || pointClick.test(phrase))) {
+      if (hold.partial || edit.revised || /[¿?？]|[。.!！]\s*[。.!！]$/.test(finalText)) return this.incomplete(combined)
+      const pointing = hold.pointing
+      hold.pointing = null
+      this.onCommit?.(finalText, pointing, drag ? 'drag' : 'click')
+    } else this.onCommit?.(finalText)
     return { committed: true, text: finalText }
   }
 
@@ -210,6 +233,7 @@ export class PttSession {
     // A lost key-up, disconnected mic or interrupted drain cannot establish
     // that the speaker meant to release a pending desktop action.
     if (this.current(hold) && reason !== 'released-before-ready') this.session?.takeOver('语音输入中断，已暂停操作')
+    hold.pointing?.dispose?.()
     hold.release?.()
     this.onCancel?.(reason)
     return true

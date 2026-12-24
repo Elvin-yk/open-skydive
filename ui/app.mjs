@@ -1014,6 +1014,7 @@ function notice() {
   $('localAxBox').hidden = !localAxPlatformReady
   if (!canLocalAx) $('localAx').checked = false
   $('localAx').disabled = !canLocalAx
+  refreshPointing()
   $('localAxNote').textContent = localAxPlatformReady ? localAxDisclosure(caps, { area }) : ''
   const axPlatformReady = !!caps.axTree?.supported && desktop && axSlotSupported(slot, model)
   const canAx = axPlatformReady && !dual && !missingDisplay
@@ -1257,6 +1258,7 @@ function showSettings(desktop = cfg.desktop) {
   $('incremental').checked = cfg.incremental === true && (vision || desktop === cfg.desktop)
   $('continuous').checked = cfg.continuous === true && vision
   $('localAx').checked = cfg.localAx === true && desktop === cfg.desktop
+  $('pointAndSpeak').checked = !cfg.localAx || cfg.guide || cfg.pointAndSpeak !== false
   $('axTree').checked = cfg.axTree === true && desktop === cfg.desktop
   $('backgroundBrowser').checked = cfg.backgroundBrowser === true
   notice()
@@ -3023,6 +3025,18 @@ function refreshHelpHints() {
   $('help').textContent = hints.join('   ·   ')
 }
 
+function refreshPointing(st = currentShortcutsState()) {
+  const box = $('pointAndSpeakBox')
+  const toggle = $('pointAndSpeak')
+  box.hidden = !$('localAx').checked || $('localAx').disabled || $('guide').checked || !st.globalPttSupported
+  toggle.disabled = box.hidden || !st.globalPttEnabled || !st.registered.globalPtt
+  if (box.hidden) return
+  $('pointAndSpeakNote').textContent = toggle.disabled
+    ? t('请先在“语音与操作选项”里启用全局按住说话，并确认快捷键可用。')
+    : formatAccelerator(st.registered.globalPtt, st.platform) + ' · ' +
+      t('开启后，按住全局快捷键会在本机读取前台控件。指向按钮说“点击这个”，或说“把这个拖到那里”，移到终点再松键。执行前需确认。')
+}
+
 function refreshShortcuts() {
   const section = $('shortcutsSection')
   if (!section) return
@@ -3035,6 +3049,7 @@ function refreshShortcuts() {
   const toggle = $('globalPttEnabled')
   toggle.checked = st.globalPttEnabled
   toggle.disabled = !st.globalPttSupported
+  refreshPointing(st)
   const note = $('globalPttNote')
   if (st.globalPttSupported) {
     note.textContent = t(
@@ -4438,6 +4453,7 @@ $('apply').onclick = async () => {
       guide: $('guide').checked,
       askPolicy,
       localAx,
+      pointAndSpeak: localAx && $('pointAndSpeak').checked,
       axTree,
       continuous,
       prelocate: !axTree && continuous && canPrelocate() && $('prelocate').checked,

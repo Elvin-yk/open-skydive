@@ -1917,6 +1917,7 @@ test('snapshot and hitTest ignore dockBackdrop and cursorWindow so controls and 
   })
   assert.equal(hit.ok, true)
   assert.equal(hit.matched, true)
+  assert.deepEqual(hit.rawRect, binding.rawRect)
 
   // A second window at the cursor level covers the button but not the password field.
   const overlay = classifyMacSystemWindow({ layer: CG_CURSOR_WINDOW_LEVEL, owner: 'Overlay' })
