@@ -46,8 +46,21 @@ export function panelRevision(options) {
 // Keep a description of the request, never the live entry, frame or approval.
 // One spoken request may produce several single-interaction tool calls.
 export class LiveGoal {
+  #panelResume = null
+
   constructor() {
     this.clear()
+  }
+
+  get resuming() {
+    return this.#panelResume !== null || this.readyToContinue
+  }
+
+  cancelResume() {
+    const wasReady = this.readyToContinue
+    this.#panelResume = null
+    this.readyToContinue = false
+    return wasReady
   }
 
   clear() {
@@ -62,7 +75,7 @@ export class LiveGoal {
     // null keeps the original goal. An empty correction needs a replacement.
     this.revision = null
     this.scope = null
-    this.readyToContinue = false
+    this.cancelResume()
     this.completed = false
     this.awaitingSpeech = false
     this.confirmedTarget = null
@@ -167,7 +180,7 @@ export class LiveGoal {
     const action = entry?.actions.find(isLiveInput)
     this.pendingAction = action ? (action.messageReview ? 'send' : action.name) : null
     this.pendingSpeech = null
-    this.readyToContinue = false
+    this.cancelResume()
     if (!this.goal) return
     this.awaitingSpeech = true
     if (!this.paused && frame) {
@@ -199,10 +212,19 @@ export class LiveGoal {
     const revision = panelRevision(options)
     live.interrupt('continue')
     const { sessionId, turnId } = live
-    await live.handlers.onFreshFrame?.()
-    if (!live.ready || !live.screenSharing || live.sessionId !== sessionId || live.turnId !== turnId ||
-        !live.frameContext?.reliable || !this.paused || live.pendingCalls.size || this.pendingSpeech)
-      throw Error('画面或任务已变化，请重新下令')
+    // A whole utterance can start and finish while the screenshot is pending.
+    // Even when no transcript is left in flight, that speech supersedes the panel.
+    const resume = Symbol('panel resume')
+    this.#panelResume = resume
+    try {
+      await live.handlers.onFreshFrame?.()
+      if (this.#panelResume !== resume || !live.ready || !live.screenSharing ||
+          live.sessionId !== sessionId || live.turnId !== turnId || !live.frameContext?.reliable ||
+          !this.paused || live.pendingCalls.size || this.pendingSpeech)
+        throw Error('画面或任务已变化，请重新下令')
+    } finally {
+      if (this.#panelResume === resume) this.#panelResume = null
+    }
     if (revision) this.revision = revision
     if (!this.hear('Continue', live.handlers)) throw Error('无法继续，请重新说明目标')
     this.awaitingSpeech = false

@@ -399,7 +399,7 @@ export class LiveSession {
           if (this.liveGoal?.paused) {
             const pending = this.liveGoal.pendingSpeech
             this.liveGoal.pendingSpeech = pending?.finished === false ? { ...pending, ended: false } : { text: '' }
-            this.liveGoal.readyToContinue = false
+            this.#waitForTranscript()
           }
         }
       } else if (speech.samplesAfterEdit !== undefined) {
@@ -602,8 +602,8 @@ export class LiveSession {
     if (this.#followUp && event.voiceActivity?.type === 'ACTIVITY_START') {
       const start = audioSeconds(event.voiceActivity.audioOffset)
       if (start === null || start >= (this.#speechStart ?? this.#speechEnd ?? 0)) {
-        this.#followUp.waitForTranscript()
         if (start !== null) this.#speechStart = start
+        this.#waitForTranscript()
       }
     }
 
@@ -614,6 +614,11 @@ export class LiveSession {
     if (event.toolCall && this.ready) {
       this.#handleToolCall(event.toolCall, sessionId)
     }
+  }
+
+  #waitForTranscript() {
+    this.#followUp?.waitForTranscript()
+    if (this.liveGoal?.cancelResume()) this.#emitState()
   }
 
   #hearInput({ text = '', finished }) {
@@ -666,7 +671,7 @@ export class LiveSession {
       return
     }
     if (input.finished === false) {
-      this.#followUp.waitForTranscript()
+      this.#waitForTranscript()
       this.#hearInput(input)
       return
     }
@@ -692,7 +697,7 @@ export class LiveSession {
     // Interim prefixes like "Wait" can become a command. Standard Gemini
     // inputTranscription messages do not require a finished flag.
     const interim = content.interimInputTranscription?.text
-    if (typeof interim === 'string' && interim.trim()) this.#followUp?.waitForTranscript()
+    if (typeof interim === 'string' && interim.trim()) this.#waitForTranscript()
     if (typeof content.inputTranscription?.text === 'string' && content.inputTranscription.text.trim()) {
       const text = content.inputTranscription.text.trim()
       if (this.#followUp) this.#observeInput(content.inputTranscription, text)

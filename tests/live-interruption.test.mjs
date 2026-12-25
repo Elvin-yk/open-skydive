@@ -665,6 +665,73 @@ for (const provider of ['Gemini', 'OpenAI']) {
     assert.equal(events.includes('click'), false)
   })
 
+  test(provider + ' retires a panel correction when speech finishes during capture', async (t) => {
+    const { live, say, propose, socket, frame, events, session } = await connect(t, provider)
+    await say('Choose Completed')
+    await propose('old', 'Click Completed')
+    live.interrupt()
+    const gate = Promise.withResolvers()
+    const capture = live.handlers.onFreshFrame
+    live.handlers.onFreshFrame = async () => {
+      await gate.promise
+      frame()
+    }
+    const pending = live.continuePaused({ revision: 'Choose Archived' })
+    if (provider === 'Gemini') {
+      live.pushAudio(new Float32Array(1600).fill(0.25))
+      await socket.deliver({ serverContent: { inputTranscription: { text: 'Use Active instead.', finished: true } } })
+    } else await say('Use Active instead.')
+    assert.equal(live.status().paused.goal, 'Use Active instead.')
+    gate.resolve()
+    await assert.rejects(pending, /重新下令/)
+    assert.equal(socket.sent.some((m) => m.realtimeInput?.text || m.item?.content?.[0]?.type === 'input_text'), false)
+    assert.equal(live.status().paused.goal, 'Use Active instead.')
+    live.handlers.onFreshFrame = capture
+    await propose('early', 'Click Active')
+    await say('Continue')
+    await propose('stale', 'Click Archived')
+    await propose('fresh', 'Click Active')
+    assert.deepEqual(events.filter((e) => e.startsWith('proposal ')), ['proposal old', 'proposal fresh'])
+    assert.equal(session.state.phase, 'review')
+  })
+
+  test(provider + ' pauses again on local speech before a continuation response arrives', async (t) => {
+    const { live, say, propose, events, session } = await connect(t, provider)
+    await say('Choose Completed')
+    await propose('old', 'Click Completed')
+    live.interrupt()
+    await say('Continue')
+    assert.equal(live.status().paused, null)
+    live.pushAudio(new Float32Array(1279).fill(0.25))
+    assert.equal(live.status().paused, null)
+    live.pushAudio(new Float32Array(1).fill(0.25))
+    await propose('late', 'Click Completed')
+    assert.equal(events.includes('proposal late'), false)
+    assert.equal(live.status().paused?.goal, 'Choose Completed')
+    await say('Use Active instead.')
+    live.pushAudio(new Float32Array(1600))
+    await say('Continue')
+    await propose('fresh', 'Click Active')
+    assert.equal(session.state.phase, 'review')
+    assert.equal(events.includes('proposal fresh'), true)
+  })
+
+  test(provider + ' shows the paused goal on server speech onset before any transcript', async (t) => {
+    const { live, socket, say, propose, events } = await connect(t, provider)
+    await say('Choose Completed')
+    await propose('old', 'Click Completed')
+    live.interrupt()
+    await live.continuePaused()
+    let paused
+    live.handlers.onState = (state) => { paused = state.paused }
+    await socket.deliver(provider === 'Gemini'
+      ? { voiceActivity: { type: 'ACTIVITY_START', audioOffset: '2s' } }
+      : { type: 'input_audio_buffer.speech_started', item_id: 'next' })
+    assert.equal(paused?.goal, 'Choose Completed')
+    await propose('late', 'Click Completed')
+    assert.equal(events.includes('proposal late'), false)
+  })
+
   test(provider + ' dismisses the paused goal and cancels a pending capture without sending text', async (t) => {
     const { live, socket, say, propose, events } = await connect(t, provider)
     await say('Click Save')
