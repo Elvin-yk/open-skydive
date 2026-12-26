@@ -951,7 +951,7 @@ export class OpenAiRealtimeSession {
         this.#pendingInput = null
         if (text) this.#followUp.transcript(text)
         if (text && this.screenSharing && this.micActive) {
-          if (this.liveGoal.hear(text, this.handlers)) {
+          if (this.liveGoal.hear(text, this.handlers, { final: true })) {
             this.#followUp = new LiveFollowUpGuard()
             this.#advanceTurn()
             this.handlers.onFreshFrame?.()

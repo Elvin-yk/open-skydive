@@ -398,7 +398,11 @@ export class LiveSession {
           // before a transcript can change the paused request.
           if (this.liveGoal?.paused) {
             const pending = this.liveGoal.pendingSpeech
-            this.liveGoal.pendingSpeech = pending?.finished === false ? { ...pending, ended: false } : { text: '' }
+            // A delayed final fragment can complete the edit, but cannot
+            // authorize a compound resume across two speech onsets.
+            this.liveGoal.pendingSpeech = pending?.finished === false
+              ? { ...pending, ended: false, crossedSilence: true }
+              : { text: '' }
             this.#waitForTranscript()
           }
         }
@@ -633,25 +637,35 @@ export class LiveSession {
     const pending = goal.pendingSpeech
     // Without silence, only a separate Continue backed by fresh audio
     // can discard the prefix of an unmarked correction.
-    const separate = pending?.samplesAfterEdit >= BARGE_IN_MIN_SAMPLES && continuation.test(text.trim())
+    const separate = goal.revision && !pending?.crossedSilence && pending?.samplesAfterEdit >= BARGE_IN_MIN_SAMPLES &&
+      continuation.test(text.trim())
     if (!separate) text = (pending?.text ?? '') + text
     goal.pendingSpeech = null
     if (goal.paused && text.length > 200) return
     if (finished === false) {
-      goal.pendingSpeech = { text: text.slice(0, 200), finished, ended: pending?.ended }
+      // Do not carry samplesAfterEdit past an interim clause such as "do not".
+      goal.pendingSpeech = {
+        text: text.slice(0, 200), finished, ended: pending?.ended, crossedSilence: pending?.crossedSilence,
+      }
       return
     }
     if (!text.trim()) return
     goal.awaitingSpeech = false
     const revision = goal.revision
-    if (goal.hear(text, this.handlers)) {
+    if (goal.hear(text, this.handlers, { final: finished === true && !pending?.crossedSilence })) {
       this.#followUp = new LiveFollowUpGuard()
       this.#advanceTurn()
       this.handlers.onFreshFrame?.()
     } else if (finished === undefined && (goal.paused ? goal.revision : goal.goal) !== '[redacted]') {
-      const question = goal.paused && questionKind(text)
-      goal.pendingSpeech = { text: text.slice(0, 200), ended: pending?.ended || Boolean(question) }
-      if (goal.paused && goal.revision !== revision) goal.pendingSpeech.samplesAfterEdit = 0
+      // A rejected Continue ends the phrase. Keep valid edits buffered:
+      // Gemini may still append a question ending after "继续" or "resume".
+      const changed = goal.paused && goal.revision !== revision
+      const question = !(changed && goal.revision) && questionKind(text)
+      const ended = goal.paused && (continuation.test(text.trim()) || question)
+      goal.pendingSpeech = {
+        text: text.slice(0, 200), ended: pending?.ended || Boolean(ended), crossedSilence: pending?.crossedSilence,
+      }
+      if (changed) goal.pendingSpeech.samplesAfterEdit = 0
     }
     this.#emitState()
   }

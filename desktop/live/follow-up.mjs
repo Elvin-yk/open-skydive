@@ -17,6 +17,10 @@ const subjects = new Set(['i', 'you', 'it', 'we', 'they', 'this', 'that'])
 const questionWords = new Set(['what', 'which', 'who', 'whose', 'whether'])
 const indefiniteTargets = new Set(['any', 'anything', 'anywhere', 'everything', 'nothing', 'something', 'now', 'yet', 'again'])
 
+export function isIndefiniteTarget(label) {
+  return indefiniteTargets.has(label.toLowerCase())
+}
+
 function explicitRequest(command) {
   if (unfinished(command) || /\b(?:the|a|an|and|to|for|or)$|切换到$/i.test(command)) return false
   // For a text field the value itself can be a complete sentence. In a
@@ -73,7 +77,7 @@ function spokenQuestion(part, index) {
 function selectionLabel(value) {
   if (!value) return
   const target = value.trim().normalize('NFKC')
-  if (indefiniteTargets.has(target.toLowerCase())) return
+  if (isIndefiniteTarget(target)) return
   const label = /^[a-z]+$/i.test(target) ? voiceLabel('click ' + target) : voiceIntent('点击' + target)
   return label?.label.toLowerCase()
 }

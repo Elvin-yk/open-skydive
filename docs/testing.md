@@ -115,6 +115,8 @@ node --test tests/recovery-editor.test.mjs tests/windows-input-verifier.test.mjs
 node tools/check-recovery-ui.mjs
 ```
 
+In a paused Live task, try “Use Active instead. Continue.” or “改成进行中，继续。” in one utterance. Check that only the new target comes up for review on a fresh frame. Try “Use Active instead. Continue?” as well. The task should stay paused, and a later “Continue” alone should never bring back Completed. If Gemini omits the final transcript marker for a valid correction, say “Continue” separately.
+
 These checks use simulated providers and controls. For native Windows checks on a disposable interactive desktop, see [UIA integration probes](windows-input-verifier.md#testing).
 
 ## Voice replay on the practice canvas
