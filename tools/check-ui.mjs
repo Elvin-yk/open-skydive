@@ -1,5 +1,6 @@
 import { chromium } from 'playwright-core'
 import { start } from './demo.mjs'
+import { observeWorkflowForm } from './workflow-form.mjs'
 import { checkIncrementalUI } from './check-incremental-ui.mjs'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
@@ -23,6 +24,57 @@ try {
     [standalone, 'zh', 390, 844],
     [standalone, 'en', 390, 844],
   ]
+  async function checkWorkflowForms() {
+    for (const [fixture, key] of [
+      ['studio', 'agenda'],
+      ['decision', 'savedDraft'],
+    ]) {
+      const page = await browser.newPage({ offline: true })
+      try {
+        // Serve just this form and its handler without changing the demo server's allowlist.
+        for (const ext of ['html', 'js']) {
+          const file = fixture + '.' + ext
+          await page.route(origin + '/' + file, (route) =>
+            route.fulfill({ path: resolve('tools/fixtures', file) }),
+          )
+        }
+        await page.goto(origin + '/' + fixture + '.html')
+        const check = await observeWorkflowForm(page, key)
+        await check(0)
+        // A stored JSON null is still a write.
+        await page.evaluate((key) => localStorage.setItem(key, 'null'), key)
+        await assert.rejects(check(0), /Unexpected stored draft/)
+        await page.evaluate((key) => localStorage.removeItem(key), key)
+        if (fixture === 'studio') {
+          await page.locator('#evening').click()
+          await page.locator('input').fill('Practical Color Theory')
+        } else {
+          await page.locator('[name=vendor]').fill('Cedar')
+          await page.locator('[name=total]').fill('387')
+          await page.locator('[name=rationale]').fill('8 x 45 + 27')
+        }
+        await page.locator('form button').click()
+        const first = await check(1)
+        assert.ok(first)
+        await page.locator('form input').first().press('Enter')
+        assert.deepEqual(await check(2), first)
+        await assert.rejects(check(1), /Unexpected form submission count/)
+        // A replacement form may submit again without changing the saved value.
+        await page.evaluate(() => {
+          const replacement = document.createElement('form')
+          replacement.addEventListener('submit', (event) => event.preventDefault())
+          document.querySelector('form').replaceWith(replacement)
+          replacement.requestSubmit()
+        })
+        assert.deepEqual(await check(3), first)
+        await page.evaluate((key) => localStorage.removeItem(key), key)
+        await assert.rejects(check(0), /Unexpected form submission count/)
+      } finally {
+        await page.close()
+      }
+    }
+    console.log('Workflow forms reject duplicate submissions OK')
+  }
   async function checkLayout([url, lang, width, height]) {
     if (url.startsWith('file:') && !existsSync('out/open-skydive.html'))
       throw Error('Run npm run build:demo first')
@@ -184,6 +236,7 @@ try {
     console.log('es-419 1120 standalone demo OK')
     await page.close()
   }
+  await checkWorkflowForms()
   await Promise.all([
     ...layouts.map(checkLayout),
     checkSpanishDemo(),
