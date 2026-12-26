@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖计划动作、用户审批与主进程焦点采样。
+ * [OUTPUT]: 校验任务授权并将已批准的动作交给宿主。
+ * [POS]: 复核桌面焦点交接。区分面板起点和未知焦点。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 import {
   action,
   actionRisk,
@@ -874,7 +880,7 @@ export class Session {
     this.escAt = -Infinity
   }
 
-  observeFocus(focus) {
+  observeFocus(focus, noForeground = false) {
     if (this.lastFocus !== undefined && focus !== this.lastFocus) {
       this.host.invalidateControlNumbers?.('focus_changed')
     }
@@ -885,6 +891,11 @@ export class Session {
       this.task.focusEpoch = (this.task.focusEpoch ?? 0) + 1
       if (this.task.voiceSendEligible && justTypedDraft(this.task.history)) this.task.voiceSendEligible = false
       this.task.verifiedTarget = null
+    }
+    // 同一段空值中只要有一次窗口归属不明，后续空采样就不能恢复资格。
+    if (focus === null) {
+      if (!noForeground) this.task.emptyForegroundEpoch = undefined
+      else if (prev !== null) this.task.emptyForegroundEpoch = this.task.focusEpoch
     }
     this.task.lastObservedFocus = focus
     if (this.task.approvedFocus != null && this.task.approvedFocus !== focus) this.#setApprovedFocus()
@@ -2493,8 +2504,18 @@ export class Session {
       const startFocusEpoch = task.focusEpoch ?? 0
       if (focus !== undefined) task.lastObservedFocus = focus
       let reuseApproval = false
-      const assertFocus = () => {
+      const assertFocus = (handoff) => {
         if (task.flow?.hold) throw Error('指令未确认，已暂停操作')
+        // 第二次按下前只接受直接接焦，或中间只有一段已确认的空前台。
+        // 第一次按下仍使用常规检查，任何更早的焦点变化都会撤销审批。
+        const desktopTransition = task.focusEpoch === startFocusEpoch + 1 ||
+          (task.focusEpoch === startFocusEpoch + 2 && task.emptyForegroundEpoch === startFocusEpoch + 1)
+        const desktopFocus = handoff?.id
+        const knownStart = focus != null || (focus === null && handoff?.panelOnly && task.focusEpoch === startFocusEpoch + 1)
+        if (desktopFocus && knownStart && desktopFocus !== focus && a.name === 'doubleClick' &&
+            !reuseApproval && !task.external && !task.workflow && !task.live && !task.pending.some(isInput) &&
+            desktopTransition && task.lastObservedFocus === desktopFocus &&
+            this.host.focusToken?.() === desktopFocus) return
         // A focus change during review or revalidation revokes approval even if the app returns.
         if (
           focusChanged(this.host, focus) ||
@@ -2975,7 +2996,7 @@ export class Session {
             a,
             cfg,
             dispatch ? AbortSignal.any([signal, dispatch.controller.signal]) : signal,
-            (position) => {
+            (position, desktopFocus) => {
               // A new utterance can start during pointer travel or focus restore.
               // Never send a key or mouse-down on the preceding approval then.
               if (guardVoice && (dispatchEpoch !== task.voiceEpoch || this.voiceHold?.task === task))
@@ -2983,7 +3004,7 @@ export class Session {
               if (axClick) verifyAx.assertBinding()
               // A scroll sampled after the last hit test invalidates both drag endpoints.
               if (verifyAx?.verifyDrag && !task.axContext?.active) throw Error('无障碍目标绑定已失效')
-              assertFocus()
+              assertFocus(inputReview ? desktopFocus : undefined)
               task.assertTarget?.(position)
             },
             beforePress,

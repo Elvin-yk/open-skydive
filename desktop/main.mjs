@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 接收 Electron 界面请求及 Control 焦点采样。
+ * [OUTPUT]: 连接桌面执行、审批和状态通知。
+ * [POS]: 将原生空前台标记交给 Session 复核。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 import { realpathSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { maintainWindowsPanel, raiseWindowsPanel } from './windows.mjs'
@@ -1451,8 +1457,8 @@ const host = {
         (a.name === 'click' || a.name === 'doubleClick' || (a.name === 'key' && a.key === 'enter'))
       const focusBefore = settle && mayLaunchApp ? focusToken() : null
       const owner = control, task = session.task
-      const perform = observe => owner.perform(a, cfg, signal, position => {
-        assertFocus?.(position)
+      const perform = observe => owner.perform(a, cfg, signal, (position, desktopFocus) => {
+        assertFocus?.(position, desktopFocus)
         observe?.(position)
       }, beforePress, verifyAx, reportInputProgress)
       if (a.name === 'scroll' && task?.local && !task.external && !task.history.length && !task.flow &&
@@ -2795,9 +2801,9 @@ async function configure(options, notify = true) {
         timing,
         overlay: mark,
         locate: host.locate,
-        focus: (id) => {
+        focus: (id, noForeground) => {
           localAx.observeFocus(id)
-          session.observeFocus(id)
+          session.observeFocus(id, noForeground)
           controlNumbers.observeFocus(id)
         },
         scroll: () => {

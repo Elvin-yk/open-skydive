@@ -1,3 +1,9 @@
+/**
+ * [INPUT]: 依赖平台驱动、显示器与面板的实时状态。
+ * [OUTPUT]: 向主进程报告焦点采样并校验每次输入。
+ * [POS]: 核对面板起点和桌面落点，确认第二次按下的焦点交接。
+ * [PROTOCOL]: Update this header on change, then check AGENTS.md
+ */
 import { delay, describe, isAxClick, ocrTarget, toPoint, tween, visibleOnly } from '../src/actions.mjs'
 import { untilAbort } from '../src/planning-turn.mjs'
 import { verifyOcrClick } from './ocr.mjs'
@@ -261,6 +267,9 @@ export class Control {
     this.activeBorrow = null
     this.lastBorrowMetrics = null
     this.reviewTargets = new WeakMap()
+    this.desktopTargets = new WeakMap()
+    this.unknownFocusSeq = 0
+    this.emptyFocusSeq = 0
     this.abortController = new AbortController()
     const open = adapter ?? (this.dryRun
       ? createDryRunDriver
@@ -363,10 +372,12 @@ export class Control {
       Number.isFinite(prior?.x) &&
       Number.isFinite(prior?.y)
     const onPanel = hasPointer ? contains(this.panel.getBounds(), current) : false
-    const { panel, external: id } = this.focusState()
+    const { panel, external: id, noForeground } = this.focusState()
     if (this.capabilities.focusTracking && !panel) {
       if (id) this.target = id
-      this.events.focus?.(id)
+      else if (noForeground) this.emptyFocusSeq++
+      else this.unknownFocusSeq++
+      this.events.focus?.(id, noForeground)
     }
     const wheel = current?.wheel || (Number.isFinite(current?.wheelSeq) && current.wheelSeq !== prior?.wheelSeq)
     if (wheel) this.events.scroll?.()
@@ -551,7 +562,19 @@ export class Control {
   rememberTarget(a) {
     if (!CLICK_ACTIONS.has(a.name)) return
     const target = this.assertDisplay()
-    if (target && contains(target.bounds, toPoint(a, this.area))) this.reviewTargets.set(a, target)
+    const point = toPoint(a, this.area)
+    if (target && contains(target.bounds, point)) this.reviewTargets.set(a, target)
+    if (this.os === 'win32' && a.name === 'doubleClick' && !a.messageReview && this.driver.desktopTargetAt) {
+      const hit = this.driver.desktopTargetAt(point)
+      if (hit) {
+        // 只有原生窗口句柄匹配本面板，才可证明空起点的来源。
+        const panelOnly = this.target === null && !!this.driver.focusState &&
+          !!this.panel.getNativeWindowHandle && this.focusState().panel === true
+        this.desktopTargets.set(a, {
+          ...hit, panelOnly, unknownFocusSeq: this.unknownFocusSeq, emptyFocusSeq: this.emptyFocusSeq,
+        })
+      }
+    }
   }
 
   assertDisplay(expected, keyboard = false) {
@@ -886,6 +909,8 @@ export class Control {
         const borrow = { origin, end, borrowSeq, moved: false }
         const button = a.name === 'rightClick' ? 'right' : 'left'
         const clicks = a.name === 'doubleClick' ? 2 : 1
+        const desktop = this.desktopTargets.get(a)
+        this.desktopTargets.delete(a)
         let returned = false
 
         let settledAfterMove = false
@@ -923,7 +948,21 @@ export class Control {
             if (axClick ? this.sample.x !== end.x || this.sample.y !== end.y : pointDistance(end, this.sample) > 3) {
               throw Error('指针偏离目标，已停止')
             }
-            if (activatedOwner) {
+            if (desktop) {
+              const hit = this.driver.desktopTargetAt()
+              if (!hit || hit.id !== desktop.id || hit.list !== desktop.list || hit.x !== desktop.x || hit.y !== desktop.y)
+                throw Error('目标已变化，请重新下令')
+              if (count === 1 && this.focusToken() === null && !desktop.panelOnly)
+                throw Error('无法确认目标窗口，已取消输入')
+              if (desktop.panelOnly && (this.unknownFocusSeq !== desktop.unknownFocusSeq ||
+                  (count === 1 && (this.target !== null || !this.focusState().panel ||
+                    this.emptyFocusSeq !== desktop.emptyFocusSeq)) ||
+                  (count === 2 && !hit.focused)))
+                throw Error('无法确认目标窗口，已取消输入')
+              // 首次按下仍走普通检查。第二次只提交已获焦的同一桌面列表。
+              const handoff = count === 2 && hit.focused ? { id: hit.id, panelOnly: desktop.panelOnly } : undefined
+              assertFocus?.(undefined, handoff)
+            } else if (activatedOwner) {
               if (this.driver.foreground() !== activatedOwner) throw Error('无法确认目标窗口，已取消输入')
             } else {
               assertFocus?.()
