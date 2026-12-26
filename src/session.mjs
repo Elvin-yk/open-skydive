@@ -1940,8 +1940,13 @@ export class Session {
               task.validationFeedback = error.feedback.data
               continue
             }
-          } else if (++stale <= 2) continue
-          else error = Error(staleMessages[error.reason] ?? staleMessages.body, { cause: error })
+          } else {
+            // Loading screens can invalidate several plans. Each retry starts a new
+            // observation and may issue a new model request, so keep it bounded.
+            const limit = error.reason === 'body' || error.reason === 'target' ? 8 : 2
+            if (++stale <= limit) continue
+            error = Error(staleMessages[error.reason] ?? staleMessages.body, { cause: error })
+          }
         }
         settleLiveTask(task, liveErrorOutcome(task, error, cfg.dryRun))
         this.interrupt()
