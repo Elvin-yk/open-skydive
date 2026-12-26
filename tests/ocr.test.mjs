@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createOcrReader, matchingLabels, readBoxes, mergeBoxes, recognize, resolveLabel, tesseractEnv } from '../desktop/ocr.mjs'
+import { bindTextClick, createOcrReader, matchingLabels, readBoxes, mergeBoxes, recognize, resolveLabel, tesseractEnv } from '../desktop/ocr.mjs'
+import { ocrTarget } from '../src/actions.mjs'
 import { StalePlan } from '../src/planning-turn.mjs'
 import { screenRows, resolveTextActions, textPlan } from '../desktop/text-model.mjs'
 
@@ -43,6 +44,26 @@ test('label matching ignores spaces next to Chinese text and still reports dupli
   assert.equal(matchingLabels('打开 Google Chrome', [{ text: '打开 GoogleChrome' }]).length, 0)
   const boxes = [{ text: '新 建文件夹' }, { text: '新建文件夹' }]
   assert.throws(() => resolveLabel({ label: '新建文件夹', gesture: 'click' }, boxes), /多个相同/)
+})
+test('two page controls with the same normalized name are rejected even when a click points at one center', () => {
+  const spaced = { text: '第 ３ 页', x: 120, y: 300, width: 60, height: 20 }
+  const plain = { text: '第3页', x: 420, y: 300, width: 40, height: 20 }
+  const boxes = [spaced, plain]
+  assert.equal(matchingLabels('第3页', boxes).length, 2)
+  assert.throws(() => resolveLabel({ label: '第3页', gesture: 'click' }, boxes), /多个相同/)
+
+  // The coordinates identify one center, but its label still names both controls.
+  for (const box of boxes)
+    assert.throws(() => bindTextClick({ name: 'click', x: box.x, y: box.y }, boxes), /多个相同/)
+
+  // Without the second box the click keeps the observed center, label and review prompt.
+  const click = bindTextClick({ name: 'click', x: spaced.x, y: spaced.y }, [spaced])
+  assert.equal(click.name, 'click')
+  assert.equal(click.x, spaced.x)
+  assert.equal(click.y, spaced.y)
+  assert.equal(click[ocrTarget], '第 ３ 页')
+  assert.equal(click.review, 'OCR · 第 ３ 页')
+  assert.deepEqual(resolveLabel({ label: '第3页', gesture: 'click' }, [spaced]), click)
 })
 test('resolved references stay bound to the observed controls', () => {
   const targets = { t0: readBoxes(sample)[0] }
