@@ -182,6 +182,8 @@ function user32() {
   const info = Buffer.alloc(8)
   info.writeUInt32LE(info.length)
   return {
+    isIconic: lib.func('int IsIconic(uintptr_t)'),
+    showWindow: lib.func('int ShowWindow(uintptr_t, int)'),
     windowRect(hwnd) {
       // GetWindowRect can leave an invisible resize border on the previous display.
       const DWMWA_EXTENDED_FRAME_BOUNDS = 9
@@ -387,7 +389,12 @@ export function openWindows({ screen }, display, api = user32(), now = () => per
     activate(target) {
       const hwnd = BigInt(target.split(':')[0])
       // A stale window handle can be reused by a different process.
-      if (closed || windowId(hwnd) !== target || (foreground() !== target && !api.activate(hwnd)))
+      if (closed || windowId(hwnd) !== target) throw Error('无法确认目标窗口，已取消输入')
+      if (api.isIconic?.(hwnd)) {
+        api.showWindow(hwnd, 9) // SW_RESTORE can also change the foreground.
+        if (windowId(hwnd) !== target || api.isIconic(hwnd)) throw Error('无法确认目标窗口，已取消输入')
+      }
+      if (foreground() !== target && !api.activate(hwnd))
         throw Error('无法确认目标窗口，已取消输入')
       // Control.restore also waits for an exact foreground match before typing.
     },
@@ -395,7 +402,8 @@ export function openWindows({ screen }, display, api = user32(), now = () => per
       if (closed || !target) return null
       try {
         const hwnd = BigInt(String(target).split(':')[0])
-        if (windowId(hwnd) !== target) return null
+        // A minimized window's placeholder rectangle is outside every display.
+        if (windowId(hwnd) !== target || api.isIconic?.(hwnd)) return null
         const bounds = api.windowRect?.(hwnd)
         if (!bounds) return null
         const { left, top, right, bottom } = bounds
