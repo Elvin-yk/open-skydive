@@ -1281,9 +1281,19 @@ function configure(settings) {
     (cfg.guide ? pick('  ·  Guide only', '  ·  仅标注', '  ·  Solo guía') : '')
   $('scope').title = $('scope').textContent
   if ($('deskConnectAiBtn')) $('deskConnectAiBtn').hidden = !isLocalDesktop
-  $('prompt').value = ''
+  const keepDrawer = keepingSettingsDrawerOpen || pendingDrawerConfigures > 0
+  if (!keepingSettingsDrawerOpen && pendingDrawerConfigures > 0) {
+    const oldest = inFlightDrawerTokens.shift()
+    if (oldest && !oldest.consumed) {
+      oldest.consumed = true
+      pendingDrawerConfigures = Math.max(0, pendingDrawerConfigures - 1)
+    }
+  }
+  if (wasDesktop !== cfg.desktop) {
+    $('prompt').value = ''
+  }
   $('ink').replaceChildren()
-  if (!keepingSettingsDrawerOpen || wasDesktop !== cfg.desktop) {
+  if (!keepDrawer || wasDesktop !== cfg.desktop) {
     closeSettings()
     closeWorkflowsPanel()
   } else {
@@ -1628,8 +1638,10 @@ function showSettings(desktop = cfg.desktop) {
 }
 function closeSettings(restoreFocus = false) {
   if (native && $('localGuide')?.dataset.busy) void call('cancelLocalGuide')
-  clearTimeout(keepSettingsOpenTimer)
   keepingSettingsDrawerOpen = false
+  for (const tok of inFlightDrawerTokens) tok.consumed = true
+  inFlightDrawerTokens.length = 0
+  pendingDrawerConfigures = 0
   settingsOpen = false
   setRecordingSlot(null)
   shortcutErrorText = ''
@@ -3987,7 +3999,7 @@ if (native) {
     },
     settings(slot, brain, provider) {
       if (settingsOpen) return closeSettings()
-      showSettings(true)
+      showSettings(cfg.desktop)
       if (!$('launchAudio').hidden) {
         if (!caps.voice && voiceState !== 'idle') openSpeechSetup()
         else setSettingsTab('general')
@@ -4947,8 +4959,12 @@ if (native) {
       // newly saved vision model immediately in the active workspace without
       // silently starting desktop capture from the launch screen.
       const keepDesktop = Boolean(caps.settings?.desktop)
-      holdSettingsDrawerOpen()
-      configure(caps.settings)
+      keepingSettingsDrawerOpen = true
+      try {
+        configure(caps.settings)
+      } finally {
+        keepingSettingsDrawerOpen = false
+      }
       if ($('launch').hidden) $('target').value = keepDesktop ? 'desktop' : 'lab'
       region = selection
       selectedDisplayId = displayId
@@ -5284,7 +5300,11 @@ if (native) {
       }
       setRecordingSlot(null)
       shortcutErrorText = ''
-      call('setShortcuts', { shortcuts: { [slot]: single.normalized } })
+      const autoEnableWizardPtt = slot === 'globalPtt' && !$('launch').hidden && !settingsOpen
+      call('setShortcuts', {
+        shortcuts: { [slot]: single.normalized },
+        ...(autoEnableWizardPtt ? { globalPttEnabled: true } : {}),
+      })
         .then((res) => {
           syncShortcutsPayload(res)
           if (res && res.ok === false) {
@@ -5487,14 +5507,8 @@ $('compose').onsubmit = (e) => {
   submit(field.value)
 }
 field.oninput = refresh
-let keepSettingsOpenTimer = null
-function holdSettingsDrawerOpen() {
-  keepingSettingsDrawerOpen = true
-  clearTimeout(keepSettingsOpenTimer)
-  keepSettingsOpenTimer = setTimeout(() => {
-    keepingSettingsDrawerOpen = false
-  }, 150)
-}
+let pendingDrawerConfigures = 0
+const inFlightDrawerTokens = []
 
 async function applySettingsNow({ closeDrawer = false } = {}) {
   if ($('target').value === 'desktop' && selectedDisplayId === '') return
@@ -5508,11 +5522,16 @@ async function applySettingsNow({ closeDrawer = false } = {}) {
   const rawPolicy = !$('askPolicyBox').hidden ? $('askPolicy').value : 'always'
   const canDualTurbo = brain !== 'dual' || (choice !== 'valen' && !!caps.fastDecider)
   const askPolicy = !canDualTurbo && rawPolicy === 'turbo' ? 'smart' : rawPolicy
+  let drawerToken = null
   if (closeDrawer) {
-    clearTimeout(keepSettingsOpenTimer)
     keepingSettingsDrawerOpen = false
-  } else {
-    holdSettingsDrawerOpen()
+    for (const tok of inFlightDrawerTokens) tok.consumed = true
+    inFlightDrawerTokens.length = 0
+    pendingDrawerConfigures = 0
+  } else if (settingsOpen) {
+    drawerToken = { consumed: false }
+    inFlightDrawerTokens.push(drawerToken)
+    pendingDrawerConfigures++
   }
   try {
     await call('configure', {
@@ -5563,6 +5582,12 @@ async function applySettingsNow({ closeDrawer = false } = {}) {
     }
     if (closeDrawer && !$('launch').hidden && !cfg.desktop) launch.show(false)
   } catch (e) {
+    if (drawerToken && !drawerToken.consumed) {
+      drawerToken.consumed = true
+      const idx = inFlightDrawerTokens.indexOf(drawerToken)
+      if (idx >= 0) inFlightDrawerTokens.splice(idx, 1)
+      pendingDrawerConfigures = Math.max(0, pendingDrawerConfigures - 1)
+    }
     if (closeDrawer) closeSettings()
     if ($('launch').hidden) report(e)
     else {
@@ -5571,7 +5596,16 @@ async function applySettingsNow({ closeDrawer = false } = {}) {
       $('launchError').scrollIntoView({ block: 'nearest' })
     }
   } finally {
-    if (!closeDrawer && settingsOpen) holdSettingsDrawerOpen()
+    if (drawerToken && !drawerToken.consumed) {
+      requestAnimationFrame(() => {
+        if (!drawerToken.consumed) {
+          drawerToken.consumed = true
+          const idx = inFlightDrawerTokens.indexOf(drawerToken)
+          if (idx >= 0) inFlightDrawerTokens.splice(idx, 1)
+          pendingDrawerConfigures = Math.max(0, pendingDrawerConfigures - 1)
+        }
+      })
+    }
   }
 }
 

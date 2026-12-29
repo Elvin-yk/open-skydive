@@ -6,9 +6,11 @@ import test from 'node:test'
 import { planAnthropic } from '../desktop/anthropic.mjs'
 import {
   cleanJsonText,
+  detectCliBinary,
   planCli,
   readCliStatus,
   resolveAcpModelId,
+  resolveWindowsCmdTarget,
   startCliLogin,
 } from '../desktop/cli-planner.mjs'
 import { defaultVisionSlot, modelMenu, selectModel } from '../desktop/config.mjs'
@@ -40,6 +42,22 @@ test('Third-party Proxy supports Messages API (Anthropic) for config, vision pro
   assert.equal(
     rewriteProxyEndpointSuffix('https://gw.example.com/v1', 'chat'),
     'https://gw.example.com/v1/chat/completions',
+  )
+  assert.equal(
+    rewriteProxyEndpointSuffix('https://ark.cn-beijing.volces.com/api/v3/chat/completions', 'responses'),
+    'https://ark.cn-beijing.volces.com/api/v3/responses',
+  )
+  assert.equal(
+    rewriteProxyEndpointSuffix('https://open.bigmodel.cn/api/paas/v4/chat/completions', 'anthropic'),
+    'https://open.bigmodel.cn/api/paas/v4/messages',
+  )
+  assert.equal(
+    rewriteProxyEndpointSuffix('https://open.bigmodel.cn/api/paas/v4', 'anthropic'),
+    'https://open.bigmodel.cn/api/paas/v4/messages',
+  )
+  assert.equal(
+    rewriteProxyEndpointSuffix('https://gw.example.com/chat/completions', 'anthropic'),
+    'https://gw.example.com/messages',
   )
 
   const proxyAnthropic = {
@@ -293,6 +311,7 @@ rl.on('line', (line) => {
             { modelId: 'gemini-helium-low' },
             { modelId: 'anthropic/claude-sonnet-5-6' },
             { modelId: 'trigger-tool-attempt' },
+            { modelId: 'trigger-tool-update' },
           ],
         },
       },
@@ -307,10 +326,37 @@ rl.on('line', (line) => {
       console.log(JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'sess-1', update: { sessionUpdate: 'tool_call' } } }));
       return;
     }
+    if (activeModel === 'trigger-tool-update') {
+      console.log(JSON.stringify({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: 'sess-1', update: { sessionUpdate: 'tool_call_update' } } }));
+      return;
+    }
     const textPrompt = msg.params.prompt.find((p) => p.type === 'text')?.text || '';
     const reply = textPrompt.includes('What color is the square?')
       ? '{"color":"blue"}'
       : '{"actions":[{"name":"click","x":410,"y":280}]}';
+    // Emit echoed user prompt and internal thought chunks with JSON braces first to verify filtering
+    console.log(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId: 'sess-1',
+        update: {
+          sessionUpdate: 'user_message_chunk',
+          content: { type: 'text', text: 'Example schema: {"color":"red"} or {"actions":[{"name":"click","x":1,"y":1}]}' },
+        },
+      },
+    }));
+    console.log(JSON.stringify({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId: 'sess-1',
+        update: {
+          sessionUpdate: 'agent_thought_chunk',
+          content: { type: 'text', text: 'Thinking: avoid malformed {json fragment before answering...' },
+        },
+      },
+    }));
     console.log(JSON.stringify({
       jsonrpc: '2.0',
       method: 'session/update',
@@ -348,6 +394,13 @@ rl.on('line', (line) => {
       ),
       'cliToolBlocked',
     )
+    assert.equal(
+      await probeConnection(
+        { provider, model: 'trigger-tool-update' },
+        { cli: { binary: fakeAcp } },
+      ),
+      'cliToolBlocked',
+    )
     const cfg = draftConfig({ provider, model })
     assert.equal(defaultVisionSlot(cfg), provider)
     assert.ok(nativePlanner(provider, selectModel(cfg, provider)))
@@ -376,6 +429,84 @@ rl.on('line', (line) => {
     await probeConnection({ provider: 'opencode-cli' }, { cli: { binary: join(dir, 'does-not-exist') } }),
     'cliMissing',
   )
+
+  // 3. Windows npm .cmd shim discovery and shell-free unwrapping
+  const winEnv = {
+    USERPROFILE: 'C:\\Users\\Alice',
+    APPDATA: 'C:\\Users\\Alice\\AppData\\Roaming',
+    LOCALAPPDATA: 'C:\\Users\\Alice\\AppData\\Local',
+    ProgramFiles: 'C:\\Program Files',
+    PATH: 'C:\\Windows\\System32',
+  }
+  const npmCmd = 'C:\\Users\\Alice\\AppData\\Roaming\\npm\\claude.cmd'
+  const claudeJs = 'C:\\Users\\Alice\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js'
+  const winNode = 'C:\\Program Files\\nodejs\\node.exe'
+  const agyCmd = 'C:\\Users\\Alice\\AppData\\Roaming\\npm\\agy.cmd'
+  const agyExe = 'C:\\Users\\Alice\\AppData\\Roaming\\npm\\node_modules\\@google\\agy\\bin\\agy.exe'
+  const winFiles = new Map([
+    [
+      npmCmd,
+      '@ECHO off\r\nIF EXIST "%~dp0\\node.exe" (\r\n  "%~dp0\\node.exe" "%~dp0\\node_modules\\@anthropic-ai\\claude-code\\cli.js" %*\r\n) ELSE (\r\n  node "%~dp0\\node_modules\\@anthropic-ai\\claude-code\\cli.js" %*\r\n)\r\n',
+    ],
+    [claudeJs, '// cli entry'],
+    [winNode, ''],
+    [agyCmd, '@"%dp0%\\node_modules\\@google\\agy\\bin\\agy.exe" %*\r\n'],
+    [agyExe, ''],
+  ])
+  const winExists = (p) => winFiles.has(p)
+  const winRead = (p) => {
+    if (!winFiles.has(p)) throw new Error('ENOENT')
+    return winFiles.get(p)
+  }
+
+  assert.deepEqual(resolveWindowsCmdTarget(npmCmd, { env: winEnv, exists: winExists, readFile: winRead }), {
+    command: winNode,
+    prefixArgs: [claudeJs],
+    envPatch: null,
+  })
+  assert.deepEqual(resolveWindowsCmdTarget(agyCmd, { env: winEnv, exists: winExists, readFile: winRead }), {
+    command: agyExe,
+    prefixArgs: [],
+    envPatch: null,
+  })
+
+  const seenExecCalls = []
+  const winExecFile = async (cmd, args, opts) => {
+    assert.notEqual(opts?.shell, true)
+    seenExecCalls.push({ cmd, args })
+    if (args.includes('--version')) return { stdout: '2.1.340 (Claude Code)\r\n', stderr: '' }
+    if (args.includes('auth') && args.includes('status')) {
+      return { stdout: JSON.stringify({ loggedIn: true, email: 'win@example.com', subscriptionType: 'max' }), stderr: '' }
+    }
+    throw new Error('unexpected args')
+  }
+  const detectedWin = await detectCliBinary('claude-cli', {
+    platform: 'win32',
+    env: winEnv,
+    exists: winExists,
+    readFile: winRead,
+    execFile: winExecFile,
+  })
+  assert.equal(detectedWin?.binary, winNode)
+  assert.deepEqual(detectedWin?.prefixArgs, [claudeJs])
+  assert.equal(detectedWin?.displayPath, npmCmd)
+  assert.equal(detectedWin?.version, '2.1.340')
+
+  const winStatus = await readCliStatus('claude-cli', {
+    platform: 'win32',
+    env: winEnv,
+    exists: winExists,
+    readFile: winRead,
+    execFile: winExecFile,
+  })
+  assert.equal(winStatus.ok, true)
+  assert.equal(winStatus.loggedIn, true)
+  assert.match(winStatus.accountLabel, /win@example\.com/)
+  assert.deepEqual(seenExecCalls.map((c) => [c.cmd, ...c.args]), [
+    [winNode, claudeJs, '--version'],
+    [winNode, claudeJs, '--version'],
+    [winNode, claudeJs, 'auth', 'status'],
+  ])
 })
 
 test('v2 Model Connection UI renders 11 provider cards, inline proxy protocols, clean pills, Qwen4-35B-A3B defaults, and 4 CLI cards in Chromium', async (t) => {

@@ -52,21 +52,24 @@ export const PROXY_PROTOCOL_ENDPOINTS = Object.freeze({
   anthropic: 'https://your-gateway.example.com/v1/messages',
 })
 
-const PROXY_PROTOCOL_SUFFIXES = Object.freeze({
-  chat: '/v1/chat/completions',
-  responses: '/v1/responses',
-  anthropic: '/v1/messages',
+const PROXY_PROTOCOL_PATHS = Object.freeze({
+  chat: 'chat/completions',
+  responses: 'responses',
+  anthropic: 'messages',
 })
 
 export function rewriteProxyEndpointSuffix(rawUrl, nextProto) {
   const text = typeof rawUrl === 'string' ? rawUrl.trim() : ''
   if (!text) return ''
-  const suffix = PROXY_PROTOCOL_SUFFIXES[nextProto] || PROXY_PROTOCOL_SUFFIXES.chat
-  if (/\/(?:v\d+\/)?(?:chat\/completions|responses|messages)\/?$/i.test(text)) {
-    return text.replace(/\/(?:v\d+\/)?(?:chat\/completions|responses|messages)\/?$/i, suffix)
+  const targetPath = PROXY_PROTOCOL_PATHS[nextProto] || PROXY_PROTOCOL_PATHS.chat
+  if (/\/(v\d+\/)?(?:chat\/completions|responses|messages)\/?$/i.test(text)) {
+    return text.replace(
+      /\/(v\d+\/)?(?:chat\/completions|responses|messages)\/?$/i,
+      (_, ver) => `/${ver || ''}${targetPath}`,
+    )
   }
-  if (/\/v1\/?$/i.test(text)) {
-    return text.replace(/\/v1\/?$/i, suffix)
+  if (/\/(v\d+)\/?$/i.test(text)) {
+    return text.replace(/\/(v\d+)\/?$/i, (_, ver) => `/${ver}/${targetPath}`)
   }
   return text
 }

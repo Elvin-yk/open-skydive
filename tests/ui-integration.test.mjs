@@ -827,3 +827,176 @@ test('capsule controls follow the active input owner and paused turn in the desk
       assert.deepEqual(await calls(['submit', 'resume', 'liveContinue']), [])
     }))
   })
+
+test(
+  'post-refactor regressions: launch settings drawer stays right-docked without starting desktop capture, wizard global PTT auto-enables, slow configure keeps drawer & prompt draft, and dark theme maintains contrast',
+  { skip: !chromiumPath ? 'No local Chromium binary found' : false },
+  async (t) => {
+    const { chromium } = await import('playwright-core')
+    const server = startStaticUiServer()
+    t.after(() => server.close())
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const origin = `http://127.0.0.1:${server.address().port}`
+    const browser = await chromium.launch({ executablePath: chromiumPath })
+    t.after(() => browser.close())
+    const page = await browser.newPage({ viewport: { width: 1120, height: 820 }, locale: 'zh-CN' })
+    try {
+      const errors = []
+      page.on('pageerror', (e) => errors.push(e.message))
+
+      await page.addInitScript(() => {
+        const listeners = new Set()
+        window.__calls = []
+        window.__slowConfigureMs = 0
+        let currentSettings = { mode: 'local', desktop: false, speed: 'normal', guide: false }
+        let shortcutsState = {
+          ok: true,
+          platform: 'darwin',
+          globalPttEnabled: false,
+          controlNumbersSupported: false,
+          shortcuts: {
+            summonBar: 'Alt+Space',
+            globalPtt: 'Alt+Shift+Space',
+            voiceToggle: 'CommandOrControl+Shift+M',
+            emergencyStop: 'Escape×2',
+          },
+          registration: {},
+        }
+        const emit = (op, data) => {
+          for (const fn of [...listeners]) fn(op, data)
+        }
+        window.sky = {
+          audio() {},
+          reply() {},
+          listen(fn) {
+            listeners.add(fn)
+            return () => listeners.delete(fn)
+          },
+          async call(op, data) {
+            window.__calls.push({ op, data })
+            if (op === 'boot') {
+              return {
+                platform: 'darwin',
+                macOnboarding: true,
+                voice: true,
+                speechPack: 'zh-en',
+                speechLanguage: 'zh',
+                speechPacks: [{ id: 'zh-en', installed: true, languages: ['zh', 'en'] }],
+                connection: { canPersist: true, source: 'none', saved: false, provider: 'openai', locked: false },
+                settings: { ...currentSettings },
+                shortcuts: { ...shortcutsState },
+                displays: [{ id: '1', primary: true, bounds: { x: 0, y: 0, width: 1440, height: 900 }, scaleFactor: 2 }],
+                appPolicy: { snapshot: { revision: 1, rules: [] } },
+                capsule: { mode: 'panel', preferences: { theme: 'auto', size: 'standard', reducedMotion: false } },
+              }
+            }
+            if (op === 'permissions') return { accessibility: false, screen: false, microphone: 'not-determined' }
+            if (op === 'appPolicyState') return { snapshot: { revision: 1, rules: [] } }
+            if (op === 'appPolicyApps' || op === 'listUpdateSources') return []
+            if (op === 'setShortcuts') {
+              shortcutsState = {
+                ...shortcutsState,
+                ...(typeof data?.globalPttEnabled === 'boolean' ? { globalPttEnabled: data.globalPttEnabled } : {}),
+                shortcuts: { ...shortcutsState.shortcuts, ...(data?.shortcuts || {}) },
+              }
+              return { ...shortcutsState }
+            }
+            if (op === 'configure') {
+              if (window.__slowConfigureMs > 0) {
+                await new Promise((r) => setTimeout(r, window.__slowConfigureMs))
+              }
+              currentSettings = { ...currentSettings, ...data }
+              emit('configured', { ...currentSettings })
+              return { ok: true }
+            }
+            return { ok: true }
+          },
+        }
+      })
+
+      await page.goto(origin + '/ui/index.html?lang=zh-CN')
+      await page.waitForSelector('body[data-ready=yes]', { timeout: 5000 })
+      assert.equal(await page.evaluate(() => document.body.classList.contains('starting')), true)
+
+      // P1-1 & P2-2: Opening More Settings from Launch keeps right-docked fixed drawer + backdrop and desktop=false
+      await page.locator('#launchSettings').click()
+      assert.equal(await page.locator('#settings').isVisible(), true)
+      assert.equal(await page.locator('#drawerBackdrop').isVisible(), true)
+      const drawerBox = await page.evaluate(() => {
+        const el = document.getElementById('settings')
+        const cs = getComputedStyle(el)
+        const r = el.getBoundingClientRect()
+        return { position: cs.position, rightGap: Math.abs(window.innerWidth - r.right), height: r.height, vh: window.innerHeight }
+      })
+      assert.equal(drawerBox.position, 'fixed')
+      assert.ok(drawerBox.rightGap <= 2, `Expected right-docked drawer on launch, got rightGap=${drawerBox.rightGap}`)
+      assert.ok(drawerBox.height >= drawerBox.vh - 2)
+
+      await page.locator('#tabGeneral').click()
+      await page.locator('#advanced > summary').click()
+      await page.locator('#guide').check()
+      const launchConfigures = await page.evaluate(() => window.__calls.filter((c) => c.op === 'configure').map((c) => c.data))
+      assert.equal(launchConfigures.length, 1)
+      assert.equal(launchConfigures[0].desktop, false)
+      assert.equal(await page.locator('#launch').isVisible(), true)
+      assert.equal(await page.evaluate(() => document.body.classList.contains('desktop')), false)
+      await page.locator('#drawerBackdrop').click({ position: { x: 20, y: 20 } })
+      assert.equal(await page.locator('#settings').isHidden(), true)
+
+      // P1-3: Rebinding Global PTT on Wizard Step 3 automatically passes globalPttEnabled: true
+      await page.locator('#wizStepTab3').click()
+      await page.locator('#wizRecordGlobalPtt').click()
+      await page.keyboard.press('Alt+Shift+KeyV')
+      const shortcutCalls = await page.evaluate(() => window.__calls.filter((c) => c.op === 'setShortcuts').map((c) => c.data))
+      assert.deepEqual(shortcutCalls, [{ shortcuts: { globalPtt: 'Alt+Shift+V' }, globalPttEnabled: true }])
+
+      // P2-1: Slow (>150ms) instant-apply configure keeps #settings drawer open and preserves unsent #prompt draft
+      await page.locator('#wizFinishPractice').click()
+      await page.locator('#prompt').fill('未发送的半截指令草稿')
+      await page.evaluate(() => {
+        window.__slowConfigureMs = 240
+      })
+      await page.locator('#config').click()
+      assert.equal(await page.locator('#settings').isVisible(), true)
+      await page.locator('#tabGeneral').click()
+      if (!(await page.locator('#advanced').evaluate((d) => d.open))) {
+        await page.locator('#advanced > summary').click()
+      }
+      await page.locator('#guide').uncheck()
+      await page.waitForTimeout(310)
+      assert.equal(await page.locator('#settings').isVisible(), true)
+      assert.equal(await page.locator('#prompt').inputValue(), '未发送的半截指令草稿')
+
+      // P3-1: Dark mode readable contrast on .sceneExampleChip and readonly inputs
+      await page.locator('#appearanceBox summary').click()
+      await page.locator('#themeSelect').selectOption('dark')
+      await page.locator('#tabModels').click()
+      const darkColors = await page.evaluate(() => {
+        const parseRgb = (s) => (s.match(/\d+/g) || []).slice(0, 3).map(Number)
+        const chip = document.querySelector('.sceneExampleChip')
+        const roInput = document.querySelector('#providerForm input[readonly]')
+        const activePill = document.querySelector('#settingsPresetPills button[aria-pressed="true"]')
+        const inactivePill = document.querySelector('#settingsPresetPills button[aria-pressed="false"]')
+        const activePgTab = document.querySelector('.pgTab[aria-selected="true"]')
+        return {
+          chipText: parseRgb(getComputedStyle(chip).color),
+          chipBg: parseRgb(getComputedStyle(chip).backgroundColor),
+          roText: parseRgb(getComputedStyle(roInput).color),
+          roBg: parseRgb(getComputedStyle(roInput).backgroundColor),
+          activePillBg: activePill ? parseRgb(getComputedStyle(activePill).backgroundColor) : null,
+          inactivePillBg: inactivePill ? parseRgb(getComputedStyle(inactivePill).backgroundColor) : null,
+          activePgTabText: parseRgb(getComputedStyle(activePgTab).color),
+        }
+      })
+      assert.ok(darkColors.chipText[0] >= 180 && darkColors.chipBg[0] <= 45, `Low dark contrast on chip: ${JSON.stringify(darkColors)}`)
+      assert.ok(darkColors.roBg[0] <= 45 && darkColors.roText[0] >= 120, `Readonly input stayed bright in dark mode: ${JSON.stringify(darkColors)}`)
+      assert.notDeepEqual(darkColors.activePillBg, darkColors.inactivePillBg, 'Selected preset pill must retain distinct active highlight in dark mode')
+      assert.ok(darkColors.activePgTabText[0] >= 240, `Selected playground tab lost #f8fafc highlight: ${JSON.stringify(darkColors)}`)
+
+      assert.deepEqual(errors, [])
+    } finally {
+      await page.close()
+    }
+  },
+)
