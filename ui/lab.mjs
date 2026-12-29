@@ -30,8 +30,17 @@ function theme(name) {
     b.setAttribute('aria-pressed', String(b.dataset.target === name))
   }
   paint(byId('art'), name)
-  byId('ideas').firstElementChild.dataset.prompt = t('把配色换成' + (name === 'dusk' ? '松林' : '日落'))
-  byId('ideas').firstElementChild.lastChild.textContent = t(name === 'dusk' ? '换成松林' : '换成日落')
+  const firstIdea = byId('ideas')?.firstElementChild
+  if (firstIdea) {
+    firstIdea.dataset.prompt = t('把配色换成' + (name === 'dusk' ? '松林' : '日落'))
+    if (firstIdea.lastChild) firstIdea.lastChild.textContent = t(name === 'dusk' ? '换成松林' : '换成日落')
+  }
+  const firstSceneChip = byId('sceneExamples')?.firstElementChild
+  if (firstSceneChip && byId('stage') && !byId('stage').hidden) {
+    const prompt = t('把配色换成' + (name === 'dusk' ? '松林' : '日落'))
+    firstSceneChip.dataset.prompt = prompt
+    firstSceneChip.textContent = prompt
+  }
 }
 
 export function anchors() {

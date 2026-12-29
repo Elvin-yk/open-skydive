@@ -182,26 +182,24 @@ function instrument(score) {
   }
 }
 
-export function installStudio({ onChange = () => {} } = {}) {
+export function installStudio({ host = null, onChange = () => {} } = {}) {
   const en = !document.documentElement.lang.startsWith('zh')
   const tr = (zh, us) => (en ? us : zh)
-  const launch = document.createElement('button')
-  launch.id = 'openStudio'
-  launch.type = 'button'
-  launch.className = 'outline'
-  launch.textContent = tr('♫ 夜航现场', '♫ Moon Beat')
-  document.querySelector('.intro-actions').prepend(launch)
-  const dialog = document.createElement('dialog')
-  dialog.id = 'moonStudio'
-  dialog.setAttribute('aria-label', 'MOON BEAT')
-  const labels = { music: tr('编曲', 'Music'), poster: tr('海报', 'Poster'), seats: tr('选座', 'Seats') }
+  const container = host || document.createElement('div')
+  if (!host) {
+    container.id = 'playgroundStudioHost'
+    container.className = 'pgStudioHost'
+    container.hidden = true
+    document.querySelector('.studio.practice')?.append(container)
+  }
+  container.id ||= 'playgroundStudioHost'
   const examples = {
+    poster: en
+      ? ['Use sunset', 'Change title to Cloud Nine', 'Circle Favorite']
+      : ['把配色换成日落', '把标题改成 Cloud Nine', '圈出收藏按钮'],
     music: en
       ? ['Add drums', 'Bring in the bass', 'Turn on rave mode']
       : ['加一点架子鼓', '让贝斯进来', '打开电音模式'],
-    poster: en
-      ? ['Butter yellow', 'Move to August 24', 'Add the sticker']
-      : ['底色换成奶油黄', '日期改到8月24日', '贴上 ALL NIGHT 贴纸'],
     seats: en
       ? ['Two seats near the front', 'Clear seats', 'Three seats in row C']
       : ['选两个连座，越靠前越好', '清空已选', '三个人坐第三排中间'],
@@ -212,78 +210,68 @@ export function installStudio({ onChange = () => {} } = {}) {
     mint: tr('薄荷绿', 'Mint'),
     pink: tr('桃粉', 'Pink'),
   }
-  const subtitle = tr('离线练习', 'Offline practice')
-  const title = tr('输入指令或点选示例', 'Type a command or choose an example')
-  const micLabel = tr('开始说话', 'Start listening')
+  const trackNames = en
+    ? ['Drums', 'Bass', 'Rave']
+    : ['Drums 架子鼓', 'Bass 贝斯', 'Rave 电音']
   const dateLabel = tr('日期', 'Date')
   const stampLabel = tr('贴纸', 'Sticker')
   // Static markup, original SVG and fixed labels only. Values from the user are assigned via textContent.
-  dialog.innerHTML = `
- <div class="mb-top"><div><b>MOON BEAT</b><small>${subtitle}</small></div>
- <div class="mb-tabs">${Object.entries(labels)
-   .map(
-     ([key, label], i) =>
-       `<button data-scene="${key}" id="studio-${key}"><span>0${i + 1}</span>${label}</button>`,
-   )
-   .join('')}</div>
- <button id="studioClose" aria-label="${tr('关闭', 'Close')}">×</button></div>
+  container.innerHTML = `
+ <div class="mb-inline">
  <div class="mb-stage">
  <section id="mbMusic" hidden>
  <div class="mb-machine"><div class="mb-screen">
  <strong>RIPPLE<span>16</span></strong><small>125 BPM</small>
- <button id="studioPlay"></button></div>
+ <button id="studioPlay" type="button"></button></div>
  <div class="mb-steps" aria-hidden="true"></div>
- <div class="mb-switches">${['Drums', 'Bass', 'Rave'].map((name, i) => `<button data-track="${tracks[i]}">${name}</button>`).join('')}</div></div>
+ <div class="mb-switches">${trackNames.map((name, i) => `<button type="button" data-track="${tracks[i]}">${name}</button>`).join('')}</div></div>
  </section>
  <section id="mbPoster" hidden>
- <div class="mb-sheet"><div class="mb-art">${art}</div><b id="studioDate"></b><button id="studioSticker" aria-label="${stampLabel}">${seal}</button></div>
+ <div class="mb-sheet"><div class="mb-art">${art}</div><b id="studioDate"></b><button id="studioSticker" type="button" aria-label="${stampLabel}">${seal}</button></div>
  <div class="mb-palette">${Object.keys(colors)
    .map(
      (c) =>
-       `<button data-color="${c}" title="${palette[c]}" aria-label="${palette[c]}" style="--paint:${colors[c]}"></button>`,
+       `<button type="button" data-color="${c}" title="${palette[c]}" aria-label="${palette[c]}" style="--paint:${colors[c]}"></button>`,
    )
    .join('')}
- <label class="mb-date">${dateLabel}<input type="text" maxlength="5" id="studioDateInput" aria-label="${dateLabel} (MM.DD)" title="MM.DD" placeholder="MM.DD" autocomplete="off"></label><button id="studioExport">${tr('导出', 'Export')} ↓</button></div>
+ <label class="mb-date">${dateLabel}<input type="text" maxlength="5" id="studioDateInput" aria-label="${dateLabel} (MM.DD)" title="MM.DD" placeholder="MM.DD" autocomplete="off"></label><button id="studioExport" type="button">${tr('导出', 'Export')} ↓</button></div>
  </section>
  <section id="mbSeats" hidden>
- <div class="mb-map"><div class="mb-show"><strong>MOON BEAT</strong><span>${tr('舞台', 'STAGE')}</span></div>
+ <div class="mb-map"><div class="mb-show"><strong>NIGHT FLIGHT</strong><span>${tr('舞台', 'STAGE')}</span></div>
  <div class="mb-grid"></div>
  <div class="mb-key"><span>${tr('可选', 'Open')}</span><span>${tr('已选', 'Selected')}</span><span>${tr('已售', 'Sold')}</span></div></div>
- <div class="mb-ticket"><b>${tr('模拟票 · 不会下单', 'Sample ticket · No purchase')}</b><strong id="studioChosen"></strong><span id="studioTotal"></span>
- <button id="studioClear">${tr('清空已选', 'Clear seats')}</button></div>
+ <div class="mb-ticket"><b>${tr('模拟选座 · 不会真实下单', 'Sample ticket · No purchase')}</b><strong id="studioChosen"></strong><span id="studioTotal"></span>
+ <button id="studioClear" type="button">${tr('清空已选', 'Clear seats')}</button></div>
  </section>
  </div>
- <div class="mb-bottom">
- <div class="mb-line"><output id="studioStatus" aria-live="polite"></output><button id="studioReset">↺ ${tr('重置', 'Reset')}</button></div>
- <form id="studioForm">
- <input id="studioPrompt" aria-label="${title}" maxlength="500" autocomplete="off" spellcheck="false">
- <button hidden type="button" id="studioMic" title="${micLabel}" aria-label="${micLabel}">
- <svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></button>
- <button type="submit" aria-label="${tr('执行', 'Run')}">↑</button></form>
- <div id="studioIdeas"></div>
+ <div class="mb-inline-foot">
+ <output id="studioStatus" aria-live="polite"></output>
+ <button id="studioReset" type="button">↺ ${tr('重置场景', 'Reset')}</button>
+ <button hidden type="button" id="studioMic"></button>
+ </div>
  </div>`
-  document.body.append(dialog)
-  const el = (id) => dialog.querySelector('#' + id)
-  const prompt = el('studioPrompt')
+  const el = (id) => container.querySelector('#' + id)
   const scenes = { music: el('mbMusic'), poster: el('mbPoster'), seats: el('mbSeats') }
-  let enabled = false,
+  let enabled = true,
+    inlineActive = false,
     scene = 'music',
     player,
     score,
     timer
   const data = initial()
   const status = (message) => {
-    el('studioStatus').textContent = String(message || '')
+    const out = el('studioStatus')
+    if (out) out.textContent = String(message || '')
   }
-  const tabs = [...dialog.querySelectorAll('[data-scene]')]
-  const switches = [...dialog.querySelectorAll('[data-track]')]
-  const swatches = [...dialog.querySelectorAll('[data-color]')]
+  const switches = [...container.querySelectorAll('[data-track]')]
+  const swatches = [...container.querySelectorAll('[data-color]')]
   const seats = []
-  const board = dialog.querySelector('.mb-grid')
+  const board = container.querySelector('.mb-grid')
   for (const row of 'ABCDE')
     for (let n = 1; n <= 9; n++) {
       const key = row + n,
         b = document.createElement('button')
+      b.type = 'button'
       b.dataset.seat = b.textContent = key
       b.disabled = !available.has(key)
       b.onclick = () => {
@@ -296,7 +284,7 @@ export function installStudio({ onChange = () => {} } = {}) {
       board.append(b)
     }
   const cells = []
-  const grid = dialog.querySelector('.mb-steps')
+  const grid = container.querySelector('.mb-steps')
   for (const name of ['LEAD', 'KICK', 'HATS', 'SUB', 'SAW']) {
     const label = document.createElement('small')
     label.textContent = name
@@ -360,7 +348,7 @@ export function installStudio({ onChange = () => {} } = {}) {
       )
     } else if (scene === 'poster') {
       const p = data.poster
-      dialog.querySelector('.mb-sheet').style.backgroundColor = colors[p.color]
+      container.querySelector('.mb-sheet').style.backgroundColor = colors[p.color]
       el('studioDate').textContent = p.date
       el('studioDateInput').value = p.date
       el('studioSticker').setAttribute('aria-pressed', String(p.sticker))
@@ -391,28 +379,19 @@ export function installStudio({ onChange = () => {} } = {}) {
     if (scene === 'music') audio()
   }
   function select(key) {
+    if (!Object.hasOwn(scenes, key)) return
     if (scene === 'music' && key !== scene) silence()
     scene = key
-    dialog.dataset.scene = key
+    container.dataset.scene = key
     for (const [name, node] of Object.entries(scenes)) node.hidden = scene !== name
-    for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.scene === key))
-    el('studioIdeas').replaceChildren(
-      ...examples[key].map((text) => {
-        const btn = document.createElement('button')
-        btn.textContent = text
-        btn.onclick = () => submit(text)
-        return btn
-      }),
-    )
-    prompt.placeholder = tr('试试“' + examples[key][0] + '”', 'Try “' + examples[key][0] + '”')
     draw()
   }
   function submit(text) {
-    if (!dialog.open) return false
+    if (!inlineActive) return false
     const plan = studioPlan(scene, text)
     if (!plan) {
-      status(tr('无法执行，请检查指令或试试下方示例', 'Check your request or try an example below'))
-      return true
+      status(tr('无法执行，请检查指令或点选上方示例', 'Check your request or choose an example above'))
+      return false
     }
     if (scene !== plan.scene) select(plan.scene)
     if (scene === 'music' && Object.hasOwn(plan.patch, 'drums') && !plan.patch.playing) silence()
@@ -420,29 +399,21 @@ export function installStudio({ onChange = () => {} } = {}) {
     return true
   }
   function open(key = 'music') {
-    if (!enabled || !Object.hasOwn(scenes, key)) return
+    if (!Object.hasOwn(scenes, key)) return
+    inlineActive = true
+    container.hidden = false
     select(key)
-    if (!dialog.open) {
-      dialog.showModal()
-      onChange(true)
-    }
+    onChange(true)
   }
   function close() {
-    if (!dialog.open) return
+    if (!inlineActive && container.hidden) return
     silence()
-    dialog.close()
-    prompt.value = ''
+    inlineActive = false
+    container.hidden = true
     onChange(false)
   }
-  launch.onclick = () => open()
-  dialog.oncancel = (event) => {
-    event.preventDefault()
-    close()
-  }
-  el('studioClose').onclick = close
   el('studioReset').onclick = () => {
     if (scene === 'music') silence()
-    prompt.value = ''
     update(initial()[scene])
   }
   el('studioClear').onclick = () => update({ chosen: [] })
@@ -467,20 +438,21 @@ export function installStudio({ onChange = () => {} } = {}) {
   for (const b of switches)
     b.onclick = () => update({ [b.dataset.track]: !data.music[b.dataset.track], playing: true })
   for (const b of swatches) b.onclick = () => update({ color: b.dataset.color })
-  for (const b of tabs) b.onclick = () => select(b.dataset.scene)
-  el('studioForm').onsubmit = (e) => {
-    e.preventDefault()
-    if (!prompt.value.trim()) return
-    submit(prompt.value)
-    prompt.value = ''
-  }
   return {
     open,
     close,
+    select,
     submit,
     status,
+    examples: (key) => examples[key] || examples.poster,
+    get scene() {
+      return scene
+    },
+    get statusText() {
+      return el('studioStatus')?.textContent || ''
+    },
     get active() {
-      return dialog.open
+      return inlineActive
     },
     get poster() {
       const { color, date, sticker } = data.poster
@@ -488,15 +460,7 @@ export function installStudio({ onChange = () => {} } = {}) {
     },
     enable(value) {
       enabled = !!value
-      launch.hidden = !enabled
-      if (!enabled) close()
     },
-    setMic(visible, on) {
-      const button = el('studioMic')
-      button.hidden = !visible
-      button.setAttribute('aria-pressed', String(!!on))
-      button.title = on ? tr('停止聆听', 'Stop listening') : micLabel
-      button.setAttribute('aria-label', button.title)
-    },
+    setMic() {},
   }
 }

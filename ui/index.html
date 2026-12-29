@@ -550,8 +550,19 @@
   </section>
   <section class="studio practice">
     <div class="intro">
-      <div><h1>练习画布</h1><p id="hint">一键换配色、改标题、圈出收藏。仅在这张海报上离线运行，无需 API 密钥。</p></div>
+      <div class="pgIntroLeft">
+        <div class="pgTitleRow">
+          <h1>交互练习场</h1>
+          <div id="playgroundTabs" class="pgTabs" role="tablist" aria-label="练习场景">
+            <button type="button" role="tab" id="pgTabPoster" class="pgTab" data-pg-scene="poster" aria-selected="true">海报</button>
+            <button type="button" role="tab" id="pgTabMusic" class="pgTab" data-pg-scene="music" aria-selected="false">编曲</button>
+            <button type="button" role="tab" id="pgTabSeats" class="pgTab" data-pg-scene="seats" aria-selected="false">选座</button>
+          </div>
+        </div>
+        <p id="hint">一键换配色、改标题、圈出收藏。离线练习，无需 API 密钥。</p>
+      </div>
       <div class="row intro-actions">
+        <div id="sceneExamples" class="sceneExamples" role="group" aria-label="场景示例指令"></div>
         <button id="openIsolatedPractice" type="button" class="outline" hidden>隔离练习</button>
         <button id="clear" title="清除标注" hidden><i data-icon="eraser"></i>清除标注</button>
         <button id="runDemo" class="solid" aria-describedby="hint" hidden><i data-icon="play"></i>运行示例</button>
@@ -585,6 +596,7 @@
         <div id="cursor" hidden><i data-icon="pointer"></i></div>
       </div>
     </section>
+    <section id="playgroundStudioHost" class="pgStudioHost" hidden aria-label="交互练习场景"></section>
   </section>
   <div id="dock">
     <div id="drawerBackdrop" class="drawerBackdrop" hidden></div>
@@ -1083,6 +1095,7 @@
       </details>
       <details id="documentToolsDrawer">
         <summary>本地文档工具（Office / PDF）</summary>
+        <label class="setting" for="enableDocToolsEntry">在工具菜单中显示本地文档工具<input type="checkbox" id="enableDocToolsEntry" autocomplete="off"></label>
         <div class="row extToolbar">
           <button id="openDocToolsDialogBtn" type="button" class="outline">独立窗口打开文档工具</button>
         </div>
@@ -1090,6 +1103,7 @@
       </details>
       <details id="calendarToolsDrawer">
         <summary>日历与提醒草稿</summary>
+        <label class="setting" for="enableCalendarEntry">在工具菜单中显示日历草稿预览<input type="checkbox" id="enableCalendarEntry" autocomplete="off"></label>
         <p id="calendarToolsNote" class="launchNote">从选中文字或页面内容提取日程，核对时区与冲突后写入系统日历或导出 .ics。</p>
         <div class="row extToolbar">
           <button id="openCalendarPreviewBtn" type="button" class="outline">打开日历草稿预览</button>
@@ -1234,11 +1248,17 @@
       <div id="backgroundResultCard" hidden></div>
       <details id="activity" hidden><summary id="runSummary"></summary><div id="workflow"></div></details>
       <div id="review" hidden>
-        <div id="messageRecipient" hidden></div>
+        <div id="reviewHeader" class="reviewHeadRow">
+          <span id="reviewKindBadge" class="statusPill" data-policy="always">待确认动作</span>
+          <div id="messageRecipient" hidden></div>
+        </div>
         <div id="backgroundApprovalCard" hidden></div>
         <p id="why"></p>
         <label id="verifyInputOption" hidden><input id="verifyInput" type="checkbox"> 允许在本机核验本次输入，以便中断后继续</label>
-        <button id="deny">取消</button><button id="allow" class="solid">确认执行</button>
+        <div class="reviewActions">
+          <button id="deny" type="button" class="outline">取消 <kbd>Esc</kbd></button>
+          <button id="allow" type="button" class="solid"><span id="allowLabel">确认执行</span> <kbd id="allowKbd">⌘↵</kbd></button>
+        </div>
       </div>
       <div id="wfDisambig" hidden>
         <p id="wfDisambigHint"></p>
@@ -1267,29 +1287,40 @@
       </div>
     </div>
     <div id="capsuleHost"></div>
-    <div id="qaCapsuleMount"></div>
+    <div id="qaCapsuleMount" hidden></div>
     <div id="micStatusHost" hidden></div>
     <div id="panel">
       <div class="deskbar">
-        <span id="grip"><i data-icon="drag"></i></span>
-        <i class="dot"></i><span id="scope">主屏幕</span>
-        <span id="panelPolicyBadge" class="statusPill" data-policy="always" hidden></span>
-        <span id="panelAudioState" class="statusPill audioPill" role="status" aria-live="polite" hidden></span>
-        <button id="panelBrain" title="切换执行模式" hidden></button>
-        <select id="panelPolicy" title="审批档位" aria-label="审批档位" data-policy="smart" hidden>
-          <option value="always">每次询问</option>
-          <option value="smart">智能</option>
-          <option value="turbo">Turbo（自动发送）</option>
-        </select>
-        <button id="panelLive" title="实时语音状态" hidden></button>
-        <button id="oneShotToggle" type="button" title="只教下一步与读屏建议">只教我</button>
-        <button id="deskDocTools" type="button" title="本地文档工具（Office / PDF）">文档</button>
-        <button id="deskCalendar" type="button" title="日历草稿预览">日历</button>
-        <button id="panelWorkflows" type="button" title="工作流"><i data-icon="list"></i></button>
-        <button id="narrowCapsule" type="button" title="收窄为胶囊">胶囊</button>
-        <button id="hideToTrayBtn" type="button" title="隐藏到托盘" hidden>隐藏</button>
-        <button id="erase" title="清除标注"><i data-icon="eraser"></i></button>
-        <button id="leave" title="退出控制">退出 <kbd>Esc ×2</kbd></button>
+        <div class="deskbarLeft">
+          <span id="grip"><i data-icon="drag"></i></span>
+          <i class="dot"></i><span id="scope">主屏幕</span>
+          <button id="deskConnectAiBtn" type="button" class="deskConnectPill" hidden>本地基础模式 · 连接 AI</button>
+          <span id="panelPolicyBadge" class="statusPill" data-policy="always" hidden></span>
+          <span id="panelAudioState" class="statusPill audioPill" role="status" aria-live="polite" hidden></span>
+          <select id="panelPolicy" title="审批档位" aria-label="审批档位" data-policy="smart" hidden>
+            <option value="always">每次询问</option>
+            <option value="smart">智能审批</option>
+            <option value="turbo">Turbo（自动）</option>
+          </select>
+          <button id="panelBrain" hidden></button>
+          <button id="panelLive" hidden></button>
+        </div>
+        <div class="deskbarRight">
+          <details id="panelToolsMenu" class="toolsMenu">
+            <summary class="toolsTrigger" aria-label="桌面工具">工具 ▾</summary>
+            <div class="toolsPopover">
+              <button id="deskQaBtn" type="button">⚡ 快捷动作</button>
+              <button id="oneShotToggle" type="button" title="只教下一步与读屏建议">只教我</button>
+              <button id="panelWorkflows" type="button" title="工作流">工作流</button>
+              <button id="erase" type="button" title="清除标注">清除标注</button>
+              <button id="deskDocTools" type="button" title="本地文档工具（Office / PDF）" hidden>文档工具</button>
+              <button id="deskCalendar" type="button" title="日历草稿预览" hidden>日历草稿</button>
+              <button id="hideToTrayBtn" type="button" title="隐藏到托盘" hidden>收起至托盘</button>
+            </div>
+          </details>
+          <button id="narrowCapsule" type="button" title="收窄为胶囊">胶囊</button>
+          <button id="leave" type="button" title="退出控制">退出 <kbd>Esc ×2</kbd></button>
+        </div>
       </div>
       <form id="compose">
         <button type="button" class="logo" id="config" title="控制设置"><i data-icon="logo"></i><i data-icon="tune"></i></button>
@@ -1306,23 +1337,25 @@
         <button id="stop" type="button" class="icon" title="停止当前动作" hidden><i data-icon="stop"></i><span id="stopLabel" hidden>停止</span></button>
       </form>
     </div>
-    <div id="ideas" class="studio">
-      <button data-prompt="把配色换成日落"><i data-icon="sun"></i>换成日落</button>
-      <button data-prompt="把标题改成 Cloud Nine"><i data-icon="type"></i>更改标题</button>
-      <button data-prompt="圈出收藏按钮"><i data-icon="circle"></i>圈出收藏按钮</button>
-    </div>
+    <div id="ideas" hidden></div>
   </div>
   <footer class="studio">
     <span id="help">在画布上移动鼠标可接管</span>
     <div class="row shortcuts">
       <button id="setupVoice" hidden><i data-icon="mic"></i>设置语音</button>
       <button id="guideDesktop" hidden><i data-icon="circle"></i>试试桌面标注</button>
-      <button id="studioCapsuleBtn" type="button" title="收窄为胶囊">胶囊模式</button>
-      <button id="studioGuideBtn" type="button" title="只教下一步与读屏建议">只教我</button>
-      <button id="studioDocsBtn" type="button" title="本地文档工具（Office / PDF）">文档预览</button>
-      <button id="studioCalendarBtn" type="button" title="日历草稿预览">日历预览</button>
+      <details id="studioToolsMenu" class="toolsMenu toolsMenuUp">
+        <summary class="toolsTrigger" aria-label="工具菜单">工具 ▾</summary>
+        <div class="toolsPopover">
+          <button id="qaToggleBtn" type="button">⚡ 快捷动作</button>
+          <button id="studioGuideBtn" type="button" title="只教下一步与读屏建议">只教我</button>
+          <button id="studioCapsuleBtn" type="button" title="收窄为胶囊">胶囊模式</button>
+          <button id="studioDocsBtn" type="button" title="本地文档工具（Office / PDF）" hidden>文档预览</button>
+          <button id="studioCalendarBtn" type="button" title="日历草稿预览" hidden>日历预览</button>
+        </div>
+      </details>
       <button id="workflowsBtn" type="button"><i data-icon="list"></i>工作流</button>
-      <button id="more"><i data-icon="tune"></i>设置</button>
+      <button id="more" type="button"><i data-icon="tune"></i>设置</button>
     </div>
   </footer>
   <div id="companionRoot"></div>

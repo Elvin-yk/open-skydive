@@ -923,7 +923,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     $('launchAudio').hidden = name !== 'voice'
     $('launchDesktop').hidden = !compact && name !== 'desktop'
     if ($('wizardStep3')) $('wizardStep3').hidden = name !== 'shortcuts'
-    $('launchBack').hidden = name !== 'trial' && name !== 'voice'
+    $('launchBack').hidden = !compact && name !== 'trial' && name !== 'voice'
     $('launchBack').title = t('返回上一步')
     mac.render(name)
     clearSecrets()
@@ -2636,12 +2636,12 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
   if ($('wizFinishDesktop')) {
     $('wizFinishDesktop').onclick = async () => {
       if (busy) return
-      markOnboardingDone()
       const wantCapsule = Boolean($('wizAutoCapsule')?.checked)
       if (caps.defaultVisionSlot) {
         await begin(false)
-        if (wantCapsule && getCfg?.()?.desktop) {
-          call('capsuleMode', 'capsule').catch(() => {})
+        if (getCfg?.()?.desktop) {
+          markOnboardingDone()
+          if (wantCapsule) call('capsuleMode', 'capsule').catch(() => {})
         }
         return
       }
@@ -2658,6 +2658,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
           askPolicy: 'always',
           moveTakeover: preferredMoveTakeover(),
         })
+        markOnboardingDone()
         try {
           localStorage.setItem('macLastDesktop', 'local')
         } catch {}
@@ -2750,7 +2751,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
 
   $('launchSettings').onclick = () =>
     openSettings(
-      $('launchReady').hidden ? null : caps.defaultVisionSlot,
+      $('launchConnected').hidden || $('launchReady').hidden ? null : caps.defaultVisionSlot,
       intent === 'cli' ? cliProvider : provider,
     )
   function openTrial() {

@@ -1,7 +1,7 @@
 import { installTaskMemory } from './task-memory.mjs'
 import { createRehearsalButton } from './workflow-rehearsal.mjs'
 import { mountWorkflowLibrary, workflowResults } from './workflow-library.mjs'
-import { installStudio } from './studio.mjs'
+import { installStudio, studioPlan } from './studio.mjs'
 import { computeComposerState, pausedCheckpointNotice } from './composer-status.mjs'
 import { codexEffortFor, DEFAULT_OPENAI_MODEL, OPENAI_MODELS } from '../src/openai-models.mjs'
 import { inspectApiKey, isLoopbackUrl, providerHost, requiresProviderConfirmation } from '../src/key-detect.mjs'
@@ -195,6 +195,8 @@ let acting,
   mcpBridgeBusy = false,
   shellMode = 'panel',
   keepingSettingsDrawerOpen = false,
+  activePlaygroundScene = 'poster',
+  qaBarVisible = false,
   lastRenderedState = { phase: 'idle' },
   lastPreferencesSnapshot = null,
   privacyState = { paused: false, reason: null, revision: 0, scope: null },
@@ -398,19 +400,111 @@ async function call(op, data) {
   }
 }
 
+function closeToolsMenus() {
+  if ($('panelToolsMenu')) $('panelToolsMenu').open = false
+  if ($('studioToolsMenu')) $('studioToolsMenu').open = false
+}
+
+// Enforce strict single-overlay mutual exclusion above #compose.
+function closeOverlayNeighbors(keep = '') {
+  closeToolsMenus()
+  if (keep !== 'qaBar' && qaBarVisible) {
+    qaBarVisible = false
+    if ($('qaCapsuleMount')) $('qaCapsuleMount').hidden = true
+  }
+  if (keep !== 'fill' && qaFillCardUi?.getState?.()) {
+    qaFillCardUi.close()
+    if (native) call('quickActionCancelPending', { reason: 'overlay-switch' }).catch(() => {})
+  }
+  if (keep !== 'guide' && $('oneShotGuideSlot') && !$('oneShotGuideSlot').hidden) {
+    $('oneShotGuideSlot').dataset.guideDismissal = 'closed'
+    if (native) call('oneShotGuide', { action: 'stop', reason: 'dismiss' }).catch(() => {})
+    $('oneShotGuideSlot').hidden = true
+  }
+}
+
+function syncExtensionVisibility() {
+  let docOn = false
+  let calOn = false
+  try {
+    docOn = localStorage.getItem('skydive.ext.docTools') === 'true'
+    calOn = localStorage.getItem('skydive.ext.calendar') === 'true'
+  } catch {}
+  if ($('enableDocToolsEntry')) $('enableDocToolsEntry').checked = docOn
+  if ($('enableCalendarEntry')) $('enableCalendarEntry').checked = calOn
+  for (const id of ['studioDocsBtn', 'deskDocTools']) {
+    if ($(id)) $(id).hidden = !docOn
+  }
+  for (const id of ['studioCalendarBtn', 'deskCalendar']) {
+    if ($(id)) $(id).hidden = !calOn
+  }
+}
+
+function selectPlaygroundScene(nextScene) {
+  const valid = ['poster', 'music', 'seats'].includes(nextScene) ? nextScene : 'poster'
+  activePlaygroundScene = valid
+  const tabWrap = $('playgroundTabs')
+  if (tabWrap) {
+    for (const btn of tabWrap.querySelectorAll('[data-pg-scene]')) {
+      btn.setAttribute('aria-selected', String(btn.dataset.pgScene === valid))
+    }
+  }
+  if ($('stage')) $('stage').hidden = valid !== 'poster'
+  if (valid === 'poster') {
+    studio.close()
+  } else {
+    studio.open(valid)
+  }
+  renderSceneExamples()
+  refresh()
+}
+
+function renderSceneExamples() {
+  const box = $('sceneExamples')
+  if (!box) return
+  const posterTheme = document.querySelector('.poster')?.dataset?.theme
+  const list =
+    activePlaygroundScene === 'poster'
+      ? [
+          t('把配色换成' + (posterTheme === 'dusk' ? '松林' : '日落')),
+          t('把标题改成 Cloud Nine'),
+          t('圈出收藏按钮'),
+        ]
+      : studio.examples(activePlaygroundScene)
+  box.replaceChildren(
+    ...list.map((promptText) => {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'sceneExampleChip'
+      btn.dataset.prompt = promptText
+      btn.textContent = promptText
+      btn.onclick = () => void submit(btn.dataset.prompt || btn.textContent)
+      return btn
+    }),
+  )
+}
+
 function refresh() {
   const active = ['running', 'thinking', 'paused', 'review'].includes(phase)
   const demo = cfg.mode === 'local' && !cfg.desktop && !cfg.guide
   studio.enable(demo && !active)
-  studio.setMic(!!native, micOn)
-  $('runDemo').hidden = !demo
+  $('runDemo').hidden = !demo || activePlaygroundScene !== 'poster'
   $('runDemo').disabled = active || micOn
   $('connectLabel').hidden = !native || cfg.mode !== 'local'
-  $('guideDesktop').hidden = !native || cfg.desktop
-  $('setupVoice').hidden = !native || cfg.desktop || !!caps.voice
+  $('guideDesktop').hidden = true
+  $('setupVoice').hidden = true
+  if ($('deskConnectAiBtn')) {
+    $('deskConnectAiBtn').hidden = !cfg.desktop || cfg.mode !== 'local'
+  }
+  const sceneHint =
+    activePlaygroundScene === 'music'
+      ? pick('Toggle tracks or type commands like “Add drums” below.', '可点击轨道开关，或在下方输入“加一点架子鼓”“打开电音模式”。', 'Activa pistas o escribe comandos como «Añadir batería» abajo.')
+      : activePlaygroundScene === 'seats'
+        ? pick('Click seats or type “Two seats near the front” below.', '可点选座位，或在下方输入“选两个连座，越靠前越好”。', 'Elige asientos o escribe «Dos asientos cerca del frente» abajo.')
+        : practiceHint
   $('hint').textContent = t(
     demo
-      ? practiceHint
+      ? sceneHint
       : cfg.guide
         ? '只标注已开启。试试“圈出收藏按钮”。'
         : cfg.incremental && caps.voice
@@ -753,6 +847,7 @@ function render(state) {
     : ''
   if ($('activePrefsBar')) $('activePrefsBar').hidden = !prefs
   const review = phase === 'review'
+  if (review) closeOverlayNeighbors('review')
   // The launch pane hides the dock. Keep the same review details, IDs and
   // approval handlers in view while a trial command awaits a decision.
   const feedback = $('feedback')
@@ -783,6 +878,7 @@ function render(state) {
   $('feedback').dataset.phase = isLivePaused() && ['idle', 'done'].includes(phase) ? 'paused' : phase
   $('feedback').dataset.walkthrough = state.walkthrough?.status || ''
   $('feedback').hidden =
+    shellMode === 'capsule' ||
     compactVoice ||
     (!state.text &&
       !state.backgroundResult &&
@@ -914,7 +1010,7 @@ function render(state) {
   if (review) {
     const ms = state.countdownMs > 0 ? state.countdownMs : 0
     const groupedLabel = state.kind === 'click' ? '确认点击并允许输入' : '允许连续输入'
-    $('allow').textContent = t(
+    const allowText = t(
       state.backgroundApproval
         ? '确认后台检索'
         : state.messageReview
@@ -925,6 +1021,25 @@ function render(state) {
               ? '立即执行'
               : '确认执行',
     )
+    if ($('allowLabel')) $('allowLabel').textContent = allowText
+    else $('allow').textContent = allowText
+    if ($('allowKbd')) $('allowKbd').textContent = caps.platform === 'darwin' ? '⌘↵' : 'Ctrl+↵'
+    if ($('reviewKindBadge')) {
+      const kindMap = {
+        click: t('点击确认'),
+        double_click: t('双击确认'),
+        right_click: t('右键确认'),
+        type: t('输入确认'),
+        key: t('快捷键确认'),
+        drag: t('拖拽确认'),
+        scroll: t('滚动确认'),
+      }
+      $('reviewKindBadge').textContent = state.messageReview
+        ? t('发送前确认')
+        : state.backgroundApproval
+          ? t('后台检索确认')
+          : kindMap[state.kind] || t('待确认动作')
+    }
     if (state.backgroundApproval) {
       $('why').textContent = t(state.review || '将在独立无登录临时浏览器中只读检索。')
     } else if (state.messageReview) {
@@ -1133,6 +1248,7 @@ function configure(settings) {
   const wasDesktop = cfg.desktop
   const leaving = cfg.desktop && !settings.desktop
   cfg = settings
+  if (cfg.desktop && studio?.active) studio.close()
   refreshSessionMemoryUi()
   clearVoiceHints()
   clearAxDockReservation()
@@ -1156,14 +1272,15 @@ function configure(settings) {
   if (native && model && !model.textOnly) localStorage.setItem('brain', cfg.brain || 'single')
   $('model').title = $('model').textContent
   const screenName = displayShortName(caps.displays, cfg.displayId ?? cfg.region?.displayId ?? null)
+  const isLocalDesktop = cfg.desktop && cfg.mode === 'local'
   $('scope').textContent =
     (cfg.region ? screenName + ' · ' + t('工作区') + ' ' + cfg.region.width + '×' + cfg.region.height : screenName) +
-    '  ·  ' +
-    $('model').textContent +
+    (isLocalDesktop ? '' : '  ·  ' + $('model').textContent) +
     (cfg.axTree ? '  ·  AX' : cfg.localAx ? pick('  ·  Local AX', '  ·  本地 AX', '  ·  AX local') : '') +
     (cfg.dryRun ? pick('  ·  Dry-run', '  ·  预演', '  ·  Previsualización') : '') +
     (cfg.guide ? pick('  ·  Guide only', '  ·  仅标注', '  ·  Solo guía') : '')
   $('scope').title = $('scope').textContent
+  if ($('deskConnectAiBtn')) $('deskConnectAiBtn').hidden = !isLocalDesktop
   $('prompt').value = ''
   $('ink').replaceChildren()
   if (!keepingSettingsDrawerOpen || wasDesktop !== cfg.desktop) {
@@ -1181,7 +1298,7 @@ function configure(settings) {
     launch?.show(leaving && desktopFromLaunch, 'desktop')
   }
   if (!inTrial && cfg.desktop && (cfg.axTree || cfg.localAx)) reserveAxDock()
-  if ($('launch').hidden) field.focus({ preventScroll: true })
+  if ($('launch').hidden && !settingsOpen && !workflowsOpen) field.focus({ preventScroll: true })
 }
 
 function notice() {
@@ -1511,6 +1628,8 @@ function showSettings(desktop = cfg.desktop) {
 }
 function closeSettings(restoreFocus = false) {
   if (native && $('localGuide')?.dataset.busy) void call('cancelLocalGuide')
+  clearTimeout(keepSettingsOpenTimer)
+  keepingSettingsDrawerOpen = false
   settingsOpen = false
   setRecordingSlot(null)
   shortcutErrorText = ''
@@ -2010,6 +2129,24 @@ async function submit(value) {
   const shrunk = native && cfg.desktop && (settingsOpen || workflowsOpen)
   closeSettings()
   if (workflowsOpen) closeWorkflowsPanel()
+  closeToolsMenus()
+  if (!cfg.desktop && cfg.mode === 'local' && !cfg.guide) {
+    const detected = studioPlan(activePlaygroundScene === 'poster' ? 'music' : activePlaygroundScene, value)
+    if (activePlaygroundScene !== 'poster' || (detected && (detected.scene === 'music' || detected.scene === 'seats'))) {
+      const targetScene = detected?.scene === 'music' || detected?.scene === 'seats' ? detected.scene : activePlaygroundScene
+      if (targetScene !== 'poster') {
+        if (activePlaygroundScene !== targetScene) selectPlaygroundScene(targetScene)
+        const ok = studio.submit(value)
+        refresh()
+        render({
+          phase: ok ? 'done' : 'error',
+          text: studio.statusText || (ok ? t('已更新练习场景') : t('未识别该场景指令')),
+        })
+        return
+      }
+      selectPlaygroundScene('poster')
+    }
+  }
   refresh()
   if (shrunk) await syncDesktopLayout()
   const toLive = liveState.ready && liveState.provider === 'qwen' && liveState.inputMode !== 'microphone'
@@ -2564,6 +2701,8 @@ function event(op, data) {
       syncQuickActionsList(Array.isArray(data) ? data : [])
       break
     case 'quickActionFormNeeded':
+      closeOverlayNeighbors('fill')
+      if (shellMode === 'capsule') setShellMode('panel')
       qaFillCardUi?.open(data)
       void syncDesktopLayout()
       break
@@ -2711,18 +2850,18 @@ if (native) {
   $('sessionMemoryRestore').onclick = () => changeSessionMemory({ action: 'restore' })
 }
 const studio = installStudio({
+  host: $('playgroundStudioHost'),
   onChange() {
     if (native && ttsState.speaking) call('stopTts').catch(() => {})
-    if (micOn || $('mic').disabled) {
-      endListening()
-      if (native) call('mic', false).catch(report)
-    }
   },
 })
-$('studioMic').onclick = listen
-$('studioExport').onclick = () => {
-  if (studio.active) downloadPoster(studio.poster)
+if ($('studioExport')) $('studioExport').onclick = () => downloadPoster(studio.poster)
+if ($('playgroundTabs')) {
+  for (const btn of $('playgroundTabs').querySelectorAll('[data-pg-scene]')) {
+    btn.onclick = () => selectPlaygroundScene(btn.dataset.pgScene)
+  }
 }
+renderSceneExamples()
 // Native boot may close the workflow panel as it restores desktop mode.
 const resetImportReview = installImportReview({
   area: $('wfJsonArea'),
@@ -4805,20 +4944,21 @@ if (native) {
       $('provider').onchange()
       refreshModels()
       // Connection swaps return their new state in the same reply. Activate the
-      // newly saved vision model immediately so the user never stays stuck in local mode.
-      keepingSettingsDrawerOpen = true
-      try {
-        configure(caps.settings)
-      } finally {
-        keepingSettingsDrawerOpen = false
-      }
+      // newly saved vision model immediately in the active workspace without
+      // silently starting desktop capture from the launch screen.
+      const keepDesktop = Boolean(caps.settings?.desktop)
+      holdSettingsDrawerOpen()
+      configure(caps.settings)
+      if ($('launch').hidden) $('target').value = keepDesktop ? 'desktop' : 'lab'
       region = selection
       selectedDisplayId = displayId
       $('brain').value = brain
       $('mode').value =
         op === 'clearConnection' ? 'local' : modeChoice({ mode: 'vision', modelSlot: caps.defaultVisionSlot })
       changeRoute()
-      await applySettingsNow({ closeDrawer: false })
+      if ($('launch').hidden) {
+        await applySettingsNow({ closeDrawer: false })
+      }
       $('mode').focus()
     } catch (e) {
       if (version !== probeVersion) return
@@ -5347,6 +5487,15 @@ $('compose').onsubmit = (e) => {
   submit(field.value)
 }
 field.oninput = refresh
+let keepSettingsOpenTimer = null
+function holdSettingsDrawerOpen() {
+  keepingSettingsDrawerOpen = true
+  clearTimeout(keepSettingsOpenTimer)
+  keepSettingsOpenTimer = setTimeout(() => {
+    keepingSettingsDrawerOpen = false
+  }, 150)
+}
+
 async function applySettingsNow({ closeDrawer = false } = {}) {
   if ($('target').value === 'desktop' && selectedDisplayId === '') return
   const choice = $('mode').value
@@ -5359,7 +5508,12 @@ async function applySettingsNow({ closeDrawer = false } = {}) {
   const rawPolicy = !$('askPolicyBox').hidden ? $('askPolicy').value : 'always'
   const canDualTurbo = brain !== 'dual' || (choice !== 'valen' && !!caps.fastDecider)
   const askPolicy = !canDualTurbo && rawPolicy === 'turbo' ? 'smart' : rawPolicy
-  keepingSettingsDrawerOpen = !closeDrawer
+  if (closeDrawer) {
+    clearTimeout(keepSettingsOpenTimer)
+    keepingSettingsDrawerOpen = false
+  } else {
+    holdSettingsDrawerOpen()
+  }
   try {
     await call('configure', {
       displayId: selectedDisplayId,
@@ -5417,7 +5571,7 @@ async function applySettingsNow({ closeDrawer = false } = {}) {
       $('launchError').scrollIntoView({ block: 'nearest' })
     }
   } finally {
-    keepingSettingsDrawerOpen = false
+    if (!closeDrawer && settingsOpen) holdSettingsDrawerOpen()
   }
 }
 
@@ -5450,8 +5604,13 @@ $('axTree').onchange = () => {
   if ($('axTree').checked) $('prelocate').checked = false
   noticeAndApply()
 }
-for (const id of ['incremental', 'continuous', 'prelocate']) {
+for (const id of ['incremental', 'continuous']) {
   if ($(id)) $(id).onchange = () => noticeAndApply()
+}
+if ($('prelocate')) {
+  $('prelocate').onchange = () => {
+    if (settingsOpen) void applySettingsNow()
+  }
 }
 $('speed').onchange = () => noticeAndApply()
 if ($('pointerSpeed')) $('pointerSpeed').onchange = () => noticeAndApply()
@@ -5527,7 +5686,10 @@ $('runDemo').onclick = () => {
   // Use the ordinary local planner and practice cursor. Leave any draft in the input intact.
   call('submit', prompt).catch(report)
 }
-$('computer').onclick = () => showSettings(true)
+$('computer').onclick = () => {
+  showSettings(true)
+  void applySettingsNow({ closeDrawer: true })
+}
 $('crop').onclick = async () => {
   $('crop').disabled = true
   try {
@@ -5554,7 +5716,24 @@ $('fullScreen').onclick = () => {
 }
 $('closeSettings').onclick = () => closeSettings(true)
 for (const id of ['workflowsBtn', 'panelWorkflows']) {
-  $(id).onclick = () => (workflowsOpen ? closeWorkflowsPanel(true) : openWorkflowsPanel('list'))
+  $(id).onclick = () => {
+    closeToolsMenus()
+    if (workflowsOpen) closeWorkflowsPanel(true)
+    else void openWorkflowsPanel('list')
+  }
+}
+if ($('deskConnectAiBtn')) {
+  $('deskConnectAiBtn').onclick = () => openSettingsAt('models', $('modelHelp'))
+}
+for (const id of ['qaToggleBtn', 'deskQaBtn']) {
+  if ($(id)) {
+    $(id).onclick = () => {
+      const nextOpen = !qaBarVisible
+      closeOverlayNeighbors(nextOpen ? 'qaBar' : '')
+      qaBarVisible = nextOpen
+      if ($('qaCapsuleMount')) $('qaCapsuleMount').hidden = !qaBarVisible || shellMode === 'capsule'
+    }
+  }
 }
 $('closeWorkflows').onclick = () => closeWorkflowsPanel(true)
 async function startSaveLastWorkflow() {
@@ -5726,7 +5905,10 @@ $('stop').onclick = () => {
   call('stop')
 }
 $('stopTts').onclick = () => call('stopTts').catch(report)
-$('erase').onclick = () => call('erase')
+$('erase').onclick = () => {
+  closeToolsMenus()
+  call('erase')
+}
 $('revise').onclick = () => {
   // Prepare an explicit revision, leaving submission to the user.
   if (!field.value.startsWith(revisionPrefix)) field.value = revisionPrefix + field.value
@@ -5817,11 +5999,16 @@ function bindPttEvents(button, canStart = () => true) {
 bindPttEvents($('mic'))
 $('leave').onclick = () => call('exit')
 for (const id of ['quit', 'minimize', 'maximize']) $(id).onclick = () => call(id)
-for (const b of $('ideas').children) b.onclick = () => submit(b.dataset.prompt)
 document.addEventListener('pointerdown', (e) => {
   if (
+    ($('panelToolsMenu')?.open || $('studioToolsMenu')?.open) &&
+    !e.target.closest('.toolsMenu')
+  ) {
+    closeToolsMenus()
+  }
+  if (
     settingsOpen &&
-    !e.target.closest('#settings,#config,#connection,#computer,#more,#launchSettings,#panelBrain,#panelLive,#updateBadge,#welcomeSetupJourney,#managePrefsBtn')
+    !e.target.closest('#settings,#config,#connection,#computer,#more,#launchSettings,#panelBrain,#panelLive,#updateBadge,#welcomeSetupJourney,#managePrefsBtn,#deskConnectAiBtn')
   )
     closeSettings()
   if (
@@ -5918,9 +6105,17 @@ function setShellMode(mode, { fromHost = false } = {}) {
     return
   }
   const next = mode === 'capsule' ? 'capsule' : 'panel'
+  closeToolsMenus()
+  if (next === 'capsule') {
+    closeOverlayNeighbors('')
+    $('feedback').hidden = true
+  } else {
+    render(lastRenderedState)
+  }
   shellMode = next
   document.body.dataset.shellMode = next
   $('panel').hidden = next === 'capsule'
+  if ($('qaCapsuleMount')) $('qaCapsuleMount').hidden = !qaBarVisible || next === 'capsule'
   capsuleShellUi?.setPreferences?.({ mode: next })
   progressBubble?.setCompact?.(next === 'capsule')
   oneShotGuideUi?.update?.({ compact: next === 'capsule' })
@@ -5965,6 +6160,7 @@ function syncCapsuleAndCompanion() {
     micBusy: $('mic').getAttribute('aria-busy') === 'true' || liveBusy,
     language: lang,
     existingReviewEl: $('review'),
+    quickActions: cachedQuickActions,
   })
   companionUi?.update?.({
     state: resolveCompanionState({
@@ -6107,7 +6303,11 @@ function renderQuickActionPermissionBanner(req) {
 async function triggerQuickActionById(id) {
   if (native) {
     const res = await call('quickActionRun', { id, source: 'ui' })
-    if (res?.status === 'needs_form') qaFillCardUi?.open(res)
+    if (res?.status === 'needs_form') {
+      closeOverlayNeighbors('fill')
+      if (shellMode === 'capsule') setShellMode('panel')
+      qaFillCardUi?.open(res)
+    }
     else if (res?.status === 'filled' && typeof res.text === 'string') {
       field.value = res.text
       field.focus({ preventScroll: true })
@@ -6119,6 +6319,8 @@ async function triggerQuickActionById(id) {
   if (!item) return null
   const plan = planQuickActionExecution(item)
   if (plan.status === 'needs_input') {
+    closeOverlayNeighbors('fill')
+    if (shellMode === 'capsule') setShellMode('panel')
     qaFillCardUi?.open({ ...plan, token: `local:${item.id}`, source: 'ui' })
     return { status: 'needs_form' }
   }
@@ -6447,6 +6649,11 @@ function bindCapsule() {
         },
         onToggleMode: (mode) => setShellMode(mode),
         onHideToTray: () => setShellMode('tray'),
+        onQuickAction: (item) => void triggerQuickActionById(item.id).catch(report),
+        onManageQuickActions: () => {
+          setShellMode('panel')
+          openSettingsAt('extensions', $('quickActionsDrawer'))
+        },
         onLayoutNeed: ({ mode, popoverOpen, height }) => {
           if (native && mode === 'capsule' && height > 0) {
             call('capsuleLayout', { popoverOpen, height }).catch(() => {})
@@ -6813,7 +7020,9 @@ function bindOneShotGuide() {
       $(id).onclick = () => {
         const slot = $('oneShotGuideSlot')
         if (!slot) return
-        slot.hidden = !slot.hidden
+        const willOpen = slot.hidden
+        if (typeof closeOverlayNeighbors === 'function') closeOverlayNeighbors(willOpen ? 'guide' : '')
+        slot.hidden = !willOpen
         if (!slot.hidden) {
           if (slot.dataset.guideDismissal === 'closed') slot.dataset.guideDismissal = 'reopened'
           oneShotGuideUi?.update?.({
@@ -6868,13 +7077,36 @@ function bindDocumentTools() {
     })
   }
   for (const id of ['openDocToolsDialogBtn', 'deskDocTools', 'studioDocsBtn']) {
-    if ($(id)) $(id).onclick = () => openDocumentTools()
+    if ($(id)) $(id).onclick = () => {
+      closeToolsMenus()
+      openDocumentTools()
+    }
+  }
+  syncExtensionVisibility()
+  if ($('enableDocToolsEntry')) {
+    $('enableDocToolsEntry').onchange = () => {
+      try {
+        localStorage.setItem('skydive.ext.docTools', String($('enableDocToolsEntry').checked))
+      } catch {}
+      syncExtensionVisibility()
+    }
   }
 }
 
 function bindCalendar() {
   for (const id of ['openCalendarPreviewBtn', 'deskCalendar', 'studioCalendarBtn']) {
-    if ($(id)) $(id).onclick = () => openCalendarDraftPreview()
+    if ($(id)) $(id).onclick = () => {
+      closeToolsMenus()
+      openCalendarDraftPreview()
+    }
+  }
+  if ($('enableCalendarEntry')) {
+    $('enableCalendarEntry').onchange = () => {
+      try {
+        localStorage.setItem('skydive.ext.calendar', String($('enableCalendarEntry').checked))
+      } catch {}
+      syncExtensionVisibility()
+    }
   }
 }
 

@@ -454,6 +454,17 @@
   min-width: 0;
 }
 
+.skydive-capsule-qa-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.skydive-capsule-quick[aria-expanded='true'] {
+  background: var(--cap-bg-subtle);
+  color: var(--cap-accent);
+}
+
 .skydive-capsule-btn {
   padding: 6px 12px;
   border-radius: 10px;

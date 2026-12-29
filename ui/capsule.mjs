@@ -48,6 +48,7 @@ const STRINGS = {
     takeoverFallback: '已暂停并交还控制权。准备好后可继续或修改任务。',
     uncertainWarning: '上一步操作可能已部分生效，请先核对屏幕再继续。',
     approvalOpenPanel: '在完整面板中查看',
+    quickActions: '快捷动作',
   },
   en: {
     brand: 'Open Skydive',
@@ -81,6 +82,7 @@ const STRINGS = {
     takeoverFallback: 'Paused so you have control. Continue or revise when ready.',
     uncertainWarning: 'The previous step may have partially taken effect. Check the screen first.',
     approvalOpenPanel: 'Open full panel',
+    quickActions: 'Quick actions',
   },
   es: {
     brand: 'Open Skydive',
@@ -114,6 +116,41 @@ const STRINGS = {
     takeoverFallback: 'En pausa bajo tu control. Continúa o modifica cuando estés listo.',
     uncertainWarning: 'El paso anterior pudo aplicarse parcialmente. Revisa la pantalla primero.',
     approvalOpenPanel: 'Abrir panel completo',
+    quickActions: 'Acciones rápidas',
+  },
+  pt: {
+    brand: 'Open Skydive',
+    idle: 'Em espera',
+    listening: 'Ouvindo',
+    planning: 'Planejando',
+    running: 'Executando',
+    review: 'Aguardando confirmação',
+    takeover: 'Controle do usuário',
+    done: 'Concluído',
+    error: 'Falhou',
+    idleHint: 'Fale ou abra o painel completo',
+    desktopOn: 'Controle ativo',
+    guideOn: 'Somente anotação',
+    micStart: 'Começar a ouvir',
+    micStop: 'Parar de ouvir',
+    stop: 'Parar',
+    stopTitle: 'Parar imediatamente (Esc)',
+    expand: 'Expandir painel completo',
+    narrow: 'Reduzir para cápsula',
+    hideToTray: 'Ocultar na bandeja',
+    hideToTrayTitle: 'Ocultar na bandeja (encerra microfone, captura e ponte)',
+    dismiss: 'Fechar balão',
+    approve: 'Confirmar',
+    deny: 'Cancelar',
+    resume: 'Continuar',
+    revise: 'Ajustar tarefa',
+    recipient: 'Destinatário',
+    countdown: (s) => `Confirmação automática em ${s}s — mova o cursor ou pressione Esc`,
+    reviewFallback: 'Revise a ação proposta e a janela de destino.',
+    takeoverFallback: 'Pausado sob seu controle. Continue ou ajuste quando estiver pronto.',
+    uncertainWarning: 'A etapa anterior pode ter sido parcialmente aplicada. Verifique a tela primeiro.',
+    approvalOpenPanel: 'Abrir painel completo',
+    quickActions: 'Ações rápidas',
   },
 }
 
@@ -125,12 +162,14 @@ const ICONS = {
   tray: '<svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M4 17h16M12 4v9m-4-4 4 4 4-4"/></svg>',
   close: '<svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="m6 6 12 12M18 6 6 18"/></svg>',
   play: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M7 4v16l13-8Z"/></svg>',
+  bolt: '<svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg>',
 }
 
 export function normalizeCapsuleLanguage(language) {
   if (language === true) return 'en'
   if (language === false || language == null) return 'zh'
   const raw = String(language).toLowerCase()
+  if (raw.startsWith('pt')) return 'pt'
   if (raw.startsWith('es')) return 'es'
   return !raw || raw.startsWith('zh') ? 'zh' : 'en'
 }
@@ -284,6 +323,8 @@ export function mountCapsule(root, callbacks = {}, options = {}) {
 
   let currentView = deriveCapsuleState(options.initialState ?? {})
   let bubbleDismissedKey = null
+  let quickMenuOpen = false
+  let quickActionsList = Array.isArray(options.quickActions) ? options.quickActions : []
   let disposed = false
   let adoptedReviewEl = null
   let reviewPlaceholder = null
@@ -371,6 +412,11 @@ export function mountCapsule(root, callbacks = {}, options = {}) {
     'aria-pressed': 'false',
     html: ICONS.mic,
   })
+  const quickBtn = el(doc, 'button', 'skydive-capsule-icon-btn skydive-capsule-quick', {
+    type: 'button',
+    'aria-expanded': 'false',
+    html: ICONS.bolt,
+  })
   const stopBtn = el(doc, 'button', 'skydive-capsule-stop', { type: 'button' })
   const stopIcon = el(doc, 'span', 'skydive-capsule-btn-icon', { html: ICONS.stop, 'aria-hidden': 'true' })
   const stopText = el(doc, 'span', 'skydive-capsule-stop-text')
@@ -386,7 +432,7 @@ export function mountCapsule(root, callbacks = {}, options = {}) {
     html: ICONS.tray,
   })
 
-  controls.append(micBtn, stopBtn, expandBtn, trayBtn)
+  controls.append(micBtn, quickBtn, stopBtn, expandBtn, trayBtn)
   pill.append(badge, controls)
 
   stack.append(pill, bubble)
@@ -465,6 +511,41 @@ export function mountCapsule(root, callbacks = {}, options = {}) {
     stopBtn.setAttribute('aria-label', L.stopTitle)
     stopBtn.title = L.stopTitle
 
+    const pinnedActions = quickActionsList.filter((item) => item && !item.broken && item.pinned)
+    const hasQuickSupport = typeof callbacks.onQuickAction === 'function' || typeof callbacks.onManageQuickActions === 'function'
+    quickBtn.hidden = !hasQuickSupport
+    quickBtn.setAttribute('aria-label', L.quickActions)
+    quickBtn.title = L.quickActions
+    quickBtn.setAttribute('aria-expanded', String(quickMenuOpen))
+    if (view.state === 'review' || view.state === 'takeover') quickMenuOpen = false
+
+    extensionSlot.replaceChildren()
+    if (quickMenuOpen && prefs.mode === 'capsule') {
+      const qaWrap = el(doc, 'div', 'skydive-capsule-qa-list')
+      for (const item of pinnedActions) {
+        const chip = el(doc, 'button', 'skydive-capsule-btn', { type: 'button', text: item.name })
+        chip.onclick = () => {
+          quickMenuOpen = false
+          render()
+          callbacks.onQuickAction?.(item)
+        }
+        qaWrap.append(chip)
+      }
+      if (typeof callbacks.onManageQuickActions === 'function') {
+        const manageChip = el(doc, 'button', 'skydive-capsule-btn', { type: 'button', text: L.quickActions + '…' })
+        manageChip.onclick = () => {
+          quickMenuOpen = false
+          render()
+          callbacks.onManageQuickActions?.()
+        }
+        qaWrap.append(manageChip)
+      }
+      extensionSlot.append(qaWrap)
+      extensionSlot.hidden = false
+    } else {
+      extensionSlot.hidden = true
+    }
+
     expandBtn.setAttribute('aria-label', L.expand)
     expandBtn.title = L.expand
 
@@ -520,12 +601,12 @@ export function mountCapsule(root, callbacks = {}, options = {}) {
     // Reply bubble visibility & content.
     const key = bubbleKey(view)
     const dismissed = view.allowDismiss && bubbleDismissedKey === key
-    const showBubble = prefs.mode === 'capsule' && view.hasBubbleContent && !dismissed
+    const showBubble = prefs.mode === 'capsule' && ((view.hasBubbleContent && !dismissed) || quickMenuOpen)
 
     bubble.hidden = !showBubble
     bubble.setAttribute('role', view.urgent ? 'alert' : 'status')
     bubble.setAttribute('aria-live', view.urgent ? 'assertive' : 'polite')
-    bubbleTag.textContent = L[view.state] || L.idle
+    bubbleTag.textContent = quickMenuOpen && !view.hasBubbleContent ? L.quickActions : L[view.state] || L.idle
 
     const bodyText =
       view.state === 'listening'
@@ -575,6 +656,11 @@ export function mountCapsule(root, callbacks = {}, options = {}) {
   }
 
   function dismissBubble() {
+    if (quickMenuOpen) {
+      quickMenuOpen = false
+      render()
+      return true
+    }
     if (!currentView.allowDismiss) return false
     bubbleDismissedKey = bubbleKey(currentView)
     render()
@@ -582,6 +668,10 @@ export function mountCapsule(root, callbacks = {}, options = {}) {
   }
 
   const onMicClick = () => callbacks.onMicToggle?.(!currentView.micActive)
+  const onQuickClick = () => {
+    quickMenuOpen = !quickMenuOpen
+    render()
+  }
   const onStopClick = () => callbacks.onStop?.('capsule-stop')
   const onExpandClick = () => {
     restoreAdoptedReview()
@@ -600,6 +690,7 @@ export function mountCapsule(root, callbacks = {}, options = {}) {
   }
 
   micBtn.addEventListener('click', onMicClick)
+  quickBtn.addEventListener('click', onQuickClick)
   stopBtn.addEventListener('click', onStopClick)
   expandBtn.addEventListener('click', onExpandClick)
   trayBtn.addEventListener('click', onTrayClick)
@@ -616,6 +707,9 @@ export function mountCapsule(root, callbacks = {}, options = {}) {
     if (disposed) return getState()
     if ('existingReviewEl' in snapshot) {
       externalReviewEl = snapshot.existingReviewEl || null
+    }
+    if (Array.isArray(snapshot.quickActions)) {
+      quickActionsList = snapshot.quickActions
     }
     if (typeof snapshot.mode === 'string' && ['capsule', 'panel'].includes(snapshot.mode)) {
       prefs.mode = snapshot.mode
@@ -683,6 +777,7 @@ export function mountCapsule(root, callbacks = {}, options = {}) {
     disposed = true
     restoreAdoptedReview()
     micBtn.removeEventListener('click', onMicClick)
+    quickBtn.removeEventListener('click', onQuickClick)
     stopBtn.removeEventListener('click', onStopClick)
     expandBtn.removeEventListener('click', onExpandClick)
     trayBtn.removeEventListener('click', onTrayClick)
@@ -712,6 +807,7 @@ export function mountCapsule(root, callbacks = {}, options = {}) {
       approvalSlot,
       extensionSlot,
       micBtn,
+      quickBtn,
       stopBtn,
       expandBtn,
       trayBtn,

@@ -194,10 +194,23 @@ export function showReport(report, options = {}) {
   const summary = $('runSummary')
   if (!area || !workflow || !summary) return
   const wasOpen = Boolean(area.open)
-  area.hidden = !report
-  area.open = Boolean(report && options.preserveOpen && wasOpen)
+  const hasContent = Boolean(
+    report &&
+      (report.actions ||
+        report.elapsedMs ||
+        report.requests?.length ||
+        report.steps?.length ||
+        report.history?.length ||
+        report.timeline?.length ||
+        report.budget),
+  )
+  area.hidden = !hasContent
+  area.open = Boolean(hasContent && options.preserveOpen && wasOpen)
   workflow.replaceChildren()
-  if (!report) return
+  if (!hasContent) {
+    summary.textContent = ''
+    return
+  }
 
   const { actions = 0, elapsedMs = 0, reported = 0, requests = [], tokens = null } = report
   const numLocale = ({ zh: 'zh-CN', es: 'es-419', pt: 'pt-BR' })[locale] ?? 'en'
