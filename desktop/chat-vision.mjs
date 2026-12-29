@@ -277,7 +277,7 @@ async function verifyActions(send, url, headers, model, task, image, actions, pa
 
 // Generic OpenAI-compatible Chat Completions vision planner (Ollama, LM Studio,
 // OpenRouter, Qwen-VL, etc.). Empty API keys are permitted on loopback and private-network hosts only.
-export async function planChatVision(provider, task, image, signal, send = fetch) {
+export async function planChatVision(provider, task, image, signal, send = fetch, format) {
   signal?.throwIfAborted()
   if (!provider?.chatUrl) throw Error('未配置兼容视觉模型地址')
   const url = provider.chatUrl instanceof URL ? provider.chatUrl : new URL(String(provider.chatUrl))
@@ -298,29 +298,40 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     signal,
     Number.isFinite(effortResolution?.timeoutMs) ? effortResolution.timeoutMs : 45000,
   )
-  const bounds = process.env.SKYDIVE_UI_CARD_URL ? await paintBounds(task, url, combined, send) : null
+  const bounds = !format && process.env.SKYDIVE_UI_CARD_URL ? await paintBounds(task, url, combined, send) : null
   if ((send === fetch || send?.isConnectionPool) && isLoopbackUrl(url) && process.env.SKYDIVE_WS_HUB)
     send = localHubSend(process.env.SKYDIVE_WS_HUB, url)
   const mapCanvas = bounds ? (a) => deskCanvasToScreen(a, bounds) : undefined
-  const prompt = plannerInstructions(task) + (bounds ? '\n' + canvasInstructions : '')
-  const userText = requestText(task)
+  const prompt = format?.instructions ?? plannerInstructions(task) + (bounds ? '\n' + canvasInstructions : '')
+  const userText = format ? JSON.stringify(format.context) : requestText(task)
+  if (format?.reference && !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(format.reference))
+    throw Error('对照截图无效')
   const canvasRequest = bounds ? { ...JSON.parse(userText), drawingArea: bounds } : null
+  const detail = format?.imageDetail ? { detail: format.imageDetail } : {}
   const baseBody = {
     model,
-    temperature: 0,
-    max_tokens: shortReview ? 192 : 1400,
-    ...(shortReview
+    temperature: format?.temperature ?? 0,
+    max_tokens: format?.maxTokens ?? (shortReview ? 192 : 1400),
+    ...(shortReview || (format && deepseek)
       ? { thinking: { type: 'disabled' }, response_format: { type: 'json_object' } }
       : deepseek
         ? { reasoning_effort: 'low', response_format: { type: 'json_object' } }
-        : {}),
+        : format
+          ? { response_format: { type: 'json_object' } }
+          : {}),
     messages: [
-      { role: 'system', content: withScreenshotCoordinates(prompt, task.screenshotSize) },
+      { role: 'system', content: format ? prompt : withScreenshotCoordinates(prompt, task.screenshotSize) },
       {
         role: 'user',
         content: [
           { type: 'text', text: bounds ? JSON.stringify(canvasRequest) : userText },
-          { type: 'image_url', image_url: { url: image } },
+          ...(format?.reference
+            ? [
+                { type: 'image_url', image_url: { url: format.reference, ...detail } },
+                { type: 'text', text: format.referenceLabel ?? 'Earlier baseline screenshot for comparison. Latest screenshot follows.' },
+              ]
+            : []),
+          { type: 'image_url', image_url: { url: image, ...detail } },
         ],
       },
     ],
@@ -337,16 +348,16 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     ? effortResolution.optionalParams
     : appliedEffortKeys
   const optionalParamsList = [
-    ...(deepseek ? ['thinking', 'reasoning_effort', 'response_format'] : []),
+    ...(deepseek ? ['thinking', 'reasoning_effort', 'response_format'] : format ? ['response_format'] : []),
     ...effortOptional,
   ]
   const optionalParams = optionalParamsList.length ? [...new Set(optionalParamsList)] : undefined
-  const verify = deskVerifyWanted(task)
+  const verify = !format && deskVerifyWanted(task)
   if (verify) headers['X-Desk-Paths'] = '2'
   let retriedCanvas = false
   let retriedEffort = false
   let maxTokens = baseBody.max_tokens
-  let buffered = false
+  let buffered = Boolean(format)
   let retriedLength = false
   for (;;) {
     let res, data, axContext
@@ -419,6 +430,7 @@ export async function planChatVision(provider, task, image, signal, send = fetch
           .join('')
       : content
     if (typeof text !== 'string' || !text.trim()) throw Error('模型没有完成响应')
+    if (format) return format.decode(text)
     const actions = parseResult(text, task.controls, axContext, mapCanvas)
     if (bounds && actions.some((a) => deskCanvasOutside(a, bounds))) {
       if (retriedCanvas) throw Error('画布区域校验未通过，请在画布内绘制')

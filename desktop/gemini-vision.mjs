@@ -75,7 +75,7 @@ export function extractGeminiText(data) {
 
 // Native Google Gemini API vision planner. Uses x-goog-api-key header so
 // credentials never appear in URLs, query parameters or request logs.
-export async function planGemini(provider, task, image, signal, send = fetch) {
+export async function planGemini(provider, task, image, signal, send = fetch, format) {
   signal?.throwIfAborted()
   const key = provider?.geminiKey?.trim()
   if (!key) throw Error('未配置 Gemini API 密钥')
@@ -87,23 +87,29 @@ export async function planGemini(provider, task, image, signal, send = fetch) {
     ? effortResolution.supported && effortResolution.applied && effortResolution.params?.thinkingConfig
       ? effortResolution.params.thinkingConfig
       : null
-    : geminiThinkingConfig(model, { minimal: shortReview })
+    : geminiThinkingConfig(model, { minimal: shortReview || Boolean(format) })
   const body = {
     systemInstruction: {
-      parts: [{ text: withScreenshotCoordinates(plannerInstructions(task), task.screenshotSize) }],
+      parts: [{ text: format?.instructions ?? withScreenshotCoordinates(plannerInstructions(task), task.screenshotSize) }],
     },
     contents: [
       {
         role: 'user',
         parts: [
-          { text: requestText(task) },
+          { text: format ? JSON.stringify(format.context) : requestText(task) },
+          ...(format?.reference
+            ? [
+                { inlineData: splitImage(format.reference) },
+                { text: format.referenceLabel ?? 'Earlier baseline screenshot for comparison. Latest screenshot follows.' },
+              ]
+            : []),
           { inlineData: { mimeType, data: imgData } },
         ],
       },
     ],
     generationConfig: {
-      temperature: 0,
-      maxOutputTokens: shortReview ? 2048 : 4096,
+      temperature: format?.temperature ?? 0,
+      maxOutputTokens: format?.maxTokens ?? (shortReview ? 2048 : 4096),
       responseMimeType: 'application/json',
       ...(effortThinking ? { thinkingConfig: effortThinking } : {}),
     },
@@ -125,7 +131,7 @@ export async function planGemini(provider, task, image, signal, send = fetch) {
         redirect: 'error',
         signal: combined,
       })
-    return requestPlan(task, combined, request, { protocol: 'gemini', expiresAt })
+    return requestPlan(task, combined, request, { protocol: 'gemini', expiresAt, buffered: Boolean(format) })
   }
   try {
     ;({ res, data, axContext } = await sendRequest())
@@ -147,5 +153,5 @@ export async function planGemini(provider, task, image, signal, send = fetch) {
   signal?.throwIfAborted()
   if (!res.ok) throw Error('Gemini 请求失败 (HTTP ' + res.status + ')，请检查密钥、权限和额度')
   const text = extractGeminiText(data)
-  return parseResult(text, task.controls, axContext)
+  return format ? format.decode(text) : parseResult(text, task.controls, axContext)
 }
