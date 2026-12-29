@@ -93,6 +93,19 @@ export async function planGemini(provider, task, image, signal, send = fetch, fo
       parts: [{ text: format?.instructions ?? withScreenshotCoordinates(plannerInstructions(task), task.screenshotSize) }],
     },
     contents: [
+      ...(format?.turns ?? []).flatMap((turn) => [
+        {
+          role: 'user',
+          parts: [
+            { text: turn.userText },
+            ...(turn.image ? [{ inlineData: splitImage(turn.image) }] : []),
+          ],
+        },
+        {
+          role: 'model',
+          parts: [{ text: turn.assistantText }],
+        },
+      ]),
       {
         role: 'user',
         parts: [

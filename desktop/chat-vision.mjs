@@ -286,7 +286,8 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   if (!key && !isLoopbackUrl(url) && !isPrivateNetworkUrl(url)) throw Error('远程视觉模型需要 API 密钥')
   const model = typeof provider.model === 'string' ? provider.model.trim() : ''
   if (!model) throw Error('未配置兼容视觉模型名称')
-  if (typeof image !== 'string' || !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(image)) {
+  const imageUriRe = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/
+  if (typeof image !== 'string' || !imageUriRe.test(image)) {
     throw Error('视觉模型截图无效')
   }
   const headers = { 'Content-Type': 'application/json' }
@@ -304,8 +305,12 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   const mapCanvas = bounds ? (a) => deskCanvasToScreen(a, bounds) : undefined
   const prompt = format?.instructions ?? plannerInstructions(task) + (bounds ? '\n' + canvasInstructions : '')
   const userText = format ? JSON.stringify(format.context) : requestText(task)
-  if (format?.reference && !/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(format.reference))
-    throw Error('对照截图无效')
+  if (format?.reference && !imageUriRe.test(format.reference)) throw Error('对照截图无效')
+  if (format?.turns) {
+    for (const turn of format.turns) {
+      if (turn.image && !imageUriRe.test(turn.image)) throw Error('对照截图无效')
+    }
+  }
   const canvasRequest = bounds ? { ...JSON.parse(userText), drawingArea: bounds } : null
   const detail = format?.imageDetail ? { detail: format.imageDetail } : {}
   const baseBody = {
@@ -317,10 +322,23 @@ export async function planChatVision(provider, task, image, signal, send = fetch
       : deepseek
         ? { reasoning_effort: 'low', response_format: { type: 'json_object' } }
         : format
-          ? { response_format: { type: 'json_object' } }
+          ? {
+              ...(format.reasoningEffort ? { reasoning_effort: format.reasoningEffort } : {}),
+              response_format: { type: 'json_object' },
+            }
           : {}),
     messages: [
       { role: 'system', content: format ? prompt : withScreenshotCoordinates(prompt, task.screenshotSize) },
+      ...(format?.turns ?? []).flatMap((turn) => [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: turn.userText },
+            ...(turn.image ? [{ type: 'image_url', image_url: { url: turn.image, ...detail } }] : []),
+          ],
+        },
+        { role: 'assistant', content: turn.assistantText },
+      ]),
       {
         role: 'user',
         content: [
@@ -348,7 +366,11 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     ? effortResolution.optionalParams
     : appliedEffortKeys
   const optionalParamsList = [
-    ...(deepseek ? ['thinking', 'reasoning_effort', 'response_format'] : format ? ['response_format'] : []),
+    ...(deepseek
+      ? ['thinking', 'reasoning_effort', 'response_format']
+      : format
+        ? ['reasoning_effort', 'response_format']
+        : []),
     ...effortOptional,
   ]
   const optionalParams = optionalParamsList.length ? [...new Set(optionalParamsList)] : undefined
