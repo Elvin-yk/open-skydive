@@ -1,7 +1,7 @@
 import { execFile as execFileCb, spawn as spawnChild } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { delimiter, join, posix, win32 } from 'node:path'
 import { promisify } from 'node:util'
 import { parseResult } from '../src/actions.mjs'
 import { cliEnvironment } from './codex-bootstrap.mjs'
@@ -17,6 +17,7 @@ export const CLI_PROVIDERS = Object.freeze(['claude-cli', 'agy-cli', 'opencode-c
 export const CLI_SPECS = Object.freeze({
   'claude-cli': Object.freeze({
     id: 'claude-cli',
+    binName: 'claude',
     label: 'Claude Code',
     envVar: 'SKYDIVE_CLAUDE_PATH',
     defaultModel: 'claude-sonnet-5-6',
@@ -32,6 +33,7 @@ export const CLI_SPECS = Object.freeze({
   }),
   'agy-cli': Object.freeze({
     id: 'agy-cli',
+    binName: 'agy',
     label: 'Antigravity CLI',
     envVar: 'SKYDIVE_AGY_PATH',
     defaultModel: 'gemini-helium',
@@ -47,6 +49,7 @@ export const CLI_SPECS = Object.freeze({
   }),
   'opencode-cli': Object.freeze({
     id: 'opencode-cli',
+    binName: 'opencode',
     label: 'OpenCode',
     envVar: 'SKYDIVE_OPENCODE_PATH',
     defaultModel: 'anthropic/claude-sonnet-5-6',
@@ -84,18 +87,107 @@ function codedError(code, detail) {
   return err
 }
 
+function readEnvVar(env, name) {
+  if (!env || typeof env !== 'object') return undefined
+  if (env[name] !== undefined) return env[name]
+  const lower = name.toLowerCase()
+  const key = Object.keys(env).find((k) => k.toLowerCase() === lower && env[k] !== undefined)
+  return key === undefined ? undefined : env[key]
+}
+
+const isPathLike = (value) => typeof value === 'string' && (value.includes('/') || value.includes('\\'))
+
 function buildCliEnv(env = process.env, platform = process.platform) {
-  const base = { ...cliEnvironment(env, platform) }
+  const base = { ...cliEnvironment(env, '', platform) }
   delete base.CLAUDECODE
-  const home = homedir()
-  const extras = [join(home, '.local', 'bin'), join(home, '.opencode', 'bin')]
-  const pathKey = Object.keys(base).find((k) => k.toUpperCase() === 'PATH') || 'PATH'
-  const parts = String(base[pathKey] || '').split(delimiter).filter(Boolean)
-  for (const dir of extras) {
-    if (!parts.includes(dir)) parts.unshift(dir)
+  const sep = platform === 'win32' ? win32.delimiter : posix.delimiter
+  const pathOps = platform === 'win32' ? win32 : posix
+  const home =
+    (platform === 'win32' ? readEnvVar(env, 'USERPROFILE') : readEnvVar(env, 'HOME')) || homedir()
+  const extras = [pathOps.join(home, '.local', 'bin'), pathOps.join(home, '.opencode', 'bin')]
+  if (platform === 'win32') {
+    const appData = readEnvVar(env, 'APPDATA')
+    if (appData) extras.unshift(win32.join(appData, 'npm'))
   }
-  base[pathKey] = parts.join(delimiter)
+  const pathKey = Object.keys(base).find((k) => k.toUpperCase() === 'PATH') || 'PATH'
+  const parts = String(base[pathKey] || '').split(sep).filter(Boolean)
+  for (const dir of extras) {
+    if (dir && !parts.includes(dir)) parts.unshift(dir)
+  }
+  base[pathKey] = parts.join(sep)
   return base
+}
+
+function windowsCliCandidates(spec, env) {
+  const name = spec.binName
+  const home = readEnvVar(env, 'USERPROFILE') || homedir()
+  const appData = readEnvVar(env, 'APPDATA')
+  const localAppData = readEnvVar(env, 'LOCALAPPDATA')
+  const pathDirs = String(readEnvVar(env, 'PATH') || '')
+    .split(';')
+    .map((p) => p.trim().replace(/^"(.*)"$/, '$1'))
+    .filter(Boolean)
+  const dirs = []
+  if (home) {
+    if (name === 'opencode') dirs.push(win32.join(home, '.opencode', 'bin'))
+    dirs.push(win32.join(home, '.local', 'bin'))
+  }
+  if (localAppData) {
+    if (name === 'claude') dirs.push(win32.join(localAppData, 'Programs', 'claude'))
+    if (name === 'agy') dirs.push(win32.join(localAppData, 'Programs', 'Antigravity', 'bin'))
+    if (name === 'opencode') dirs.push(win32.join(localAppData, 'Programs', 'opencode', 'bin'))
+  }
+  if (appData) dirs.push(win32.join(appData, 'npm'))
+  dirs.push(...pathDirs)
+  const out = []
+  for (const dir of new Set(dirs)) {
+    out.push(win32.join(dir, `${name}.exe`), win32.join(dir, `${name}.cmd`))
+  }
+  out.push(`${name}.exe`)
+  return [...new Set(out)]
+}
+
+function resolveWindowsNodeBinary(cmdDir, env, exists) {
+  const localNode = win32.join(cmdDir, 'node.exe')
+  if (exists(localNode)) return { command: localNode, envPatch: null }
+  const progFiles = readEnvVar(env, 'ProgramFiles') || 'C:\\Program Files'
+  const stdNode = win32.join(progFiles, 'nodejs', 'node.exe')
+  if (exists(stdNode)) return { command: stdNode, envPatch: null }
+  for (const rawDir of String(readEnvVar(env, 'PATH') || '').split(';')) {
+    const dir = rawDir.trim().replace(/^"(.*)"$/, '$1')
+    if (!dir) continue
+    const candidate = win32.join(dir, 'node.exe')
+    if (exists(candidate)) return { command: candidate, envPatch: null }
+  }
+  return { command: process.execPath, envPatch: { ELECTRON_RUN_AS_NODE: '1' } }
+}
+
+// Parse npm / pnpm Windows .cmd shims into a direct executable + script target
+// so child processes never enable cmd.exe shell interpolation.
+export function resolveWindowsCmdTarget(
+  cmdPath,
+  { env = process.env, exists = existsSync, readFile = readFileSync } = {},
+) {
+  let content = ''
+  try {
+    content = String(readFile(cmdPath, 'utf8') || '')
+  } catch {
+    return null
+  }
+  const cmdDir = win32.dirname(cmdPath)
+  const matches = [...content.matchAll(/%(?:~)?dp0%?[\\/]?([^"%\r\n]+?\.(?:exe|mjs|cjs|js))(?=["'\s]|$)/gi)]
+  for (let i = matches.length - 1; i >= 0; i--) {
+    const rel = matches[i][1].replace(/\//g, '\\')
+    if (/^node\.exe$/i.test(win32.basename(rel))) continue
+    const target = win32.resolve(cmdDir, rel)
+    if (!exists(target)) continue
+    if (/\.exe$/i.test(target)) {
+      return { command: target, prefixArgs: [], envPatch: null }
+    }
+    const nodeBin = resolveWindowsNodeBinary(cmdDir, env, exists)
+    return { command: nodeBin.command, prefixArgs: [target], envPatch: nodeBin.envPatch }
+  }
+  return null
 }
 
 function splitImage(image) {
@@ -136,29 +228,60 @@ function stripAnsi(value) {
 
 export async function detectCliBinary(
   cliProvider,
-  { binary, env = process.env, exists = existsSync, execFile = execFileAsync, platform = process.platform } = {},
+  {
+    binary,
+    env = process.env,
+    exists = existsSync,
+    readFile = readFileSync,
+    execFile = execFileAsync,
+    platform = process.platform,
+  } = {},
 ) {
   const spec = CLI_SPECS[cliProvider]
   if (!spec) return null
   const runEnv = buildCliEnv(env, platform)
-  const explicit = binary || env?.[spec.envVar]?.trim() || ''
-  const home = homedir()
-  const list = explicit ? [explicit] : spec.candidates(home)
+  const explicit = binary || readEnvVar(env, spec.envVar)?.trim() || ''
+  const home = (platform === 'win32' ? readEnvVar(env, 'USERPROFILE') : readEnvVar(env, 'HOME')) || homedir()
+  const list = explicit
+    ? [explicit]
+    : platform === 'win32'
+      ? windowsCliCandidates(spec, env)
+      : spec.candidates(home)
   for (const candidate of list) {
     if (!candidate) continue
-    if (candidate.includes('/') && !explicit && !exists(candidate)) continue
+    if (isPathLike(candidate) && !explicit && !exists(candidate)) continue
+    let command = candidate
+    let prefixArgs = []
+    let envPatch = null
+    if (platform === 'win32' && /\.(?:cmd|bat)$/i.test(candidate)) {
+      if (isPathLike(candidate) && !exists(candidate)) {
+        if (explicit) return null
+        continue
+      }
+      const unwrapped = resolveWindowsCmdTarget(candidate, { env, exists, readFile })
+      if (!unwrapped) {
+        if (explicit) return null
+        continue
+      }
+      command = unwrapped.command
+      prefixArgs = unwrapped.prefixArgs
+      envPatch = unwrapped.envPatch
+    }
     try {
-      const { stdout, stderr } = await execFile(candidate, ['--version'], {
-        env: runEnv,
+      const { stdout, stderr } = await execFile(command, [...prefixArgs, '--version'], {
+        env: envPatch ? { ...runEnv, ...envPatch } : runEnv,
         timeout: 4000,
         windowsHide: true,
       })
       const raw = stripAnsi(`${stdout || ''}\n${stderr || ''}`).trim().split(/\r?\n/)[0] || ''
       const verMatch = /\b(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b/.exec(raw)
       return {
-        binary: candidate,
+        binary: command,
+        prefixArgs,
+        envPatch,
+        displayPath: candidate,
         version: verMatch ? verMatch[1] : raw.slice(0, 48),
-        source: explicit ? 'env' : candidate.includes('/') ? 'path' : 'PATH',
+        source: explicit ? 'env' : isPathLike(candidate) ? 'path' : 'PATH',
       }
     } catch {
       if (explicit) return null
@@ -198,6 +321,7 @@ function killChild(child) {
 
 async function runClaudeTurn({
   binary,
+  prefixArgs = [],
   model = '',
   effort = 'low',
   promptText,
@@ -209,6 +333,7 @@ async function runClaudeTurn({
 }) {
   const { mimeType, data } = splitImage(image)
   const args = [
+    ...prefixArgs,
     '-p',
     '--input-format',
     'stream-json',
@@ -312,15 +437,17 @@ async function runClaudeTurn({
 async function openAcpSession({
   cliProvider,
   binary,
+  prefixArgs = [],
   env,
   spawn = spawnChild,
   signal,
   timeoutMs = 45000,
 }) {
-  const args =
+  const subArgs =
     cliProvider === 'agy-cli'
       ? ['acp', '--sandbox', '--include-default-customizations=false']
       : ['acp']
+  const args = [...prefixArgs, ...subArgs]
   const child = spawn(binary, args, {
     cwd: tmpdir(),
     env,
@@ -404,14 +531,26 @@ async function openAcpSession({
       }
       if (msg.method === 'session/update') {
         const u = msg.params?.update
-        if (u?.sessionUpdate === 'tool_call' || u?.type === 'tool_call') {
+        const updateKind = u?.sessionUpdate || ''
+        if (
+          updateKind === 'tool_call' ||
+          updateKind === 'tool_call_update' ||
+          u?.type === 'tool_call' ||
+          u?.type === 'tool_call_update'
+        ) {
           onToolBlocked?.()
           continue
         }
-        if (u?.content?.type === 'text' && typeof u.content.text === 'string') {
-          chunks.push(u.content.text)
-        } else if (typeof u?.text === 'string') {
-          chunks.push(u.text)
+        if (
+          (!updateKind || updateKind === 'agent_message_chunk') &&
+          u?.type !== 'agent_thought_chunk' &&
+          u?.type !== 'user_message_chunk'
+        ) {
+          if (u?.content?.type === 'text' && typeof u.content.text === 'string') {
+            chunks.push(u.content.text)
+          } else if (typeof u?.text === 'string') {
+            chunks.push(u.text)
+          }
         }
         continue
       }
@@ -496,6 +635,7 @@ async function openAcpSession({
 async function runAcpTurn({
   cliProvider,
   binary,
+  prefixArgs = [],
   model = '',
   effort = 'low',
   promptText,
@@ -506,7 +646,7 @@ async function runAcpTurn({
   timeoutMs = 45000,
 }) {
   const { mimeType, data } = splitImage(image)
-  const acp = await openAcpSession({ cliProvider, binary, env, spawn, signal, timeoutMs })
+  const acp = await openAcpSession({ cliProvider, binary, prefixArgs, env, spawn, signal, timeoutMs })
   try {
     const targetModel = resolveAcpModelId(acp.availableModels, model, effort)
     if (targetModel) {
@@ -554,6 +694,7 @@ export async function readCliStatus(
     binary,
     env = process.env,
     exists = existsSync,
+    readFile = readFileSync,
     execFile = execFileAsync,
     spawn = spawnChild,
     platform = process.platform,
@@ -561,7 +702,7 @@ export async function readCliStatus(
 ) {
   const spec = CLI_SPECS[cliProvider]
   if (!spec) return { ok: false, code: 'cliMissing', installed: false, loggedIn: false }
-  const cli = await detectCliBinary(cliProvider, { binary, env, exists, execFile, platform })
+  const cli = await detectCliBinary(cliProvider, { binary, env, exists, readFile, execFile, platform })
   if (!cli) {
     return {
       ok: false,
@@ -576,7 +717,9 @@ export async function readCliStatus(
       defaultModel: spec.defaultModel,
     }
   }
-  const runEnv = buildCliEnv(env, platform)
+  const baseEnv = buildCliEnv(env, platform)
+  const runEnv = cli.envPatch ? { ...baseEnv, ...cli.envPatch } : baseEnv
+  const prefixArgs = cli.prefixArgs || []
   let loggedIn = false
   let accountLabel = ''
   let discoveredModels = [...spec.models]
@@ -584,7 +727,7 @@ export async function readCliStatus(
   if (cliProvider === 'claude-cli') {
     let raw = ''
     try {
-      const { stdout } = await execFile(cli.binary, ['auth', 'status'], {
+      const { stdout } = await execFile(cli.binary, [...prefixArgs, 'auth', 'status'], {
         env: runEnv,
         timeout: 6000,
         windowsHide: true,
@@ -602,7 +745,7 @@ export async function readCliStatus(
     }
   } else if (cliProvider === 'agy-cli') {
     try {
-      const { stdout, stderr } = await execFile(cli.binary, ['login', '--status'], {
+      const { stdout, stderr } = await execFile(cli.binary, [...prefixArgs, 'login', '--status'], {
         env: runEnv,
         timeout: 6000,
         windowsHide: true,
@@ -617,7 +760,7 @@ export async function readCliStatus(
   } else if (cliProvider === 'opencode-cli') {
     let authChecked = false
     try {
-      const { stdout, stderr } = await execFile(cli.binary, ['auth', 'list'], {
+      const { stdout, stderr } = await execFile(cli.binary, [...prefixArgs, 'auth', 'list'], {
         env: runEnv,
         timeout: 6000,
         windowsHide: true,
@@ -636,6 +779,7 @@ export async function readCliStatus(
         const acp = await openAcpSession({
           cliProvider,
           binary: cli.binary,
+          prefixArgs,
           env: runEnv,
           spawn,
           timeoutMs: 6000,
@@ -671,6 +815,7 @@ export async function startCliLogin(
     binary,
     env = process.env,
     exists = existsSync,
+    readFile = readFileSync,
     execFile = execFileAsync,
     spawn = spawnChild,
     platform = process.platform,
@@ -679,11 +824,13 @@ export async function startCliLogin(
 ) {
   if (activeCliLogin) return { ok: false, code: 'busy' }
   if (cliProvider === 'opencode-cli') return { ok: false, code: 'cliTerminalLogin' }
-  const cli = await detectCliBinary(cliProvider, { binary, env, exists, execFile, platform })
+  const cli = await detectCliBinary(cliProvider, { binary, env, exists, readFile, execFile, platform })
   if (!cli) return { ok: false, code: 'cliMissing' }
 
-  const runEnv = buildCliEnv(env, platform)
-  const args = cliProvider === 'claude-cli' ? ['auth', 'login'] : ['acp', '--login']
+  const baseEnv = buildCliEnv(env, platform)
+  const runEnv = cli.envPatch ? { ...baseEnv, ...cli.envPatch } : baseEnv
+  const subArgs = cliProvider === 'claude-cli' ? ['auth', 'login'] : ['acp', '--login']
+  const args = [...(cli.prefixArgs || []), ...subArgs]
   const child = spawn(cli.binary, args, {
     cwd: tmpdir(),
     env: runEnv,
@@ -727,7 +874,15 @@ export async function startCliLogin(
       })
     })
     if (code !== 'ok') return { ok: false, code }
-    const status = await readCliStatus(cliProvider, { binary: cli.binary, env, exists, execFile, spawn, platform })
+    const status = await readCliStatus(cliProvider, {
+      binary: cli.displayPath || cli.binary,
+      env,
+      exists,
+      readFile,
+      execFile,
+      spawn,
+      platform,
+    })
     return status.loggedIn ? { ok: true, code: 'ready', ...status } : { ok: false, code: 'cliUnauthenticated' }
   } finally {
     activeChildren.delete(child)
@@ -746,13 +901,15 @@ export async function probeCli({
   binary,
   env = process.env,
   exists = existsSync,
+  readFile = readFileSync,
   execFile = execFileAsync,
   spawn = spawnChild,
   platform = process.platform,
 } = {}) {
-  const cli = await detectCliBinary(cliProvider, { binary, env, exists, execFile, platform })
+  const cli = await detectCliBinary(cliProvider, { binary, env, exists, readFile, execFile, platform })
   if (!cli) return 'cliMissing'
-  const runEnv = buildCliEnv(env, platform)
+  const baseEnv = buildCliEnv(env, platform)
+  const runEnv = cli.envPatch ? { ...baseEnv, ...cli.envPatch } : baseEnv
   const controller = new AbortController()
   const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
   const timer = setTimeout(() => controller.abort(), timeout)
@@ -762,6 +919,7 @@ export async function probeCli({
       cliProvider === 'claude-cli'
         ? await runClaudeTurn({
             binary: cli.binary,
+            prefixArgs: cli.prefixArgs,
             model,
             effort,
             promptText,
@@ -774,6 +932,7 @@ export async function probeCli({
         : await runAcpTurn({
             cliProvider,
             binary: cli.binary,
+            prefixArgs: cli.prefixArgs,
             model,
             effort,
             promptText,
@@ -805,11 +964,13 @@ export async function planCli(provider, task, image, signal, options = {}) {
     binary: options.binary,
     env,
     exists: options.exists,
+    readFile: options.readFile,
     execFile: options.execFile,
     platform,
   })
   if (!cli) throw codedError('cliMissing')
-  const runEnv = buildCliEnv(env, platform)
+  const baseEnv = buildCliEnv(env, platform)
+  const runEnv = cli.envPatch ? { ...baseEnv, ...cli.envPatch } : baseEnv
   const requestedModel = provider?.requestedModel || ''
   const effort = provider?.effort || 'low'
   const promptText =
@@ -827,6 +988,7 @@ export async function planCli(provider, task, image, signal, options = {}) {
       cliProvider === 'claude-cli'
         ? await runClaudeTurn({
             binary: cli.binary,
+            prefixArgs: cli.prefixArgs,
             model: requestedModel,
             effort,
             promptText,
@@ -839,6 +1001,7 @@ export async function planCli(provider, task, image, signal, options = {}) {
         : await runAcpTurn({
             cliProvider,
             binary: cli.binary,
+            prefixArgs: cli.prefixArgs,
             model: requestedModel,
             effort,
             promptText,
