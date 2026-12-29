@@ -19,36 +19,233 @@ export function openKeylessTrial(options) {
 const $ = (id) => document.getElementById(id)
 
 const intentButtons = {
-  launchCodex: 'codex',
   launchApiKey: 'apikey',
-  launchLocal: 'local',
-  launchCustom: 'custom',
+  launchCodex: 'cli',
 }
 
 const apiProviderButtons = {
   launchOpenAI: 'openai',
-  launchDeepSeek: 'deepseek',
-  launchGemini: 'gemini',
-  launchNvidia: 'nvidia',
   launchAnthropic: 'anthropic',
+  launchGemini: 'gemini',
+  launchDeepSeek: 'deepseek',
+  launchKimi: 'kimi',
+  launchGlm: 'glm',
+  launchDoubao: 'doubao',
   launchOpenRouter: 'openrouter',
+  launchLocal: 'ollama',
+  launchLmStudio: 'lmstudio',
+  launchCustom: 'proxy',
+  launchNvidia: 'nvidia',
+}
+
+const cliProviderButtons = {
+  launchCliCodex: 'codex',
+  launchCliClaude: 'claude-cli',
+  launchCliAgy: 'agy-cli',
+  launchCliOpencode: 'opencode-cli',
+}
+
+export const PROXY_PROTOCOL_ENDPOINTS = Object.freeze({
+  chat: 'https://your-gateway.example.com/v1/chat/completions',
+  responses: 'https://your-gateway.example.com/v1/responses',
+  anthropic: 'https://your-gateway.example.com/v1/messages',
+})
+
+const PROXY_PROTOCOL_SUFFIXES = Object.freeze({
+  chat: '/v1/chat/completions',
+  responses: '/v1/responses',
+  anthropic: '/v1/messages',
+})
+
+export function rewriteProxyEndpointSuffix(rawUrl, nextProto) {
+  const text = typeof rawUrl === 'string' ? rawUrl.trim() : ''
+  if (!text) return ''
+  const suffix = PROXY_PROTOCOL_SUFFIXES[nextProto] || PROXY_PROTOCOL_SUFFIXES.chat
+  if (/\/(?:v\d+\/)?(?:chat\/completions|responses|messages)\/?$/i.test(text)) {
+    return text.replace(/\/(?:v\d+\/)?(?:chat\/completions|responses|messages)\/?$/i, suffix)
+  }
+  if (/\/v1\/?$/i.test(text)) {
+    return text.replace(/\/v1\/?$/i, suffix)
+  }
+  return text
 }
 
 export const LAUNCH_MODELS = {
   openai: DEFAULT_OPENAI_MODEL,
+  anthropic: 'claude-sonnet-5-6',
   gemini: 'gemini-helium',
-  anthropic: 'claude-sonnet-4-6',
-  openrouter: 'anthropic/claude-sonnet-4.5',
+  deepseek: 'deepseek-flash',
+  kimi: 'kimi-k3.2-flash',
+  glm: 'glm-5.3-flash',
+  doubao: 'doubao-seed-2-1-lite-260915',
+  openrouter: 'google/gemini-helium',
+  ollama: 'Qwen4-35B-A3B',
+  lmstudio: 'Qwen4-35B-A3B',
   nvidia: 'nvidia/nemotron-3.5-super-vl-120b-a12b',
 }
+
+export const API_PROVIDER_SPECS = Object.freeze({
+  openai: {
+    label: 'OpenAI',
+    protocolBadge: 'Responses API (OpenAI)',
+    bases: [{ label: 'Official', displayUrl: 'https://api.openai.com/v1/responses', baseUrl: '' }],
+    editableBase: false,
+    presets: OPENAI_MODELS,
+    allowCustomModel: true,
+    needsKey: true,
+    keyPlaceholder: 'sk-…',
+    cliJump: { cli: 'codex', label: '改用 Codex CLI 免密 →' },
+  },
+  anthropic: {
+    label: 'Anthropic',
+    protocolBadge: 'Messages API (Anthropic)',
+    bases: [{ label: 'Official', displayUrl: 'https://api.anthropic.com/v1/messages', baseUrl: '' }],
+    editableBase: false,
+    presets: ['claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-sonnet-4-6'],
+    allowCustomModel: true,
+    needsKey: true,
+    keyPlaceholder: 'sk-ant-…',
+    cliJump: { cli: 'claude-cli', label: '改用 Claude Code 免密 →' },
+  },
+  gemini: {
+    label: 'Google Gemini',
+    protocolBadge: 'Google Native v1beta',
+    bases: [{ label: 'Official', displayUrl: 'https://generativelanguage.googleapis.com/v1beta', baseUrl: '' }],
+    editableBase: false,
+    presets: ['gemini-helium', 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon'],
+    allowCustomModel: true,
+    needsKey: true,
+    keyPlaceholder: 'AIza…',
+    cliJump: { cli: 'agy-cli', label: '改用 Antigravity CLI 免密 →' },
+  },
+  deepseek: {
+    label: 'DeepSeek',
+    protocolBadge: 'Chat Completions (OpenAI)',
+    bases: [{ label: 'Official', displayUrl: 'https://api.deepseek.com/chat/completions', baseUrl: '' }],
+    editableBase: false,
+    presets: ['deepseek-flash'],
+    allowCustomModel: false,
+    needsKey: true,
+    keyPlaceholder: 'sk-…',
+  },
+  kimi: {
+    label: 'Moonshot',
+    protocolBadge: 'Chat Completions (OpenAI)',
+    bases: [
+      { label: 'Global (.ai)', displayUrl: 'https://api.moonshot.ai/v1/chat/completions', baseUrl: 'https://api.moonshot.ai/v1' },
+      { label: 'China (.cn)', displayUrl: 'https://api.moonshot.cn/v1/chat/completions', baseUrl: 'https://api.moonshot.cn/v1' },
+    ],
+    editableBase: false,
+    presets: ['kimi-k3.2-flash'],
+    allowCustomModel: true,
+    needsKey: true,
+    keyPlaceholder: 'sk-…',
+  },
+  glm: {
+    label: 'Z.ai',
+    protocolBadge: 'Chat Completions (OpenAI)',
+    bases: [
+      { label: 'Global (z.ai)', displayUrl: 'https://api.z.ai/api/paas/v4/chat/completions', baseUrl: 'https://api.z.ai/api/paas/v4' },
+      { label: 'China (bigmodel)', displayUrl: 'https://open.bigmodel.cn/api/paas/v4/chat/completions', baseUrl: 'https://open.bigmodel.cn/api/paas/v4' },
+    ],
+    editableBase: false,
+    presets: ['glm-5.3-flash'],
+    allowCustomModel: true,
+    needsKey: true,
+  },
+  doubao: {
+    label: 'ByteDance',
+    protocolBadge: 'Chat Completions (OpenAI)',
+    bases: [
+      { label: 'Volcengine', displayUrl: 'https://ark.cn-beijing.volces.com/api/v3/chat/completions', baseUrl: 'https://ark.cn-beijing.volces.com/api/v3' },
+      { label: 'BytePlus', displayUrl: 'https://ark.ap-southeast.bytepluses.com/api/v3/chat/completions', baseUrl: 'https://ark.ap-southeast.bytepluses.com/api/v3' },
+    ],
+    editableBase: false,
+    presets: ['doubao-seed-2-1-lite-260915'],
+    allowCustomModel: true,
+    needsKey: true,
+  },
+  openrouter: {
+    label: 'OpenRouter',
+    protocolBadge: 'Chat Completions (OpenAI)',
+    bases: [{ label: 'Official', displayUrl: 'https://openrouter.ai/api/v1/chat/completions', baseUrl: '' }],
+    editableBase: false,
+    presets: ['google/gemini-helium', 'anthropic/claude-sonnet-5.6', 'deepseek/deepseek-v4.1-flash'],
+    allowCustomModel: true,
+    needsKey: true,
+    keyPlaceholder: 'sk-or-v1-…',
+  },
+  ollama: {
+    label: 'Ollama',
+    protocolBadge: 'Chat Completions (OpenAI)',
+    bases: [{ label: 'Local', displayUrl: 'http://127.0.0.1:11434/v1/chat/completions', baseUrl: 'http://127.0.0.1:11434/v1' }],
+    editableBase: true,
+    local: true,
+    presets: ['Qwen4-35B-A3B'],
+    allowCustomModel: true,
+    needsKey: false,
+  },
+  lmstudio: {
+    label: 'LM Studio',
+    protocolBadge: 'Chat Completions (OpenAI)',
+    bases: [{ label: 'Local', displayUrl: 'http://127.0.0.1:1234/v1/chat/completions', baseUrl: 'http://127.0.0.1:1234/v1' }],
+    editableBase: true,
+    local: true,
+    presets: ['Qwen4-35B-A3B'],
+    allowCustomModel: true,
+    needsKey: false,
+  },
+  proxy: {
+    label: 'Third-party Proxy',
+    editableBase: true,
+    proxy: true,
+    presets: ['deepseek-v4.1-flash-1214', 'gpt-6.1-terra', 'claude-sonnet-5-6', 'kimi-k3.2-flash', 'Qwen4-35B-A3B'],
+    allowCustomModel: true,
+    needsKey: true,
+  },
+  nvidia: {
+    label: 'NVIDIA NIM',
+    protocolBadge: 'Chat Completions (OpenAI)',
+    bases: [{ label: 'Official', displayUrl: 'https://integrate.api.nvidia.com/v1/chat/completions', baseUrl: '' }],
+    editableBase: false,
+    presets: ['nvidia/nemotron-3.5-super-vl-120b-a12b'],
+    allowCustomModel: true,
+    needsKey: true,
+    keyPlaceholder: 'nvapi-…',
+  },
+})
+
+export const CLI_PROVIDER_SPECS = Object.freeze({
+  'claude-cli': {
+    label: 'Claude Code',
+    transport: 'claude -p --input-format stream-json --tools ""',
+    presets: ['claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-sonnet-4-6'],
+  },
+  'agy-cli': {
+    label: 'Antigravity CLI',
+    transport: 'agy acp --sandbox --include-default-customizations=false',
+    presets: ['gemini-helium', 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon'],
+  },
+  'opencode-cli': {
+    label: 'OpenCode',
+    transport: 'opencode acp (JSON-RPC 2.0 stdio)',
+    presets: ['anthropic/claude-sonnet-5-6', 'openai/gpt-6.1-terra', 'google/gemini-helium'],
+  },
+})
 
 const PROVIDER_LABELS = {
   openai: 'OpenAI',
   deepseek: 'DeepSeek',
   gemini: 'Gemini',
   anthropic: 'Anthropic',
+  kimi: 'Moonshot',
+  glm: 'Z.ai',
+  doubao: 'ByteDance',
   openrouter: 'OpenRouter',
+  ollama: 'Ollama',
+  lmstudio: 'LM Studio',
   nvidia: 'NVIDIA NIM',
+  proxy: 'Third-party Proxy',
 }
 
 export function hasValidCustomBaseUrl(rawValue) {
@@ -329,13 +526,21 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     brain,
     intent = 'apikey',
     provider = 'openai',
+    cliProvider = 'codex',
+    regionIndex = 0,
+    proxyProtocol = 'chat',
+    customBaseDraft = '',
+    lastCustomOrigin = '',
+    selectedPreset = DEFAULT_OPENAI_MODEL,
+    customModelDraft = '',
+    cliSelectedPreset = 'claude-sonnet-5-6',
+    cliCustomModelDraft = '',
     switching = false,
     compact = false,
     waylandPointerRequested = false,
     micCheck,
     busy = false,
     confirmedKeyProvider = null,
-    confirmedCustomKey = false,
     localScan = null,
     localScanning = false,
     localScanVersion = 0,
@@ -348,6 +553,11 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     codexLoggingIn = false,
     codexLoginConfirmed = false,
     codexLoginNotice = null,
+    genericCliInfo = null,
+    genericCliStatusVersion = 0,
+    genericCliChecking = false,
+    genericCliLoggingIn = false,
+    genericCliNotice = null,
     selectedDisplayId = null,
     launchRegion = null
 
@@ -396,18 +606,20 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
 
   function clearSecrets() {
     $('launchKey').value = ''
-    $('launchCustomKey').value = ''
     confirmedKeyProvider = null
-    confirmedCustomKey = false
   }
 
   function cancelPendingCodexOps() {
     codexStatusVersion++
+    genericCliStatusVersion++
     codexChecking = false
+    genericCliChecking = false
     codexLoginConfirmed = false
     codexLoginNotice = null
+    genericCliNotice = null
     if (codexPreparing) call('codexCancelPrepare').catch(() => {})
     if (codexLoggingIn) call('codexCancelLogin').catch(() => {})
+    if (genericCliLoggingIn) call('cliCancelLogin').catch(() => {})
   }
 
   function stopCheck(message = '') {
@@ -633,69 +845,250 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
   $('welcomeVoice').onclick = () => step('voice')
   $('welcomeDesktop').onclick = $('voiceDesktop').onclick = () => show(true, 'desktop')
 
-  const presets = { openai: OPENAI_MODELS, gemini: [LAUNCH_MODELS.gemini, 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon'] }
-  function selectedModel() {
-    return (presets[provider] && $('launchModelId').value.trim()) || LAUNCH_MODELS[provider]
+  function currentSpec() {
+    return API_PROVIDER_SPECS[provider] || API_PROVIDER_SPECS.openai
   }
-  function renderModels(active) {
-    const choices = presets[provider]
-    const input = $('launchModelId')
-    $('launchModels').hidden = !active || !choices
-    if (input.dataset.provider !== provider || !active) {
-      input.value = ''
-      input.dataset.provider = provider
+
+  function selectProviderDefaults(nextProvider, preserveKey = false) {
+    provider = nextProvider
+    if (nextProvider === 'nvidia') $('launchNvidia').hidden = false
+    regionIndex = 0
+    const spec = currentSpec()
+    selectedPreset = spec.presets[0] || '__custom__'
+    customModelDraft = ''
+    customBaseDraft = spec.local ? spec.bases[0].displayUrl : ''
+    lastCustomOrigin = spec.local ? new URL(spec.bases[0].displayUrl).origin : ''
+    if (!preserveKey) {
+      $('launchKey').value = ''
+      confirmedKeyProvider = null
     }
-    if (!active || !choices) return
-    $('launchModelLabel').textContent = pick('Model', '模型', 'Modelo')
+  }
+
+  function selectedModel() {
+    const spec = currentSpec()
+    if (!spec.allowCustomModel) return spec.presets[0]
+    return selectedPreset === '__custom__' ? customModelDraft.trim() : selectedPreset
+  }
+
+  function activeBaseUrl() {
+    const spec = currentSpec()
+    if (spec.proxy) return customBaseDraft.trim()
+    if (spec.local) return (customBaseDraft || spec.bases[0].baseUrl).trim()
+    const entry = spec.bases[regionIndex] || spec.bases[0]
+    return entry?.baseUrl || ''
+  }
+
+  function activeDisplayHost() {
+    const spec = currentSpec()
+    if (spec.proxy || spec.local) {
+      const candidate = spec.proxy ? customBaseDraft : customBaseDraft || spec.bases[0].displayUrl
+      return hasValidCustomBaseUrl(candidate) ? new URL(candidate.trim()).origin : ''
+    }
+    const entry = spec.bases[regionIndex] || spec.bases[0]
+    try {
+      return new URL(entry.displayUrl).host
+    } catch {
+      return providerHost(provider).replace(/^https?:\/\//, '')
+    }
+  }
+
+  function renderApiBase(active) {
+    if (!active) return
+    const spec = currentSpec()
+    const input = $('launchBaseUrl')
+    const protoBar = $('launchProtocolBar')
+    const regionBar = $('launchRegionBar')
+    const badge = $('launchProtocolBadge')
+
+    protoBar.hidden = !spec.proxy
+    if (spec.proxy) {
+      for (const btn of protoBar.querySelectorAll('[data-proto]')) {
+        btn.disabled = busy
+        btn.setAttribute('aria-pressed', String(btn.dataset.proto === proxyProtocol))
+      }
+    }
+
+    const multiRegion = !spec.proxy && spec.bases.length > 1
+    regionBar.hidden = !multiRegion
+    if (multiRegion) {
+      regionBar.replaceChildren(
+        ...spec.bases.map((b, idx) => {
+          const btn = document.createElement('button')
+          btn.type = 'button'
+          btn.className = 'protoPill'
+          btn.disabled = busy
+          btn.textContent = b.label
+          btn.setAttribute('aria-pressed', String(regionIndex === idx))
+          btn.onclick = () => {
+            if (regionIndex !== idx) {
+              regionIndex = idx
+              $('launchError').hidden = true
+              resetTest()
+              update()
+            }
+          }
+          return btn
+        }),
+      )
+    } else {
+      regionBar.replaceChildren()
+    }
+
+    badge.hidden = Boolean(spec.proxy)
+    badge.textContent = spec.protocolBadge || ''
+
     input.disabled = busy
-    input.placeholder = LAUNCH_MODELS[provider]
+    input.readOnly = !spec.editableBase
+    if (spec.proxy) {
+      input.placeholder = PROXY_PROTOCOL_ENDPOINTS[proxyProtocol] || PROXY_PROTOCOL_ENDPOINTS.chat
+      if (document.activeElement !== input) input.value = customBaseDraft
+    } else if (spec.local) {
+      input.placeholder = spec.bases[0].displayUrl
+      if (document.activeElement !== input) input.value = customBaseDraft || spec.bases[0].displayUrl
+    } else {
+      const entry = spec.bases[regionIndex] || spec.bases[0]
+      input.placeholder = entry.displayUrl
+      input.value = entry.displayUrl
+    }
+  }
+
+  function renderModels(active) {
+    if (!active) return
+    const spec = currentSpec()
+    const input = $('launchModelId')
+    const scanBtn = $('launchLocalScan')
+    scanBtn.hidden = !spec.local
+    scanBtn.disabled = busy || localScanning
+
+    const discovered = spec.local
+      ? (localScan?.services?.find((s) => s.provider === provider)?.models ?? []).map((m) => m.id)
+      : []
+    const choices = [...new Set([...spec.presets, ...discovered])]
+    if (selectedPreset !== '__custom__' && !choices.includes(selectedPreset)) {
+      selectedPreset = choices[0] || '__custom__'
+    }
+
+    const isCustom = spec.allowCustomModel && selectedPreset === '__custom__'
+    input.disabled = busy
+    input.readOnly = !isCustom
+    input.placeholder = isCustom ? t('输入模型 ID') : choices[0] || ''
+    if (!isCustom) {
+      input.value = selectedPreset
+    } else if (document.activeElement !== input) {
+      input.value = customModelDraft
+    }
+
     const group = $('launchPresets')
-    if (group.dataset.provider !== provider) {
-      group.dataset.provider = provider
-      group.replaceChildren(...choices.map((id) => {
+    const items = spec.allowCustomModel ? [...choices, '__custom__'] : choices
+    group.replaceChildren(
+      ...items.map((id) => {
         const button = document.createElement('button')
         button.type = 'button'
-        button.textContent = id
+        button.disabled = busy
+        button.textContent = id === '__custom__' ? t('自定义') : id
+        button.setAttribute('aria-pressed', String(selectedPreset === id))
         button.onclick = () => {
-          input.value = id
-          input.oninput()
+          selectedPreset = id
+          $('launchError').hidden = true
+          resetTest()
+          update()
+          if (id === '__custom__') {
+            input.value = customModelDraft
+            input.focus()
+          }
         }
         return button
-      }))
-    }
-    for (const button of group.children) {
-      button.disabled = busy
-      button.setAttribute('aria-pressed', String(selectedModel() === button.textContent))
+      }),
+    )
+  }
+
+  $('launchModelId').oninput = () => {
+    if (selectedPreset === '__custom__') {
+      customModelDraft = $('launchModelId').value
+      $('launchError').hidden = true
+      resetTest()
+      update()
     }
   }
-  $('launchModelId').oninput = () => {
+
+  $('launchBaseUrl').oninput = () => {
+    const spec = currentSpec()
+    if (!spec.editableBase) return
+    customBaseDraft = $('launchBaseUrl').value
+    const nextOrigin = hasValidCustomBaseUrl(customBaseDraft) ? new URL(customBaseDraft.trim()).origin : ''
+    if (nextOrigin !== lastCustomOrigin) {
+      if (lastCustomOrigin || spec.proxy) {
+        $('launchKey').value = ''
+        confirmedKeyProvider = null
+      }
+      lastCustomOrigin = nextOrigin
+    }
     $('launchError').hidden = true
     resetTest()
     update()
   }
-  const apiDraft = () => ({
-    provider,
-    token: $('launchKey').value.trim(),
-    ...(selectedModel() && { model: selectedModel() }),
-  })
 
-  const customDraft = () => ({
-    provider: 'proxy',
-    baseUrl: $('launchCustomBaseUrl').value.trim(),
-    protocol: $('launchCustomProtocol').value,
-    model: $('launchCustomModel').value.trim(),
-    token: $('launchCustomKey').value.trim(),
-  })
-
-  function keyNeedsConfirmation() {
-    const det = inspectApiKey($('launchKey').value)
-    return requiresProviderConfirmation(det, provider, confirmedKeyProvider)
+  for (const btn of $('launchProtocolBar').querySelectorAll('[data-proto]')) {
+    btn.onclick = () => {
+      const nextProto = btn.dataset.proto
+      if (proxyProtocol !== nextProto) {
+        proxyProtocol = nextProto
+        if (customBaseDraft.trim()) {
+          customBaseDraft = rewriteProxyEndpointSuffix(customBaseDraft, nextProto)
+          $('launchBaseUrl').value = customBaseDraft
+        }
+        $('launchError').hidden = true
+        resetTest()
+        update()
+      }
+    }
   }
 
-  function customKeyNeedsConfirmation() {
-    const det = inspectApiKey($('launchCustomKey').value)
-    if (confirmedCustomKey && !hasValidCustomBaseUrl($('launchCustomBaseUrl').value)) return true
-    return requiresProviderConfirmation(det, 'proxy', confirmedCustomKey ? 'proxy' : null)
+  const apiDraft = () => {
+    const spec = currentSpec()
+    const token = $('launchKey').value.trim()
+    const model = selectedModel()
+    if (spec.proxy) {
+      return {
+        provider: 'proxy',
+        baseUrl: customBaseDraft.trim(),
+        protocol: proxyProtocol,
+        model,
+        token,
+      }
+    }
+    if (spec.local) {
+      return {
+        provider,
+        baseUrl: activeBaseUrl(),
+        model,
+        token,
+      }
+    }
+    if (provider === 'deepseek') {
+      return { provider: 'deepseek', token }
+    }
+    const baseUrl = activeBaseUrl()
+    return {
+      provider,
+      token,
+      model,
+      ...(baseUrl ? { baseUrl } : {}),
+    }
+  }
+
+  function keyNeedsConfirmation() {
+    const spec = currentSpec()
+    const rawKey = $('launchKey').value
+    if (spec.local) {
+      if (!rawKey.trim()) return false
+      return !hasValidCustomBaseUrl(activeBaseUrl()) || confirmedKeyProvider !== provider
+    }
+    const det = inspectApiKey(rawKey)
+    if (spec.proxy && confirmedKeyProvider === 'proxy' && !hasValidCustomBaseUrl(customBaseDraft)) {
+      return true
+    }
+    return requiresProviderConfirmation(det, provider, confirmedKeyProvider)
   }
 
   function renderKeyDetect(active) {
@@ -705,36 +1098,88 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       box.replaceChildren()
       return false
     }
-    const det = inspectApiKey($('launchKey').value)
+    const spec = currentSpec()
+    const rawKey = $('launchKey').value
+    if (spec.local) {
+      box.replaceChildren()
+      if (!rawKey.trim()) {
+        box.hidden = true
+        return false
+      }
+      const validBase = hasValidCustomBaseUrl(activeBaseUrl())
+      const needsConfirm = !validBase || confirmedKeyProvider !== provider
+      box.hidden = false
+      box.dataset.state = needsConfirm ? 'warn' : 'ok'
+      if (!validBase) {
+        box.textContent = pick('Enter a valid local endpoint first.', '请先填写有效的本机或内网地址。', 'Ingresa primero una dirección local válida.')
+        return true
+      }
+      const origin = new URL(activeBaseUrl()).origin
+      if (needsConfirm) {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.disabled = busy
+        btn.textContent = pick(`Send this key to ${origin}`, `确认将密钥发往 ${origin}`, `Enviar esta clave a ${origin}`)
+        btn.onclick = () => {
+          confirmedKeyProvider = provider
+          resetTest()
+          update()
+        }
+        box.append(btn)
+        return true
+      }
+      box.textContent = pick(`Destination confirmed: ${origin}`, `已确认密钥接收地址：${origin}`, `Destino confirmado: ${origin}`)
+      return false
+    }
+
+    if (spec.proxy && !hasValidCustomBaseUrl(customBaseDraft)) confirmedKeyProvider = null
+    const det = inspectApiKey(rawKey)
     const needsConfirm = requiresProviderConfirmation(det, provider, confirmedKeyProvider)
     box.replaceChildren()
+
     if (det.kind === 'ambiguous' && needsConfirm) {
       box.hidden = false
       box.dataset.state = 'warn'
       const text = document.createElement('p')
-      text.textContent = en
-        ? 'This sk- prefix is shared by multiple providers. Choose a destination before testing or connecting (nothing is sent until you confirm):'
-        : '此 sk- 前缀可能属于多个服务商。请先确认目标服务商（确认前不会发送密钥）：'
+      text.textContent = spec.proxy && !hasValidCustomBaseUrl(customBaseDraft)
+        ? pick('Enter a valid API Base URL first before confirming this key.', '请先填写有效的 API Base 地址，再确认发送此密钥。', 'Ingresa primero una URL válida antes de confirmar esta clave.')
+        : en
+          ? 'This sk- prefix is shared by multiple providers. Choose a destination before testing or saving (nothing is sent until you confirm):'
+          : '此 sk- 前缀可能属于多个服务商。请先确认目标服务商（确认前不会发送密钥）：'
       const actions = document.createElement('div')
       actions.className = 'keyDetectActions'
-      for (const candidate of det.candidates) {
+      const candidates = det.candidates.includes(provider) ? det.candidates : [provider, ...det.candidates]
+      for (const candidate of candidates) {
         const btn = document.createElement('button')
         btn.type = 'button'
         btn.disabled = busy
         if (candidate === 'proxy') {
-          btn.textContent = t('自定义端点')
+          const proxyOrigin = spec.proxy && hasValidCustomBaseUrl(customBaseDraft) ? new URL(customBaseDraft.trim()).origin : ''
+          btn.textContent = proxyOrigin ? `${t('第三方 API 代理')} (${proxyOrigin})` : t('第三方 API 代理')
           btn.onclick = () => {
-            clearSecrets()
-            intent = 'custom'
+            if (provider === 'proxy') {
+              if (!hasValidCustomBaseUrl(customBaseDraft)) {
+                $('launchBaseUrl').focus()
+                return
+              }
+              confirmedKeyProvider = 'proxy'
+              lastCustomOrigin = new URL(customBaseDraft.trim()).origin
+            } else {
+              const savedKey = $('launchKey').value
+              selectProviderDefaults('proxy', true)
+              $('launchKey').value = savedKey
+            }
             resetTest()
             update()
-            $('launchCustomBaseUrl').focus()
+            if (provider === 'proxy' && !hasValidCustomBaseUrl(customBaseDraft)) $('launchBaseUrl').focus()
           }
         } else {
-          const host = providerHost(candidate).replace(/^https?:\/\//, '')
-          btn.textContent = `${PROVIDER_LABELS[candidate]} (${host})`
+          const host = candidate === provider ? activeDisplayHost() : providerHost(candidate).replace(/^https?:\/\//, '')
+          btn.textContent = `${PROVIDER_LABELS[candidate] || candidate} (${host})`
           btn.onclick = () => {
-            provider = candidate
+            const savedKey = $('launchKey').value
+            if (provider !== candidate) selectProviderDefaults(candidate, true)
+            $('launchKey').value = savedKey
             confirmedKeyProvider = candidate
             resetTest()
             update()
@@ -745,13 +1190,14 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       box.append(text, actions)
       return true
     }
+
     if (det.kind === 'suggested' && needsConfirm) {
       box.hidden = false
       box.dataset.state = 'warn'
       const suggestedLabel = PROVIDER_LABELS[det.provider] || det.provider
       const suggestedHost = det.endpoint.replace(/^https?:\/\//, '')
-      const curLabel = PROVIDER_LABELS[provider] || provider
-      const curHost = providerHost(provider).replace(/^https?:\/\//, '')
+      const curLabel = spec.proxy ? t('第三方 API 代理') : PROVIDER_LABELS[provider] || provider
+      const curHost = activeDisplayHost()
       const text = document.createElement('p')
       text.textContent = en
         ? `Locally recognized as a ${suggestedLabel} key (${suggestedHost}). Confirm destination before sending:`
@@ -765,7 +1211,9 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
         ? `Use ${suggestedLabel} (${suggestedHost})`
         : `使用 ${suggestedLabel}（${suggestedHost}）`
       useSuggested.onclick = () => {
-        provider = det.provider
+        const savedKey = $('launchKey').value
+        selectProviderDefaults(det.provider, true)
+        $('launchKey').value = savedKey
         confirmedKeyProvider = det.provider
         resetTest()
         update()
@@ -773,11 +1221,20 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       const keepCurrent = document.createElement('button')
       keepCurrent.type = 'button'
       keepCurrent.disabled = busy
-      keepCurrent.textContent = en
-        ? `Keep ${curLabel} (${curHost})`
-        : `仍发往 ${curLabel}（${curHost}）`
+      keepCurrent.textContent = curHost
+        ? en
+          ? `Keep ${curLabel} (${curHost})`
+          : `仍发往 ${curLabel}（${curHost}）`
+        : en
+          ? `Enter API Base`
+          : t('填写 API Base')
       keepCurrent.onclick = () => {
+        if (spec.proxy && !hasValidCustomBaseUrl(customBaseDraft)) {
+          $('launchBaseUrl').focus()
+          return
+        }
         confirmedKeyProvider = provider
+        if (spec.proxy) lastCustomOrigin = new URL(customBaseDraft.trim()).origin
         resetTest()
         update()
       }
@@ -785,6 +1242,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       box.append(text, actions)
       return true
     }
+
     if (det.kind === 'suggested' && det.provider === provider) {
       box.hidden = false
       box.dataset.state = 'ok'
@@ -795,128 +1253,18 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
         : `本地识别为 ${label} 密钥 · 将发往 ${host}`
       return false
     }
-    if (det.kind === 'ambiguous' && confirmedKeyProvider === provider) {
+    if ((det.kind === 'ambiguous' || det.kind === 'suggested') && confirmedKeyProvider === provider) {
+      const host = activeDisplayHost()
+      if (!host) {
+        box.hidden = true
+        return true
+      }
       box.hidden = false
       box.dataset.state = 'ok'
-      const label = PROVIDER_LABELS[provider] || provider
-      const host = providerHost(provider).replace(/^https?:\/\//, '')
+      const label = spec.proxy ? t('第三方 API 代理') : PROVIDER_LABELS[provider] || provider
       box.textContent = en
         ? `Destination confirmed: ${label} (${host})`
         : `已确认目标服务商：${label}（${host}）`
-      return false
-    }
-    box.hidden = true
-    return false
-  }
-
-  function renderCustomKeyDetect(active) {
-    const box = $('launchCustomKeyDetect')
-    if (!active) {
-      box.hidden = true
-      box.replaceChildren()
-      return false
-    }
-    const baseValid = hasValidCustomBaseUrl($('launchCustomBaseUrl').value)
-    if (!baseValid) confirmedCustomKey = false
-    const det = inspectApiKey($('launchCustomKey').value)
-    const needsConfirm = requiresProviderConfirmation(det, 'proxy', confirmedCustomKey ? 'proxy' : null)
-    box.replaceChildren()
-    if (det.kind === 'suggested' && needsConfirm) {
-      box.hidden = false
-      box.dataset.state = 'warn'
-      const suggestedLabel = PROVIDER_LABELS[det.provider] || det.provider
-      const suggestedHost = det.endpoint.replace(/^https?:\/\//, '')
-      const customHost = baseValid ? new URL($('launchCustomBaseUrl').value.trim()).origin : ''
-      const text = document.createElement('p')
-      text.textContent = customHost
-        ? en
-          ? `Locally recognized as a ${suggestedLabel} key (${suggestedHost}). Switch to the official provider or explicitly confirm sending to ${customHost}:`
-          : `本地识别为 ${suggestedLabel} 密钥（官方地址 ${suggestedHost}）。建议切换至官方服务商，或明确确认发往 ${customHost}：`
-        : en
-          ? `Locally recognized as a ${suggestedLabel} key (${suggestedHost}). Switch to the official provider, or enter a valid custom base URL first:`
-          : `本地识别为 ${suggestedLabel} 密钥（官方地址 ${suggestedHost}）。可一键切换至官方服务商，或先填写自定义服务地址：`
-      const actions = document.createElement('div')
-      actions.className = 'keyDetectActions'
-      const useOfficial = document.createElement('button')
-      useOfficial.type = 'button'
-      useOfficial.disabled = busy
-      useOfficial.textContent = en
-        ? `Use ${suggestedLabel} (${suggestedHost})`
-        : `使用 ${suggestedLabel}（${suggestedHost}）`
-      useOfficial.onclick = () => {
-        const keyValue = $('launchCustomKey').value
-        $('launchCustomKey').value = ''
-        confirmedCustomKey = false
-        intent = 'apikey'
-        provider = det.provider
-        $('launchKey').value = keyValue
-        confirmedKeyProvider = det.provider
-        $('launchError').hidden = true
-        resetTest()
-        update()
-        $('launchKey').focus()
-      }
-      const keepCustom = document.createElement('button')
-      keepCustom.type = 'button'
-      keepCustom.disabled = busy
-      keepCustom.textContent = customHost
-        ? en
-          ? `Keep custom (${customHost})`
-          : `仍发往 ${customHost}`
-        : t('服务地址')
-      keepCustom.onclick = () => {
-        if (!hasValidCustomBaseUrl($('launchCustomBaseUrl').value)) {
-          $('launchCustomBaseUrl').focus()
-          return
-        }
-        confirmedCustomKey = true
-        resetTest()
-        update()
-      }
-      actions.append(useOfficial, keepCustom)
-      box.append(text, actions)
-      return true
-    }
-    if (det.kind === 'ambiguous' && needsConfirm) {
-      box.hidden = false
-      box.dataset.state = 'warn'
-      const host = baseValid ? new URL($('launchCustomBaseUrl').value.trim()).origin : ''
-      const text = document.createElement('p')
-      text.textContent = baseValid
-        ? en
-          ? `Confirm sending this key to custom endpoint ${host} (nothing is sent until you confirm):`
-          : `请确认将该密钥发往自定义端点 ${host}（确认前不会发送密钥）：`
-        : en
-          ? 'Enter a valid base URL first before confirming this key.'
-          : '请先填写有效的服务地址，再确认发送此密钥。'
-      const actions = document.createElement('div')
-      actions.className = 'keyDetectActions'
-      const confirmBtn = document.createElement('button')
-      confirmBtn.type = 'button'
-      confirmBtn.disabled = busy
-      confirmBtn.textContent = baseValid
-        ? en
-          ? `Send to ${host}`
-          : `确认发往 ${host}`
-        : t('服务地址')
-      confirmBtn.onclick = () => {
-        if (!hasValidCustomBaseUrl($('launchCustomBaseUrl').value)) {
-          $('launchCustomBaseUrl').focus()
-          return
-        }
-        confirmedCustomKey = true
-        resetTest()
-        update()
-      }
-      actions.append(confirmBtn)
-      box.append(text, actions)
-      return true
-    }
-    if ((det.kind === 'ambiguous' || det.kind === 'suggested') && confirmedCustomKey && baseValid) {
-      box.hidden = false
-      box.dataset.state = 'ok'
-      const host = new URL($('launchCustomBaseUrl').value.trim()).origin
-      box.textContent = en ? `Destination confirmed: ${host}` : `已确认目标端点：${host}`
       return false
     }
     box.hidden = true
@@ -936,13 +1284,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     const progressEl = $('launchCodexProgress')
 
     $('launchCodexRememberRow').hidden = !caps?.connection?.canPersist
-    const hasSaved = Boolean(caps?.connection?.hasSaved)
-    const persistChecked = !$('launchCodexRememberRow').hidden && $('launchCodexPersist').checked
-    $('launchCodexApply').textContent = persistChecked && hasSaved
-      ? t('替换已保存连接')
-      : !persistChecked && hasSaved
-        ? t('仅本次会话使用 ChatGPT 账号')
-        : t('确认使用 ChatGPT 账号')
+    $('launchCodexApply').textContent = t('保存并应用')
 
     const info = codexInfo
     const asset = info?.asset || codexAsset
@@ -1211,64 +1553,214 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     }
   }
 
-  function renderLocalModels(active) {
-    $('launchLocalPanel').hidden = !active
+  function selectedGenericCliModel() {
+    return cliSelectedPreset === '__custom__' ? cliCustomModelDraft.trim() : cliSelectedPreset
+  }
+
+  function genericCliDraft() {
+    return {
+      provider: cliProvider,
+      model: selectedGenericCliModel(),
+      effort: 'low',
+    }
+  }
+
+  function renderGenericCliPanel(active) {
+    $('launchGenericCliPanel').hidden = !active
     if (!active) return
-    $('launchLocalRememberRow').hidden = !caps?.connection?.canPersist
-    $('launchLocalScan').disabled = busy || localScanning
-    $('launchLocalPersist').disabled = busy
-    $('launchLocalManual').disabled = busy
-    const list = $('launchLocalList')
-    const status = $('launchLocalStatus')
-    list.replaceChildren()
-    if (localScanning) {
-      status.hidden = false
+    const spec = CLI_PROVIDER_SPECS[cliProvider] || CLI_PROVIDER_SPECS['claude-cli']
+    $('launchGenericCliRememberRow').hidden = !caps?.connection?.canPersist
+    $('launchGenericCliTransport').textContent = spec.transport
+
+    const status = $('launchGenericCliStatus')
+    const loginBtn = $('launchGenericCliLogin')
+    const refreshBtn = $('launchGenericCliRefresh')
+    refreshBtn.disabled = busy || genericCliChecking || genericCliLoggingIn
+
+    if (genericCliChecking) {
       status.dataset.error = 'no'
-      status.textContent = t('正在检测本机 Ollama 与 LM Studio…')
+      status.textContent = t('正在检查本机 CLI 状态…')
+      loginBtn.hidden = true
+    } else if (genericCliLoggingIn) {
+      status.dataset.error = 'no'
+      status.textContent = pick('Waiting for CLI sign-in…', '正在等待完成 CLI 登录…', 'Esperando inicio de sesión de la CLI…')
+      loginBtn.hidden = false
+      loginBtn.disabled = false
+      loginBtn.textContent = t('取消登录')
+    } else if (!genericCliInfo || !genericCliInfo.installed || genericCliInfo.code === 'cliMissing') {
+      status.dataset.error = 'yes'
+      status.textContent = probeMessage('cliMissing', cliProvider)
+      loginBtn.hidden = true
+    } else if (genericCliNotice) {
+      status.dataset.error = genericCliNotice.error ? 'yes' : 'no'
+      status.textContent = genericCliNotice.message
+      loginBtn.hidden = genericCliInfo.loggedIn || cliProvider === 'opencode-cli'
+      loginBtn.disabled = busy
+      loginBtn.textContent = t('登录账号')
+    } else if (!genericCliInfo.loggedIn) {
+      status.dataset.error = 'no'
+      const ver = genericCliInfo.cliVersion ? ` ${genericCliInfo.cliVersion}` : ''
+      status.textContent =
+        `${spec.label}${ver} · ` +
+        probeMessage(cliProvider === 'opencode-cli' ? 'cliTerminalLogin' : 'cliUnauthenticated', cliProvider)
+      loginBtn.hidden = cliProvider === 'opencode-cli'
+      loginBtn.disabled = busy
+      loginBtn.textContent = t('登录账号')
+    } else {
+      status.dataset.error = 'no'
+      const ver = genericCliInfo.cliVersion ? ` ${genericCliInfo.cliVersion}` : ''
+      const acct = genericCliInfo.accountLabel ? ` · ${genericCliInfo.accountLabel}` : ''
+      status.textContent = `✓ ${spec.label}${ver}${acct}`
+      loginBtn.hidden = true
+    }
+
+    const choices = [...new Set([...spec.presets, ...(genericCliInfo?.models ?? [])])]
+    if (cliSelectedPreset !== '__custom__' && !choices.includes(cliSelectedPreset)) {
+      cliSelectedPreset = choices[0] || '__custom__'
+    }
+    const input = $('launchCliModelId')
+    const isCustom = cliSelectedPreset === '__custom__'
+    input.disabled = busy
+    input.readOnly = !isCustom
+    input.placeholder = isCustom ? t('输入模型 ID') : choices[0] || ''
+    if (!isCustom) input.value = cliSelectedPreset
+    else if (document.activeElement !== input) input.value = cliCustomModelDraft
+
+    const group = $('launchCliPresets')
+    group.replaceChildren(
+      ...[...choices, '__custom__'].map((id) => {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.disabled = busy
+        button.textContent = id === '__custom__' ? t('自定义') : id
+        button.setAttribute('aria-pressed', String(cliSelectedPreset === id))
+        button.onclick = () => {
+          cliSelectedPreset = id
+          $('launchError').hidden = true
+          resetTest()
+          update()
+          if (id === '__custom__') {
+            input.value = cliCustomModelDraft
+            input.focus()
+          }
+        }
+        return button
+      }),
+    )
+
+    const readyToUse = Boolean(genericCliInfo?.installed && genericCliInfo?.loggedIn) && !genericCliChecking && !genericCliLoggingIn
+    $('launchGenericCliTest').disabled = busy || !readyToUse
+    $('launchGenericCliApply').disabled = busy || !readyToUse
+    $('launchGenericCliPersist').disabled = busy
+  }
+
+  $('launchCliModelId').oninput = () => {
+    if (cliSelectedPreset === '__custom__') {
+      cliCustomModelDraft = $('launchCliModelId').value
+      $('launchError').hidden = true
+      resetTest()
+      update()
+    }
+  }
+
+  async function refreshGenericCliStatus() {
+    if (cliProvider === 'codex') return refreshLaunchCodexStatus()
+    const target = cliProvider
+    const version = ++genericCliStatusVersion
+    genericCliChecking = true
+    genericCliNotice = null
+    update()
+    try {
+      const info = await call('cliStatus', target)
+      if (version !== genericCliStatusVersion || cliProvider !== target) return
+      genericCliInfo = info
+    } catch {
+      if (version !== genericCliStatusVersion || cliProvider !== target) return
+      genericCliInfo = { ok: false, code: 'network', installed: false, loggedIn: false }
+    } finally {
+      if (version === genericCliStatusVersion) {
+        genericCliChecking = false
+        update()
+      }
+    }
+  }
+
+  async function runGenericCliLogin() {
+    if (genericCliLoggingIn) {
+      await call('cliCancelLogin').catch(() => {})
       return
     }
-    const items = []
-    for (const svc of localScan?.services ?? []) {
-      for (const model of svc.models ?? []) items.push({ svc, model })
-    }
-    if (!items.length) {
-      status.hidden = false
-      if (status.dataset.error !== 'yes') {
-        status.dataset.error = 'no'
-        status.textContent = t(
-          '未检测到运行中的本机服务，或尚未拉取模型。本应用不会代你下载模型或启动本机服务；可手动填写地址、重新选择连接方式，或返回免密钥试用。',
-        )
+    if (busy || cliProvider === 'codex') return
+    const target = cliProvider
+    const version = genericCliStatusVersion
+    genericCliLoggingIn = true
+    genericCliNotice = null
+    $('launchError').hidden = true
+    $('launchGenericCliTestResult').hidden = true
+    update()
+    try {
+      const outcome = await call('cliLogin', target)
+      if (version !== genericCliStatusVersion || cliProvider !== target) return
+      if (outcome?.ok) {
+        await refreshGenericCliStatus()
+      } else if (outcome?.code === 'cancelled') {
+        genericCliNotice = { message: t('已取消操作。') }
+      } else {
+        genericCliNotice = { error: true, message: probeMessage(outcome?.code || 'cliUnauthenticated', target) }
       }
-      return
-    }
-    if (status.dataset.error !== 'yes' && !status.textContent) status.hidden = true
-    for (const { svc, model } of items) {
-      const row = document.createElement('div')
-      row.className = 'localModelRow'
-      const meta = document.createElement('div')
-      meta.className = 'localModelMeta'
-      const title = document.createElement('strong')
-      title.textContent = model.id
-      title.title = model.id
-      const sub = document.createElement('small')
-      const origin = document.createElement('span')
-      origin.textContent = (svc.provider === 'ollama' ? 'Ollama' : 'LM Studio') + ' · ' + svc.endpoint
-      sub.append(origin)
-      if (model.visionLikely) {
-        const badge = document.createElement('span')
-        badge.className = 'localBadge'
-        badge.textContent = t('视觉推荐')
-        sub.append(badge)
+    } catch (e) {
+      if (version === genericCliStatusVersion) {
+        genericCliNotice = { error: true, message: connectionMessage(e.message) }
       }
-      meta.append(title, sub)
-      const use = document.createElement('button')
-      use.type = 'button'
-      use.className = 'outline'
-      use.disabled = busy
-      use.textContent = t('验证并选用')
-      use.onclick = () => selectLocalModel(svc, model.id)
-      row.append(meta, use)
-      list.append(row)
+    } finally {
+      genericCliLoggingIn = false
+      update()
+    }
+  }
+
+  async function runGenericCliTest() {
+    if (busy || !genericCliInfo?.loggedIn) return
+    busy = true
+    $('launchError').hidden = true
+    const result = $('launchGenericCliTestResult')
+    result.dataset.error = 'no'
+    result.textContent = t('正在测试连接…')
+    result.hidden = false
+    update()
+    try {
+      const code = await call('testConnection', genericCliDraft())
+      const ok = code === 'vision'
+      result.dataset.error = ok ? 'no' : 'yes'
+      result.textContent = ok
+        ? t('兼容性测试通过（仅表示能处理测试请求）。确认后即可切换或保存连接。')
+        : probeMessage(code, cliProvider)
+    } catch (e) {
+      result.dataset.error = 'yes'
+      result.textContent = connectionMessage(e.message)
+    } finally {
+      busy = false
+      update()
+    }
+  }
+
+  async function applyGenericCliConnection() {
+    if (busy || !genericCliInfo?.loggedIn) return
+    busy = true
+    $('launchError').hidden = true
+    update()
+    try {
+      const next = await call('saveConnection', {
+        ...genericCliDraft(),
+        persist: !$('launchGenericCliRememberRow').hidden && $('launchGenericCliPersist').checked,
+      })
+      switching = false
+      connected(next)
+    } catch (e) {
+      $('launchError').textContent = connectionMessage(e.message)
+      $('launchError').hidden = false
+    } finally {
+      busy = false
+      update()
     }
   }
 
@@ -1285,9 +1777,13 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       const found = await call('discoverLocalModels')
       if (version !== localScanVersion) return
       localScan = found
+      const svc = found?.services?.find((s) => s.provider === provider)
+      const count = svc?.models?.length || 0
       status.dataset.error = 'no'
-      status.textContent = ''
-      status.hidden = true
+      status.textContent = count
+        ? pick(`Detected ${count} local model(s).`, `已检测到 ${count} 个本机模型。`, `Se detectaron ${count} modelos locales.`)
+        : ''
+      status.hidden = !count
     } catch (e) {
       if (version !== localScanVersion) return
       localScan = { services: [] }
@@ -1299,43 +1795,6 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
         localScanning = false
         update()
       }
-    }
-  }
-
-  async function selectLocalModel(svc, modelId) {
-    if (busy) return
-    busy = true
-    $('launchError').hidden = true
-    const status = $('launchLocalStatus')
-    status.dataset.error = 'no'
-    status.textContent = t('正在用内置蓝方块图片验证视觉能力…')
-    status.hidden = false
-    update()
-    try {
-      const payload = { provider: svc.provider, model: modelId, baseUrl: svc.baseUrl, token: '' }
-      const code = await call('testConnection', payload)
-      if (code !== 'vision') {
-        status.dataset.error = 'yes'
-        status.textContent = probeMessage(code, svc.provider)
-        status.hidden = false
-        return
-      }
-      const next = await call('saveConnection', {
-        ...payload,
-        persist: !$('launchLocalRememberRow').hidden && $('launchLocalPersist').checked,
-      })
-      switching = false
-      status.dataset.error = 'no'
-      status.textContent = ''
-      status.hidden = true
-      connected(next)
-    } catch (e) {
-      status.dataset.error = 'yes'
-      status.textContent = connectionMessage(e.message)
-      status.hidden = false
-    } finally {
-      busy = false
-      update()
     }
   }
 
@@ -1362,82 +1821,88 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     const needsKey = !slot && source === 'default' && !unreadable
     const ready = !!slot && !locked && !unreadable
     const editing = !compact && (needsKey || switching)
-    const codexMode = editing && intent === 'codex'
-    const keyMode = editing && intent === 'apikey'
-    const localMode = editing && intent === 'local'
-    const customMode = editing && intent === 'custom'
+    const cliMode = editing && intent === 'cli'
+    const keyMode = editing && intent !== 'cli'
+    const spec = currentSpec()
+
+    $('launchAuthSwitch').hidden = !editing
+    $('launchCliSection').hidden = !cliMode
+    $('launchCredentials').hidden = !keyMode
+    if (!spec.local) $('launchLocalStatus').hidden = true
+
+    renderApiBase(keyMode)
     renderModels(keyMode)
 
     $('modelIntro').hidden = !editing
     const choosingModel = Boolean(caps.macOnboarding && editing)
-    $('launchStart').hidden = (!ready && !keyMode && !customMode) || switching || choosingModel
+    $('launchStart').hidden = editing || !ready || choosingModel
     $('launchDesktop').classList.toggle('connecting', choosingModel)
-    $('launchOptions').hidden = (!ready && !keyMode && !customMode) || switching
+    $('launchOptions').hidden = editing || !ready
     $('quickCommand').hidden = !compact || !ready
 
     for (const [id, name] of Object.entries(intentButtons)) {
-      $(id).setAttribute('aria-pressed', String(editing && intent === name))
+      $(id).setAttribute('aria-pressed', String(editing && (name === 'cli' ? cliMode : keyMode)))
     }
-
-    const keyLabels = {
-      openai: 'OpenAI API 密钥',
-      deepseek: 'DeepSeek API 密钥',
-      gemini: 'Gemini API 密钥',
-      anthropic: 'Anthropic API 密钥',
-      openrouter: 'OpenRouter API 密钥',
-      nvidia: 'NVIDIA NIM API 密钥',
+    for (const [id, name] of Object.entries(cliProviderButtons)) {
+      $(id).disabled = busy
+      $(id).setAttribute('aria-pressed', String(cliMode && cliProvider === name))
     }
-    const createKeyLabels = {
-      openai: '创建 OpenAI API 密钥',
-      deepseek: '创建 DeepSeek API 密钥',
-      gemini: '创建 Gemini API 密钥',
-      anthropic: '创建 Anthropic API 密钥',
-      openrouter: '创建 OpenRouter API 密钥',
-      nvidia: '创建 NVIDIA NIM API 密钥',
-    }
-    const keyHints = {
-      openai: 'OpenAI · ' + selectedModel() + ' · api.openai.com',
-      deepseek: t('默认使用 DeepSeek V4.1 Flash。粘贴 DeepSeek 开放平台创建的 API 密钥。'),
-      gemini: 'Gemini · ' + selectedModel() + ' · generativelanguage.googleapis.com',
-      anthropic: 'Anthropic · ' + LAUNCH_MODELS.anthropic + ' · api.anthropic.com',
-      openrouter: 'OpenRouter · ' + LAUNCH_MODELS.openrouter + ' · openrouter.ai',
-      nvidia: 'NVIDIA NIM · ' + LAUNCH_MODELS.nvidia + ' · integrate.api.nvidia.com',
-    }
-    $('launchKeyLabel').textContent = t(keyLabels[provider] || 'OpenAI API 密钥')
-    $('launchCreateKey').textContent = t(createKeyLabels[provider] || '创建 OpenAI API 密钥')
-    $('launchKeyHint').textContent = keyHints[provider] || keyHints.openai
-    $('launchTestNote').textContent =
-      provider === 'anthropic' || provider === 'openrouter'
-        ? t('测试会给主模型发送固定短文本，不含画面或声音。可能产生费用。兼容性测试通过只表示能处理测试请求。')
-        : t('测试只发送内置图片和固定短文本，可能产生 API 费用。兼容性测试通过只表示能处理测试请求。')
     for (const [id, name] of Object.entries(apiProviderButtons)) {
       $(id).setAttribute('aria-pressed', String(keyMode && provider === name))
     }
 
-    $('launchCredentials').hidden = !keyMode
-    $('launchCustomPanel').hidden = !customMode
+    $('launchKeyLabel').textContent = t('密钥')
+    $('launchCreateKey').hidden = Boolean(spec.local || spec.proxy)
+    $('launchCreateKey').textContent = t('获取密钥 ↗')
+    if (spec.cliJump) {
+      $('launchJumpCli').hidden = false
+      $('launchJumpCli').textContent = t(spec.cliJump.label)
+      $('launchJumpCli').onclick = () => {
+        intent = 'cli'
+        cliProvider = spec.cliJump.cli
+        const cliSpec = CLI_PROVIDER_SPECS[cliProvider]
+        if (cliSpec) cliSelectedPreset = cliSpec.presets[0]
+        clearSecrets()
+        resetTest()
+        update()
+        if (cliProvider === 'codex') refreshLaunchCodexStatus()
+        else refreshGenericCliStatus()
+      }
+    } else {
+      $('launchJumpCli').hidden = true
+      $('launchJumpCli').onclick = null
+    }
+
+    const proxyLoopbackKeyless =
+      spec.proxy && (proxyProtocol === 'chat' || proxyProtocol === 'anthropic') && isLoopbackUrl(customBaseDraft)
+    $('launchKey').placeholder = spec.local
+      ? t('本机推理无需 API 密钥（内网可选填）')
+      : proxyLoopbackKeyless
+        ? pick('Optional for 127.0.0.1 / localhost', '本机 127.0.0.1 可留空', 'Opcional para 127.0.0.1 / localhost')
+        : spec.keyPlaceholder || t('粘贴 API 密钥')
+
+    $('launchTestNote').textContent =
+      provider === 'anthropic' || provider === 'openrouter'
+        ? t('测试会给主模型发送固定短文本，不含画面或声音。可能产生费用。兼容性测试通过只表示能处理测试请求。')
+        : t('测试只发送内置图片和固定短文本，可能产生 API 费用。兼容性测试通过只表示能处理测试请求。')
+
     const needsKeyConfirm = renderKeyDetect(keyMode)
-    const needsCustomConfirm = renderCustomKeyDetect(customMode)
-    renderCodexPanel(codexMode)
-    renderLocalModels(localMode)
+    renderCodexPanel(cliMode && cliProvider === 'codex')
+    renderGenericCliPanel(cliMode && cliProvider !== 'codex')
 
     $('rememberRow').hidden = !canPersist
-    $('launchCustomRememberRow').hidden = !canPersist
-    $('launchSaveApiKey').hidden = (!switching && !caps.macOnboarding) || !keyMode
-    $('launchCustomApply').hidden = !customMode
-    $('launchFallbackRow').hidden = !editing || !intent
+    $('launchFallbackRow').hidden = !editing
     $('launchCancelSwitch').hidden = !switching
 
     if (caps.platform === 'darwin') {
       $('rememberRow').title =
-        $('launchLocalRememberRow').title =
         $('launchCodexRememberRow').title =
-        $('launchCustomRememberRow').title =
+        $('launchGenericCliRememberRow').title =
         $('launchUnlock').title =
           t('保存或解锁可能需要允许访问钥匙串。')
     }
 
-    $('launchConnected').hidden = needsKey
+    $('launchConnected').hidden = needsKey || editing
     $('launchReady').hidden = !ready
     $('launchSwitchConnection').hidden = needsKey || compact || switching
     $('launchUnlock').hidden = !locked
@@ -1496,28 +1961,27 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
               ? model.model && model.model !== 'codex'
                 ? 'Codex · ' + model.model
                 : 'Codex'
-              : localPlanner
-                ? pick('Local · ', '本地 · ', 'Local · ') + model.model
-                : model.model
+              : CLI_PROVIDER_SPECS[slot]
+                ? CLI_PROVIDER_SPECS[slot].label + ' · ' + model.model
+                : localPlanner
+                  ? pick('Local · ', '本地 · ', 'Local · ') + model.model
+                  : model.model
         : t('请选择视觉模型')
     const endpoint = ['primary', 'alternate'].includes(slot) ? caps.endpoint : model?.endpoint
-    const customOrigin = hasValidCustomBaseUrl($('launchCustomBaseUrl').value)
-      ? new URL($('launchCustomBaseUrl').value.trim()).origin
-      : t('自定义端点')
     const recipient = needsKey
-      ? customMode
-        ? customOrigin
-        : PROVIDER_LABELS[provider] || 'OpenAI'
+      ? PROVIDER_LABELS[provider] || 'OpenAI'
       : slot === 'deepseek'
         ? 'DeepSeek (' + endpoint + ')'
         : slot === 'gemini'
           ? 'Gemini (' + endpoint + ')'
           : slot === 'codex'
             ? pick('OpenAI (Codex CLI)', 'OpenAI（Codex CLI）', 'OpenAI (Codex CLI)')
-            : model?.ollamaCloud
-              ? 'Ollama Cloud (' + endpoint + ')'
-              : endpoint
-    const canGuide = !switching && (keyMode || customMode || ready)
+            : CLI_PROVIDER_SPECS[slot]
+              ? `${CLI_PROVIDER_SPECS[slot].label} (${endpoint})`
+              : model?.ollamaCloud
+                ? 'Ollama Cloud (' + endpoint + ')'
+                : endpoint
+    const canGuide = !editing && ready
     const displays = Array.isArray(caps.displays) ? caps.displays : []
     if (selectedDisplayId == null && displays.length) {
       try {
@@ -1550,15 +2014,14 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     if (!canGuide) $('launchGuide').checked = false
     else if (wayland && (guideRequired || !waylandPointerRequested)) $('launchGuide').checked = true
     const guideEnabled = canGuide && $('launchGuide').checked
-    const axPlatformReady =
-      !!caps?.axTree?.supported && !switching && (keyMode || customMode || (ready && axSlotSupported(slot, model)))
+    const axPlatformReady = !!caps?.axTree?.supported && !editing && ready && axSlotSupported(slot, model)
     const canAx = axPlatformReady && brain === 'single' && !missingDisplay
     $('launchAxRow').hidden = !axPlatformReady
     if (!canAx) $('launchAx').checked = false
     $('launchAxNote').hidden = !axPlatformReady || brain !== 'dual'
     $('launchAxNote').textContent = axPlatformReady && brain === 'dual' ? axDisclosure(caps, { dual: true }) : ''
     const axEnabled = canAx && $('launchAx').checked
-    const canPolicy = !guideEnabled && !switching && (keyMode || customMode || ready)
+    const canPolicy = !guideEnabled && !editing && ready
     $('launchAskPolicyRow').hidden = !canPolicy
     const canLaunchTurbo = brain !== 'dual' || (slot !== 'valen' && !!caps?.fastDecider)
     const turboOpt = $('launchAskPolicy').querySelector('[value=turbo]')
@@ -1569,7 +2032,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     $('launchPolicyHint').textContent = canPolicy
       ? askPolicyNote(askPolicy, { dual: brain === 'dual', migrated: pref.migrated && askPolicy === pref.policy })
       : ''
-    $('launchDisclosure').hidden = switching || (!ready && !keyMode && !customMode)
+    $('launchDisclosure').hidden = editing || !ready
     const modelLabel = ready ? model?.model || recipient : recipient
     const clickFocusNote = wayland
       ? t('Wayland 指针操作会移动系统光标，无法自动归位，键盘输入已禁用。')
@@ -1578,8 +2041,8 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
         : '实际点击会短暂借用光标并可能切换目标前台窗口。'
     const endpointNote = localPlanner
       ? t('请确认该服务在本机推理，服务本身可能转发数据。')
-      : slot === 'codex'
-        ? pick('Uses your Codex plan.', '使用你的 Codex 账号额度。', 'Usa tu cuota de Codex.')
+      : slot === 'codex' || CLI_PROVIDER_SPECS[slot]
+        ? pick('Uses your signed-in CLI subscription.', '使用已登录的 CLI 订阅额度。', 'Usa la suscripción iniciada en la CLI.')
         : pick('API fees may apply.', '可能计费。', 'Pueden aplicarse cargos de API.')
     const sharesPartials = !axEnabled && currentSpeechPack() === 'zh-en'
     const shared = pick(
@@ -1602,7 +2065,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     ]
       .filter(Boolean)
       .join(' ')
-    if ((ready && endpoint?.startsWith('http:')) || (customMode && customOrigin.startsWith('http:'))) {
+    if (ready && endpoint?.startsWith('http:')) {
       $('launchDisclosure').textContent += ' ' + t('当前连接使用明文 HTTP。')
     }
     $('launchStartLabel').textContent = t(
@@ -1610,46 +2073,33 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     )
     if (!localPlanner && brain === 'dual' && !$('launchOptions').open)
       $('launchDisclosure').textContent += ' ' + dualDisclosure(caps.fastDecider, false)
-    $('launchPrelocateRow').hidden =
-      guideEnabled || axEnabled || switching || (needsKey ? !keyMode || provider !== 'deepseek' : slot !== 'deepseek')
+    $('launchPrelocateRow').hidden = guideEnabled || axEnabled || editing || slot !== 'deepseek'
     if ($('launchPrelocateRow').hidden) $('launchPrelocate').checked = false
 
     const hasKey = !!$('launchKey').value.trim()
-    const localChat = $('launchCustomProtocol').value === 'chat' && isLoopbackUrl($('launchCustomBaseUrl').value)
-    $('launchCustomKey').placeholder = localChat ? pick('Optional', '可选', 'Opcional') : t('粘贴 API 密钥')
-    const customReadyToSend =
-      hasValidCustomBaseUrl($('launchCustomBaseUrl').value) &&
-      !!$('launchCustomModel').value.trim() &&
-      (localChat || !!$('launchCustomKey').value.trim()) &&
-      !needsCustomConfirm
+    const hasModel = !!selectedModel()
+    const validBase = !spec.editableBase || hasValidCustomBaseUrl(activeBaseUrl())
+    const keyReady = Boolean(spec.local || proxyLoopbackKeyless || hasKey)
+    const apiFormReady = hasModel && validBase && keyReady && !needsKeyConfirm
+
     if (missingDisplay) {
       $('launchDisclosure').textContent = en
         ? 'Select a display to continue. Screen sharing is paused.'
         : '请重新选择要共享的屏幕。'
     }
-    $('launchStart').disabled =
-      busy || choosingModel ||
-      missingDisplay ||
-      (!ready && !((keyMode && hasKey && !needsKeyConfirm) || (customMode && customReadyToSend)))
-    $('launchTest').disabled = busy || !hasKey || needsKeyConfirm
-    $('launchSaveApiKey').disabled = busy || !hasKey || needsKeyConfirm
-    $('launchCustomTest').disabled = busy || !customReadyToSend
-    $('launchCustomApply').disabled = busy || !customReadyToSend
+    $('launchStart').disabled = busy || choosingModel || editing || missingDisplay || !ready
+    $('launchTest').disabled = busy || !apiFormReady
+    $('launchSaveApiKey').disabled = busy || !apiFormReady
 
     for (const id of [
       'launchKey',
-      'launchCustomBaseUrl',
-      'launchCustomProtocol',
-      'launchCustomModel',
-      'launchCustomKey',
-      'launchCustomPersist',
-      'launchCustomMore',
+      'launchBaseUrl',
       ...Object.keys(intentButtons),
       ...Object.keys(apiProviderButtons),
       'launchCreateKey',
+      'launchJumpCli',
       'launchPersist',
-      'launchLocalPersist',
-      'launchLocalManual',
+      'launchGenericCliPersist',
       'launchUnlock',
       'launchSwitchConnection',
       'launchFallbackTrial',
@@ -1730,7 +2180,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
   }
 
   function resetTest() {
-    for (const id of ['launchTestResult', 'launchCodexTestResult', 'launchCustomTestResult']) {
+    for (const id of ['launchTestResult', 'launchCodexTestResult', 'launchGenericCliTestResult']) {
       $(id).hidden = true
       $(id).textContent = ''
     }
@@ -1741,17 +2191,19 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     document.body.classList.toggle('starting', visible)
     $('launchSettings').hidden = $('launch').hidden = !visible
     $('home').hidden = visible
-    intent = caps.macOnboarding && page === 'desktop' ? null : 'apikey'
-    $('launchModelId').value = ''
-    provider = 'openai'
+    intent = 'apikey'
+    cliProvider = 'codex'
+    proxyProtocol = 'chat'
+    selectProviderDefaults('openai')
     switching = false
     codexLoginConfirmed = false
     clearSecrets()
+    const defaultRemember = Boolean(caps?.connection?.canPersist)
     $('launchPersist').checked =
-      $('launchLocalPersist').checked =
       $('launchCodexPersist').checked =
-      $('launchCustomPersist').checked =
-      $('launchGuide').checked =
+      $('launchGenericCliPersist').checked =
+        defaultRemember
+    $('launchGuide').checked =
       $('launchPrelocate').checked =
       $('launchAx').checked =
         false
@@ -1768,6 +2220,19 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     $('launchError').hidden = true
     update()
     try {
+      if (payload.provider === 'ollama' || payload.provider === 'lmstudio') {
+        const result = $('launchTestResult')
+        result.dataset.error = 'no'
+        result.textContent = t('正在用内置蓝方块图片验证视觉能力…')
+        result.hidden = false
+        const code = await call('testConnection', payload)
+        if (code !== 'vision') {
+          result.dataset.error = 'yes'
+          result.textContent = probeMessage(code, payload.provider)
+          return
+        }
+        result.hidden = true
+      }
       const next = await call('saveConnection', { ...payload, persist })
       clearSecrets()
       switching = false
@@ -1783,8 +2248,6 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
 
   async function begin(unlock) {
     if (busy) return
-    if (!unlock && !$('launchCredentials').hidden && keyNeedsConfirmation()) return
-    if (!unlock && !$('launchCustomPanel').hidden && customKeyNeedsConfirmation()) return
     busy = true
     const guide = !$('launchGuideRow').hidden && $('launchGuide').checked
     const prelocate = !guide && !$('launchPrelocateRow').hidden && $('launchPrelocate').checked
@@ -1795,35 +2258,15 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     $('launchError').hidden = true
     update()
     try {
-      if (unlock || !$('launchCredentials').hidden || !$('launchCustomPanel').hidden) {
-        const isCustom = !unlock && !$('launchCustomPanel').hidden
-        const next = unlock
-          ? await call('unlockConnection')
-          : await call('saveConnection', {
-              ...(isCustom ? customDraft() : apiDraft()),
-              persist: isCustom ? $('launchCustomPersist').checked : $('launchPersist').checked,
-            })
+      if (unlock) {
+        const next = await call('unlockConnection')
         clearSecrets()
         switching = false
         $('launchGuide').checked = false
         $('launchAx').checked = false
         $('launchAskPolicy').value = preferredAskPolicy()
         connected(next)
-        // Unlocking can reveal a different endpoint. Get fresh consent.
-        const expectedSlot = isCustom
-          ? $('launchCustomProtocol').value === 'chat'
-            ? 'chat'
-            : 'primary'
-          : provider === 'deepseek'
-            ? 'deepseek'
-            : provider === 'gemini'
-              ? 'gemini'
-              : provider === 'anthropic'
-                ? 'anthropic'
-                : provider === 'openrouter' || provider === 'nvidia'
-                  ? 'chat'
-                  : 'primary'
-        if (unlock || next.defaultVisionSlot !== expectedSlot) return
+        return
       }
       const modelSlot = caps.defaultVisionSlot
       if (!modelSlot || selectedDisplayId === '') return
@@ -1906,30 +2349,6 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     resetTest()
     update()
   }
-  $('launchCustomBaseUrl').oninput = () => {
-    // Changing endpoint immediately clears the key input so credentials never cross hosts.
-    $('launchCustomKey').value = ''
-    confirmedCustomKey = false
-    $('launchError').hidden = true
-    resetTest()
-    update()
-  }
-  $('launchCustomProtocol').onchange = () => {
-    $('launchError').hidden = true
-    resetTest()
-    update()
-  }
-  $('launchCustomModel').oninput = () => {
-    $('launchError').hidden = true
-    resetTest()
-    update()
-  }
-  $('launchCustomKey').oninput = () => {
-    confirmedCustomKey = false
-    $('launchError').hidden = true
-    resetTest()
-    update()
-  }
   $('launchCreateKey').onclick = async () => {
     try {
       await call('openApiKeys', provider)
@@ -1939,8 +2358,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     }
   }
   $('launchTest').onclick = async () => {
-    const token = $('launchKey').value.trim()
-    if (busy || !token || keyNeedsConfirmation()) return
+    if (busy || keyNeedsConfirmation()) return
     busy = true
     $('launchError').hidden = true
     const result = $('launchTestResult')
@@ -1949,15 +2367,16 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     result.hidden = false
     update()
     try {
-      const code = await call('testConnection', apiDraft())
-      const ok = code === 'vision' || (code === 'text' && (provider === 'anthropic' || provider === 'openrouter'))
+      const draft = apiDraft()
+      const code = await call('testConnection', draft)
+      const ok = code === 'vision' || code === 'text'
       result.dataset.error = ok ? 'no' : 'yes'
       result.textContent =
         code === 'vision'
-          ? t(switching || caps.macOnboarding ? '图片测试通过。点“应用连接”继续。' : '图片测试通过。可以开启桌面控制。')
+          ? t('图片测试通过。点“应用连接”继续。')
           : ok
-            ? t(switching || caps.macOnboarding ? '主模型已回复。点“应用连接”继续。' : '主模型已回复。可以开启桌面控制。')
-            : probeMessage(code, provider)
+            ? t('主模型已回复。点“应用连接”继续。')
+            : probeMessage(code, draft.provider, draft.protocol)
     } catch (e) {
       result.dataset.error = 'yes'
       result.textContent = connectionMessage(e.message)
@@ -1967,41 +2386,11 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     }
   }
   $('launchSaveApiKey').onclick = () => {
-    if (!$('launchKey').value.trim() || keyNeedsConfirmation()) return
+    if ($('launchSaveApiKey').disabled || keyNeedsConfirmation()) return
     saveInlineConnection(apiDraft(), !$('rememberRow').hidden && $('launchPersist').checked)
   }
-  $('launchCustomTest').onclick = async () => {
-    if (busy || customKeyNeedsConfirmation()) return
-    busy = true
-    $('launchError').hidden = true
-    const result = $('launchCustomTestResult')
-    result.dataset.error = 'no'
-    result.textContent = t('正在测试连接…')
-    result.hidden = false
-    update()
-    try {
-      const draft = customDraft()
-      const code = await call('testConnection', draft)
-      const ok = code === 'vision' || code === 'text'
-      result.dataset.error = ok ? 'no' : 'yes'
-      result.textContent = ok
-        ? t('兼容性测试通过（仅表示能处理测试请求）。确认后即可切换或保存连接。')
-        : probeMessage(code, 'proxy', draft.protocol)
-    } catch (e) {
-      result.dataset.error = 'yes'
-      result.textContent = connectionMessage(e.message)
-    } finally {
-      busy = false
-      update()
-    }
-  }
-  $('launchCustomApply').onclick = () => {
-    if (customKeyNeedsConfirmation()) return
-    saveInlineConnection(customDraft(), !$('launchCustomRememberRow').hidden && $('launchCustomPersist').checked)
-  }
-  $('launchCustomMore').onclick = () => openSettings(null, 'proxy')
 
-  // Codex / ChatGPT account controls
+  // Codex / CLI controls
   $('launchCodexPrepare').onclick = () => runCodexPrepare('direct')
   $('launchCodexMirrorRetry').onclick = () => runCodexPrepare('mirrors')
   $('launchCodexImport').onclick = () => runCodexPrepare('offline')
@@ -2020,8 +2409,12 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
   $('launchCodexPersist').onchange = () => update()
   $('launchCodexApply').onclick = () => applyCodexConnection()
 
+  $('launchGenericCliRefresh').onclick = () => refreshGenericCliStatus()
+  $('launchGenericCliLogin').onclick = () => runGenericCliLogin()
+  $('launchGenericCliTest').onclick = () => runGenericCliTest()
+  $('launchGenericCliApply').onclick = () => applyGenericCliConnection()
+
   $('launchLocalScan').onclick = () => scanLocal()
-  $('launchLocalManual').onclick = () => openSettings(null, 'ollama')
   $('launchUnlock').onclick = () => begin(true)
   $('launchStart').onclick = () => begin(false)
   $('launchSwitchConnection').onclick = () => {
@@ -2029,8 +2422,12 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     clearSecrets()
     resetTest()
     update()
-    if (intent === 'codex') refreshLaunchCodexStatus()
-    else if (intent === 'local') scanLocal()
+    if (intent === 'cli') {
+      if (cliProvider === 'codex') refreshLaunchCodexStatus()
+      else refreshGenericCliStatus()
+    } else if (currentSpec().local) {
+      scanLocal()
+    }
   }
   $('launchCancelSwitch').onclick = () => {
     cancelPendingCodexOps()
@@ -2042,11 +2439,12 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
   }
   $('launchReselectIntent').onclick = () => {
     cancelPendingCodexOps()
-    if (caps.macOnboarding) intent = null
+    intent = 'apikey'
+    selectProviderDefaults('openai')
     clearSecrets()
     resetTest()
     update()
-    $('launchCodex').focus()
+    $('launchKey').focus()
   }
   $('launchFallbackTrial').onclick = openTrial
   $('launchDemo').onclick = $('voiceTry').onclick = $('launchPractice').onclick = (event) => {
@@ -2072,7 +2470,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
         !caps?.defaultVisionSlot && caps?.connection?.source === 'default' && !caps?.connection?.unreadable
       if (!needsKey && !switching) switching = true
       if (intent !== nextIntent) {
-        if (intent === 'codex') cancelPendingCodexOps()
+        cancelPendingCodexOps()
         intent = nextIntent
         codexLoginConfirmed = false
         clearSecrets()
@@ -2082,44 +2480,58 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       } else {
         update()
       }
-      if (nextIntent === 'codex') {
-        refreshLaunchCodexStatus()
-      } else if (nextIntent === 'local') {
-        scanLocal()
-      } else if (nextIntent === 'custom') {
-        $('launchCustomBaseUrl').focus()
+      if (nextIntent === 'cli') {
+        if (cliProvider === 'codex') refreshLaunchCodexStatus()
+        else refreshGenericCliStatus()
       } else {
         $('launchKey').focus()
       }
     }
   }
 
-  for (const [id, name] of Object.entries(apiProviderButtons)) {
+  for (const [id, nextCli] of Object.entries(cliProviderButtons)) {
     $(id).onclick = () => {
-      intent = 'apikey'
-      if (provider !== name) {
-        provider = name
-        // Immediately clear key on provider switch so keys never cross providers.
-        $('launchKey').value = ''
-        confirmedKeyProvider = null
+      intent = 'cli'
+      if (cliProvider !== nextCli) {
+        cancelPendingCodexOps()
+        cliProvider = nextCli
+        const spec = CLI_PROVIDER_SPECS[nextCli]
+        if (spec) {
+          cliSelectedPreset = spec.presets[0]
+          cliCustomModelDraft = ''
+        }
+        genericCliInfo = null
         $('launchError').hidden = true
         resetTest()
         update()
       }
-      $('launchKey').focus()
+      if (nextCli === 'codex') refreshLaunchCodexStatus()
+      else refreshGenericCliStatus()
+    }
+  }
+
+  for (const [id, name] of Object.entries(apiProviderButtons)) {
+    $(id).onclick = () => {
+      const needsKey =
+        !caps?.defaultVisionSlot && caps?.connection?.source === 'default' && !caps?.connection?.unreadable
+      if (!needsKey && !switching) switching = true
+      intent = 'apikey'
+      if (provider !== name) {
+        selectProviderDefaults(name)
+        $('launchError').hidden = true
+        resetTest()
+        update()
+      }
+      if (currentSpec().local) scanLocal()
+      else if (currentSpec().proxy) $('launchBaseUrl').focus()
+      else $('launchKey').focus()
     }
   }
 
   $('launchSettings').onclick = () =>
     openSettings(
       $('launchReady').hidden ? null : caps.defaultVisionSlot,
-      intent === 'codex'
-        ? 'codex'
-        : intent === 'local'
-          ? 'ollama'
-          : intent === 'custom'
-            ? 'proxy'
-            : provider,
+      intent === 'cli' ? cliProvider : provider,
     )
   function openTrial() {
     closeSettings?.()

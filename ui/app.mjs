@@ -33,10 +33,12 @@ import { icons } from './icons.mjs'
 import { ink } from './ink.mjs'
 import { anchors, bounds, canvasControls, perform, setupLab, cancelLab } from './lab.mjs'
 import {
+  API_PROVIDER_SPECS,
   askPolicyNote,
   askPolicyPreference,
   axDisclosure,
   axSlotSupported,
+  CLI_PROVIDER_SPECS,
   codexConnectionError,
   codexPrepareErrorMessage,
   confirmCodexLogin,
@@ -52,7 +54,9 @@ import {
   preferredAskPolicy,
   preferredBrain,
   preferredMoveTakeover,
+  PROXY_PROTOCOL_ENDPOINTS,
   revokeScopeConsent,
+  rewriteProxyEndpointSuffix,
   saveAskPolicy,
   syncDisplayOptions,
 } from './launch.mjs'
@@ -967,18 +971,17 @@ function report(e) {
   render({ phase: 'error', text: e?.message || String(e) })
 }
 
+const EXTRA_SLOTS = ['alternate', 'deepseek', 'gemini', 'valen', 'anthropic', 'chat', 'codex', 'claude-cli', 'agy-cli', 'opencode-cli']
+
 function modeChoice(settings) {
-  if (
-    settings.mode === 'vision' &&
-    ['alternate', 'deepseek', 'gemini', 'valen', 'anthropic', 'chat', 'codex'].includes(settings.modelSlot)
-  )
+  if (settings.mode === 'vision' && EXTRA_SLOTS.includes(settings.modelSlot))
     return settings.modelSlot
   return settings.mode
 }
 
 function visionProfile(choice) {
   if (choice === 'vision') return caps
-  if (['alternate', 'deepseek', 'gemini', 'valen', 'anthropic', 'chat', 'codex'].includes(choice)) return caps[choice]
+  if (EXTRA_SLOTS.includes(choice)) return caps[choice]
 }
 
 function refreshPreset() {
@@ -1241,7 +1244,7 @@ function notice() {
     $('prelocateBox').hidden = true
   }
   const axEndpoint = model
-    ? ['deepseek', 'gemini', 'valen', 'anthropic', 'chat', 'codex'].includes(mode)
+    ? ['deepseek', 'gemini', 'valen', 'anthropic', 'chat', 'codex', 'claude-cli', 'agy-cli', 'opencode-cli'].includes(mode)
       ? model.endpoint
       : caps.endpoint
     : ''
@@ -1275,7 +1278,7 @@ function notice() {
           : '实际点击会短暂借用光标并可能切换目标前台窗口。规划期间移动鼠标不中断任务；随时点击、按键或按 Esc 接管，1 秒内双按 Esc 退出。',
     )
   if (model) {
-    const endpoint = ['deepseek', 'gemini', 'valen', 'anthropic', 'chat', 'codex'].includes(mode)
+    const endpoint = ['deepseek', 'gemini', 'valen', 'anthropic', 'chat', 'codex', 'claude-cli', 'agy-cli', 'opencode-cli'].includes(mode)
       ? model.endpoint
       : caps.endpoint
     const recipient =
@@ -1289,7 +1292,9 @@ function notice() {
               ? 'Valen-Decision (' + endpoint + ')'
               : mode === 'codex'
                 ? pick('OpenAI (Codex CLI)', 'OpenAI（Codex CLI）', 'OpenAI (Codex CLI)')
-                : model.ollamaCloud ? 'Ollama Cloud (' + endpoint + ')' : endpoint
+                : CLI_PROVIDER_SPECS[mode]
+                  ? `${CLI_PROVIDER_SPECS[mode].label} (${endpoint})`
+                  : model.ollamaCloud ? 'Ollama Cloud (' + endpoint + ')' : endpoint
     if (model.textOnly) {
       const data = desktop
         ? en
@@ -3085,8 +3090,9 @@ function refreshModels() {
   const label = (profile) => (profile.textOnly ? 'OCR · ' : pick('Vision · ', '视觉 · ', 'Visión · ')) + profile.model
   primary.textContent = caps.vision ? label(caps) : t('视觉模型')
   if (caps.vision && caps.alternate) primary.after(new Option(label(caps.alternate), 'alternate'))
-  for (const provider of ['valen', 'gemini', 'anthropic', 'chat', 'deepseek', 'codex']) {
+  for (const provider of ['valen', 'gemini', 'anthropic', 'chat', 'deepseek', 'codex', 'claude-cli', 'agy-cli', 'opencode-cli']) {
     const option = $('mode').querySelector('[value=' + provider + ']')
+    if (!option) continue
     option.hidden = option.disabled = !caps[provider]
     if (caps[provider])
       option.textContent =
@@ -3104,7 +3110,9 @@ function refreshModels() {
                 ? (caps.chat.local ? pick('Local · ', '本地 · ', 'Local · ') : 'Chat · ') + caps.chat.model
                 : provider === 'codex'
                   ? caps.codex.model && caps.codex.model !== 'codex' ? 'Codex · ' + caps.codex.model : 'Codex'
-                : t('DeepSeek 视觉') + ' · ' + caps.deepseek.model
+                  : CLI_PROVIDER_SPECS[provider]
+                    ? CLI_PROVIDER_SPECS[provider].label + ' · ' + caps[provider].model
+                    : t('DeepSeek 视觉') + ' · ' + caps.deepseek.model
   }
   const { source, canPersist, unreadable } = caps.connection
   $('unlockConnection').hidden = source !== 'locked'
@@ -3125,14 +3133,14 @@ function refreshModels() {
             ? en
               ? 'This session'
               : '仅本次'
-            : caps.vision || caps.deepseek || caps.gemini || caps.anthropic || caps.chat || caps.codex
+            : caps.vision || caps.deepseek || caps.gemini || caps.anthropic || caps.chat || caps.codex || caps['claude-cli'] || caps['agy-cli'] || caps['opencode-cli']
               ? en
                 ? 'From environment'
                 : '来自环境配置'
               : en
                 ? 'Optional'
                 : '可选'
-  $('persist').checked = false
+  $('persist').checked = Boolean(canPersist)
   $('persist').disabled = !canPersist
   $('clearConnection').hidden = source === 'default' && !unreadable
   $('clearConnection').textContent = source === 'session' ? t('清除临时连接') : t('删除已保存连接')
@@ -3824,9 +3832,24 @@ if (native) {
           $('provider').value = provider
           $('provider').onchange()
           const targetId =
-            { deepseek: 'apiKey', gemini: 'apiKey', anthropic: 'apiKey', openrouter: 'apiKey', nvidia: 'apiKey', openai: 'openaiModel', ollama: 'baseUrl', lmstudio: 'baseUrl', proxy: 'baseUrl', codex: 'modelId' }[
-              provider
-            ] || 'provider'
+            {
+              deepseek: 'apiKey',
+              gemini: 'apiKey',
+              anthropic: 'apiKey',
+              kimi: 'apiKey',
+              glm: 'apiKey',
+              doubao: 'apiKey',
+              openrouter: 'apiKey',
+              nvidia: 'apiKey',
+              openai: 'apiKey',
+              ollama: 'baseUrl',
+              lmstudio: 'baseUrl',
+              proxy: 'baseUrl',
+              codex: 'modelId',
+              'claude-cli': 'modelId',
+              'agy-cli': 'modelId',
+              'opencode-cli': 'modelId',
+            }[provider] || 'provider'
           $(targetId).focus()
         } else {
           $('provider').focus()
@@ -3877,12 +3900,11 @@ if (native) {
     ...OPENAI_MODELS.map((id) => new Option(id === DEFAULT_OPENAI_MODEL ? id + ' · ' + t('推荐') : id, id)),
   )
   function showModelInput() {
-    const openai = $('provider').value === 'openai'
-    const preset = openai && !!$('openaiModel').value
-    $('modelIdLabel').hidden = $('modelId').hidden = $('modelId').disabled = preset
+    $('modelIdLabel').hidden = $('modelId').hidden = $('modelId').disabled = false
   }
   $('openaiModel').onchange = showModelInput
   const localProvider = (provider) => provider === 'ollama' || provider === 'lmstudio'
+  const genericCliProvider = (provider) => Boolean(CLI_PROVIDER_SPECS[provider])
   let verifiedLocalVersion = null
   let confirmedSettingsKeyProvider = null
   let connectionLocked = false
@@ -3894,20 +3916,31 @@ if (native) {
   let settingsCodexConfirmed = false
   let settingsCodexModels = []
   let preferredEffort = 'low'
+  let settingsRegionIndex = 0
+  let settingsSelectedPreset = ''
+  let settingsGenericCliReady = false
+  let settingsGenericCliLoggingIn = false
+  let settingsGenericCliVersion = 0
   const settingsProviderNames = {
     openai: 'OpenAI',
     deepseek: 'DeepSeek',
     gemini: 'Gemini',
     anthropic: 'Anthropic',
+    kimi: 'Moonshot',
+    glm: 'Z.ai',
+    doubao: 'ByteDance',
     openrouter: 'OpenRouter',
     nvidia: 'NVIDIA NIM',
-    proxy: t('自定义服务'),
+    proxy: t('第三方 API 代理'),
   }
   const hasValidCustomBaseUrl = () => isValidCustomBaseUrl($('baseUrl').value)
   function settingsKeyNeedsConfirm() {
     const provider = $('provider').value
     if (provider === 'codex') {
       return !settingsCodexReady || !settingsCodexConfirmed || codexPreparing || codexLoggingIn
+    }
+    if (genericCliProvider(provider)) {
+      return !settingsGenericCliReady || settingsGenericCliLoggingIn
     }
     if (localProvider(provider)) {
       return !!$('apiKey').value.trim() && (!hasValidCustomBaseUrl() || confirmedSettingsKeyProvider !== provider)
@@ -3974,7 +4007,8 @@ if (native) {
         : '此 sk- 前缀可能属于多个服务商。请先确认目标服务商（确认前不会发送密钥）：'
       const actions = document.createElement('div')
       actions.className = 'keyDetectActions'
-      for (const candidate of det.candidates) {
+      const candidates = det.candidates.includes(provider) ? det.candidates : [provider, ...det.candidates]
+      for (const candidate of candidates) {
         const btn = document.createElement('button')
         btn.type = 'button'
         if (candidate === 'proxy') {
@@ -4075,10 +4109,17 @@ if (native) {
   function updateProtocol() {
     const provider = $('provider').value
     const codex = provider === 'codex'
+    const isGenericCli = genericCliProvider(provider)
     const custom = provider === 'proxy'
-    const customChat = custom && $('apiProtocol').value === 'chat'
+    const proto = $('apiProtocol').value
+    const customChat = custom && proto === 'chat'
+    const customAnthropic = custom && proto === 'anthropic'
     if (custom) {
-      const keyless = customChat && isLoopbackUrl($('baseUrl').value)
+      $('baseUrl').placeholder = PROXY_PROTOCOL_ENDPOINTS[proto] || PROXY_PROTOCOL_ENDPOINTS.chat
+      if ($('baseUrl').value.trim()) {
+        $('baseUrl').value = rewriteProxyEndpointSuffix($('baseUrl').value, proto)
+      }
+      const keyless = (customChat || customAnthropic) && isLoopbackUrl($('baseUrl').value)
       $('apiKey').required = !keyless
       $('apiKey').placeholder = keyless ? pick('Optional', '可选', 'Opcional') : t('输入新密钥')
     }
@@ -4086,9 +4127,9 @@ if (native) {
     $('secondLabel').hidden =
       $('secondModel').hidden =
       $('secondModel').disabled =
-        !(provider === 'openai' || (custom && !customChat))
-    const imageTest = ['openai', 'deepseek', 'gemini', 'nvidia', 'proxy'].includes(provider)
-    $('testNote').textContent = codex
+        !(provider === 'openai' || (custom && proto === 'responses'))
+    const imageTest = ['openai', 'deepseek', 'gemini', 'kimi', 'glm', 'doubao', 'nvidia', 'proxy'].includes(provider) || isGenericCli
+    $('testNote').textContent = codex || isGenericCli
       ? t('测试会向 OpenAI 发送内置蓝方块图片和固定短文本，可能消耗 ChatGPT / Codex 账号额度。兼容性测试通过只表示能处理测试请求。')
       : imageTest
         ? t('测试只发送内置图片和固定短文本，可能产生 API 费用。兼容性测试通过只表示能处理测试请求。')
@@ -4362,6 +4403,157 @@ if (native) {
       $('discoverLocal').disabled = false
     }
   }
+  async function refreshSettingsGenericCli() {
+    const provider = $('provider').value
+    if (!genericCliProvider(provider)) return
+    const version = ++settingsGenericCliVersion
+    settingsGenericCliReady = false
+    const statusText = $('genericCliStatusText')
+    const loginBtn = $('genericCliLogin')
+    statusText.dataset.error = 'no'
+    statusText.textContent = t('正在检查本机 CLI 状态…')
+    loginBtn.hidden = true
+    $('genericCliRefresh').disabled = true
+    syncSettingsKeyLock()
+    try {
+      const info = await call('cliStatus', provider)
+      if (version !== settingsGenericCliVersion || $('provider').value !== provider) return
+      const spec = CLI_PROVIDER_SPECS[provider]
+      if (!info?.installed || info.code === 'cliMissing') {
+        statusText.dataset.error = 'yes'
+        statusText.textContent = probeMessage('cliMissing', provider)
+      } else if (!info.loggedIn) {
+        statusText.dataset.error = 'no'
+        const ver = info.cliVersion ? ` ${info.cliVersion}` : ''
+        statusText.textContent = `${spec.label}${ver} · ` + probeMessage(provider === 'opencode-cli' ? 'cliTerminalLogin' : 'cliUnauthenticated', provider)
+        loginBtn.hidden = provider === 'opencode-cli'
+        loginBtn.textContent = t('登录账号')
+      } else {
+        settingsGenericCliReady = true
+        const ver = info.cliVersion ? ` ${info.cliVersion}` : ''
+        const acct = info.accountLabel ? ` · ${info.accountLabel}` : ''
+        statusText.dataset.error = 'no'
+        statusText.textContent = `✓ ${spec.label}${ver}${acct}`
+      }
+    } catch {
+      if (version !== settingsGenericCliVersion || $('provider').value !== provider) return
+      statusText.dataset.error = 'yes'
+      statusText.textContent = probeMessage('network', provider)
+    } finally {
+      if (version === settingsGenericCliVersion) {
+        $('genericCliRefresh').disabled = false
+        syncSettingsKeyLock()
+      }
+    }
+  }
+  $('genericCliRefresh').onclick = () => refreshSettingsGenericCli()
+  $('genericCliLogin').onclick = async () => {
+    const provider = $('provider').value
+    if (!genericCliProvider(provider)) return
+    if (settingsGenericCliLoggingIn) {
+      await call('cliCancelLogin').catch(() => {})
+      return
+    }
+    const version = settingsGenericCliVersion
+    settingsGenericCliLoggingIn = true
+    const statusText = $('genericCliStatusText')
+    statusText.dataset.error = 'no'
+    statusText.textContent = pick('Waiting for CLI sign-in…', '正在等待完成 CLI 登录…', 'Esperando inicio de sesión de la CLI…')
+    $('genericCliLogin').textContent = t('取消登录')
+    $('genericCliRefresh').disabled = true
+    syncSettingsKeyLock()
+    try {
+      const outcome = await call('cliLogin', provider)
+      if (version !== settingsGenericCliVersion || $('provider').value !== provider) return
+      if (outcome?.ok) await refreshSettingsGenericCli()
+      else {
+        statusText.dataset.error = outcome?.code === 'cancelled' ? 'no' : 'yes'
+        statusText.textContent = outcome?.code === 'cancelled' ? t('已取消操作。') : probeMessage(outcome?.code || 'cliUnauthenticated', provider)
+      }
+    } catch (e) {
+      if (version === settingsGenericCliVersion && $('provider').value === provider) {
+        statusText.dataset.error = 'yes'
+        statusText.textContent = connectionMessage(e.message)
+      }
+    } finally {
+      settingsGenericCliLoggingIn = false
+      $('genericCliLogin').textContent = t('登录账号')
+      $('genericCliRefresh').disabled = false
+      syncSettingsKeyLock()
+    }
+  }
+
+  function renderSettingsPresetPills(provider) {
+    const box = $('settingsPresetPills')
+    const apiSpec = API_PROVIDER_SPECS[provider]
+    const cliSpec = CLI_PROVIDER_SPECS[provider]
+    const presets = apiSpec?.presets || cliSpec?.presets || null
+    const allowCustom = apiSpec ? apiSpec.allowCustomModel : Boolean(cliSpec)
+    if (!presets || provider === 'codex') {
+      box.hidden = true
+      box.replaceChildren()
+      return
+    }
+    box.hidden = false
+    const items = allowCustom ? [...presets, '__custom__'] : presets
+    if (!settingsSelectedPreset || (settingsSelectedPreset !== '__custom__' && !presets.includes(settingsSelectedPreset))) {
+      settingsSelectedPreset = presets[0]
+    }
+    const isCustom = allowCustom && settingsSelectedPreset === '__custom__'
+    $('modelId').readOnly = !isCustom
+    if (!isCustom) $('modelId').value = settingsSelectedPreset
+    box.replaceChildren(
+      ...items.map((id) => {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.textContent = id === '__custom__' ? t('自定义') : id
+        btn.setAttribute('aria-pressed', String(settingsSelectedPreset === id))
+        btn.onclick = () => {
+          settingsSelectedPreset = id
+          if (id === '__custom__') {
+            $('modelId').readOnly = false
+            $('modelId').focus()
+          } else {
+            $('modelId').readOnly = true
+            $('modelId').value = id
+          }
+          resetProbe()
+          $('connectionError').hidden = true
+          renderSettingsPresetPills(provider)
+        }
+        return btn
+      }),
+    )
+  }
+
+  function renderSettingsRegions(provider) {
+    const bar = $('settingsRegionBar')
+    const spec = API_PROVIDER_SPECS[provider]
+    if (!spec || spec.proxy || !spec.bases || spec.bases.length <= 1) {
+      bar.hidden = true
+      bar.replaceChildren()
+      return
+    }
+    bar.hidden = false
+    bar.replaceChildren(
+      ...spec.bases.map((b, idx) => {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = 'protoPill'
+        btn.textContent = b.label
+        btn.setAttribute('aria-pressed', String(settingsRegionIndex === idx))
+        btn.onclick = () => {
+          settingsRegionIndex = idx
+          $('baseUrl').value = b.displayUrl
+          resetProbe()
+          $('connectionError').hidden = true
+          renderSettingsRegions(provider)
+        }
+        return btn
+      }),
+    )
+  }
+
   $('localModelList').onchange = () => {
     const opt = $('localModelList').selectedOptions?.[0]
     if (!opt || !opt.value) return
@@ -4373,7 +4565,10 @@ if (native) {
       $('provider').onchange()
     }
     if (nextBaseUrl) $('baseUrl').value = nextBaseUrl
+    settingsSelectedPreset = '__custom__'
+    $('modelId').readOnly = false
     $('modelId').value = nextModel
+    renderSettingsPresetPills($('provider').value)
     $('apiKey').value = ''
     confirmedSettingsKeyProvider = null
     resetProbe()
@@ -4382,44 +4577,42 @@ if (native) {
   }
   $('provider').onchange = () => {
     codexStatusVersion++
+    settingsGenericCliVersion++
     if (guide.dataset.busy) void call('cancelLocalGuide')
     const provider = $('provider').value
-    const openai = provider === 'openai'
     const codex = provider === 'codex'
+    const isGenericCli = genericCliProvider(provider)
+    const isAnyCli = codex || isGenericCli
     if (!codex && codexLoggingIn) call('codexCancelLogin').catch(() => {})
     if (!codex && codexPreparing) call('codexCancelPrepare').catch(() => {})
+    if (!isGenericCli && settingsGenericCliLoggingIn) call('cliCancelLogin').catch(() => {})
     settingsCodexReady = false
     settingsCodexConfirmed = false
+    settingsGenericCliReady = false
+    settingsRegionIndex = 0
+    settingsSelectedPreset = ''
     resetProbe()
     $('connectionError').hidden = true
     confirmedSettingsKeyProvider = null
     const localChat = localProvider(provider)
     const custom = provider === 'proxy'
-    const needsBase = custom || localChat
-    const fixedModel = provider === 'deepseek' ? 'deepseek-flash' : null
-    const defaultModels = {
-      gemini: LAUNCH_MODELS.gemini,
-      anthropic: 'claude-sonnet-4-6',
-      openrouter: 'anthropic/claude-sonnet-4.5',
-      nvidia: LAUNCH_MODELS.nvidia,
-      ollama: 'qwen2.5vl',
-      lmstudio: 'qwen2.5-vl-7b-instruct',
-    }
-    const defaultUrls = {
-      ollama: 'http://127.0.0.1:11434/v1',
-      lmstudio: 'http://127.0.0.1:1234/v1',
-    }
-    $('baseLabel').hidden = $('baseUrl').hidden = $('baseUrl').disabled = !needsBase
-    $('baseUrl').required = needsBase
-    $('baseUrl').value = defaultUrls[provider] || ''
+    const apiSpec = API_PROVIDER_SPECS[provider]
+    const cliSpec = CLI_PROVIDER_SPECS[provider]
+    const showBase = !isAnyCli
+    $('baseLabel').hidden = $('baseUrl').hidden = $('baseUrl').disabled = !showBase
+    $('baseUrl').readOnly = Boolean(apiSpec && !apiSpec.editableBase)
+    $('baseUrl').required = Boolean(custom || localChat)
+    $('baseUrl').value = custom
+      ? ''
+      : apiSpec?.bases?.[0]?.displayUrl || ''
+    renderSettingsRegions(provider)
     $('localDiscoverBox').hidden = !localChat
     $('localDiscoverStatus').textContent = ''
     $('localModelList').hidden = true
     $('localModelList').replaceChildren()
     $('protocolLabel').hidden = $('apiProtocol').hidden = $('apiProtocol').disabled = !custom
-    $('apiProtocol').value = 'responses'
-    $('openaiModelLabel').hidden = $('openaiModel').hidden = $('openaiModel').disabled = !openai
-    $('openaiModel').value = DEFAULT_OPENAI_MODEL
+    $('apiProtocol').value = 'chat'
+    $('openaiModelLabel').hidden = $('openaiModel').hidden = $('openaiModel').disabled = true
     $('codexModels').replaceChildren()
     if (codex) $('modelId').setAttribute('list', 'codexModels')
     else $('modelId').removeAttribute('list')
@@ -4427,41 +4620,43 @@ if (native) {
     $('codexEffortLabel').textContent = pick('Codex reasoning', 'Codex 推理强度', 'Razonamiento de Codex')
     settingsCodexModels = []
     preferredEffort = caps.connection.codexEffort || 'low'
-    $('modelId').value = codex ? caps?.connection?.codexModel || '' : fixedModel || defaultModels[provider] || ''
-    if (codex) updateCodexEffort()
+    const defaultModel = codex
+      ? caps?.connection?.codexModel || ''
+      : apiSpec?.presets?.[0] || cliSpec?.presets?.[0] || ''
+    settingsSelectedPreset = defaultModel
+    $('modelId').value = defaultModel
+    if (codex) {
+      $('modelId').readOnly = false
+      updateCodexEffort()
+    }
+    renderSettingsPresetPills(provider)
     $('customModelHint').hidden = !custom
     $('customModelHint').textContent = pick(
-      'Use your own vision model: enter your server URL and exact model ID. Local Chat Completions servers can leave the API key blank.',
-      '使用自有视觉模型：请输入服务地址和准确的模型 ID。本机 Chat Completions 服务可留空 API 密钥。',
-      'Usa tu propio modelo de visión: introduce la URL y el ID exacto del modelo. Los servidores locales de Chat Completions pueden prescindir de la clave API.',
+      'Use your own vision model: enter your server URL and exact model ID. Local 127.0.0.1 servers can leave the API key blank.',
+      '使用自有视觉模型：请输入服务地址和准确的模型 ID。本机 127.0.0.1 服务可留空 API 密钥。',
+      'Usa tu propio modelo de visión: introduce la URL y el ID exacto del modelo. Los servidores locales 127.0.0.1 pueden prescindir de la clave API.',
     )
-    $('modelId').readOnly = !!fixedModel
     $('modelId').required = !codex
     $('modelId').placeholder = codex ? t('可选（留空使用 Codex 默认视觉模型）') : ''
     showModelInput()
     $('secondModel').value = $('apiKey').value = ''
-    $('apiKeyLabel').hidden = $('apiKey').hidden = $('apiKey').disabled = codex
+    $('apiKeyLabel').hidden = $('apiKey').hidden = $('apiKey').disabled = isAnyCli
     $('codexPanel').hidden = !codex
-    $('apiKey').required = !localChat && !codex
-    $('apiKey').placeholder =
-      openai
-        ? 'sk-…'
-        : provider === 'gemini'
-          ? 'AIza…'
-          : provider === 'anthropic'
-            ? 'sk-ant-…'
-            : provider === 'openrouter'
-              ? 'sk-or-v1-…'
-              : localChat
-                ? t('可选（本机或内网无需密钥）')
-                : t('输入新密钥')
+    $('genericCliPanel').hidden = !isGenericCli
+    $('apiKey').required = !localChat && !isAnyCli
+    $('apiKey').placeholder = localChat
+      ? t('本机推理无需 API 密钥（内网可选填）')
+      : apiSpec?.keyPlaceholder || t('输入新密钥')
     const keyHelpMap = {
-      openai: ['粘贴 OpenAI Platform 上创建的密钥本身（通常以 sk- 开头）。', '创建 OpenAI API 密钥'],
-      deepseek: ['粘贴 DeepSeek 开放平台创建的 API 密钥。', '创建 DeepSeek API 密钥'],
-      gemini: ['粘贴 Google AI Studio 创建的 Gemini API 密钥（通常以 AIza 开头）。', '创建 Gemini API 密钥'],
-      anthropic: ['粘贴 Anthropic Console 创建的 API 密钥（通常以 sk-ant- 开头）。', '创建 Anthropic API 密钥'],
-      openrouter: ['粘贴 OpenRouter 创建的 API 密钥（通常以 sk-or-v1- 开头）。', '创建 OpenRouter API 密钥'],
-      nvidia: ['粘贴 NVIDIA 创建的 API 密钥（通常以 nvapi- 开头）。', '创建 NVIDIA NIM API 密钥'],
+      openai: ['粘贴 OpenAI Platform 上创建的密钥本身（通常以 sk- 开头）。', '获取密钥 ↗'],
+      deepseek: ['粘贴 DeepSeek 开放平台创建的 API 密钥。', '获取密钥 ↗'],
+      gemini: ['粘贴 Google AI Studio 创建的 Gemini API 密钥（通常以 AIza 开头）。', '获取密钥 ↗'],
+      anthropic: ['粘贴 Anthropic Console 创建的 API 密钥（通常以 sk-ant- 开头）。', '获取密钥 ↗'],
+      kimi: ['粘贴 Moonshot 开放平台创建的 API 密钥。', '获取密钥 ↗'],
+      glm: ['粘贴 Z.ai / 智谱开放平台创建的 API 密钥。', '获取密钥 ↗'],
+      doubao: ['粘贴火山方舟 / BytePlus 创建的 API 密钥。', '获取密钥 ↗'],
+      openrouter: ['粘贴 OpenRouter 创建的 API 密钥（通常以 sk-or-v1- 开头）。', '获取密钥 ↗'],
+      nvidia: ['粘贴 NVIDIA 创建的 API 密钥（通常以 nvapi- 开头）。', '获取密钥 ↗'],
     }
     const help = keyHelpMap[provider]
     $('providerKeyHelp').hidden = !help
@@ -4475,6 +4670,7 @@ if (native) {
     renderSettingsKeyDetect()
     updateProtocol()
     if (codex && $('modelHelp').open) refreshCodexStatus()
+    if (isGenericCli && $('modelHelp').open) refreshSettingsGenericCli()
   }
   $('provider').onchange()
   $('apiKey').oninput = () => {
@@ -4496,28 +4692,43 @@ if (native) {
   $('modelHelp').ontoggle = () => {
     if (!$('modelHelp').open) {
       codexStatusVersion++
+      settingsGenericCliVersion++
       $('codexRefresh').disabled = false
+      $('genericCliRefresh').disabled = false
       if (codexLoggingIn) call('codexCancelLogin').catch(() => {})
       if (codexPreparing) call('codexCancelPrepare').catch(() => {})
+      if (settingsGenericCliLoggingIn) call('cliCancelLogin').catch(() => {})
       settingsCodexReady = false
       settingsCodexConfirmed = false
+      settingsGenericCliReady = false
       $('apiKey').value = ''
       confirmedSettingsKeyProvider = null
       resetProbe()
       renderSettingsKeyDetect()
     } else if ($('provider').value === 'codex' && !$('codexRefresh').disabled) {
       refreshCodexStatus()
+    } else if (genericCliProvider($('provider').value) && !$('genericCliRefresh').disabled) {
+      refreshSettingsGenericCli()
     }
   }
   function draft() {
+    const provider = $('provider').value
+    const apiSpec = API_PROVIDER_SPECS[provider]
+    const baseUrl =
+      provider === 'proxy' || localProvider(provider)
+        ? $('baseUrl').value
+        : apiSpec?.bases?.length > 1
+          ? (apiSpec.bases[settingsRegionIndex] || apiSpec.bases[0]).baseUrl
+          : ''
     return {
-      provider: $('provider').value,
-      baseUrl: $('baseUrl').value,
+      provider,
+      baseUrl,
       protocol: $('apiProtocol').value,
       token: $('apiKey').value,
-      model: $('modelId').disabled ? $('openaiModel').value : $('modelId').value,
+      model: $('modelId').value,
       alternate: $('secondModel').value,
-      ...($('provider').value === 'codex' && { effort: $('codexEffort').value }),
+      ...(provider === 'codex' && { effort: $('codexEffort').value }),
+      ...(genericCliProvider(provider) && { effort: 'low' }),
     }
   }
   function lockConnection(disabled) {
