@@ -379,6 +379,139 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   let retriedCanvas = false
   let retriedEffort = false
   let maxTokens = baseBody.max_tokens
+  if (format?.stream && !bounds && !verify) {
+    const sendStream = async (payloadObj) => {
+      try {
+        return await send(url.toString(), {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(payloadObj),
+          redirect: 'error',
+          signal: combined,
+        })
+      } catch (e) {
+        signal?.throwIfAborted()
+        throw Error(e.name === 'TimeoutError' ? '模型 45 秒内没有响应' : '模型连接失败，请检查网络和基础地址')
+      }
+    }
+    const streamBody = { ...baseBody, max_tokens: maxTokens, stream: format.stream !== false }
+    let res = await sendStream(streamBody)
+    signal?.throwIfAborted()
+    if (!res.ok && (res.status === 400 || res.status === 422) && Object.hasOwn(streamBody, 'thinking')) {
+      const { thinking: _omit, ...withoutThinking } = streamBody
+      res = await sendStream(withoutThinking)
+      signal?.throwIfAborted()
+    }
+    if (!res.ok) throw Error('模型请求失败 (HTTP ' + res.status + ')，请检查模型名称、权限和额度')
+    const ctype = (res.headers.get('content-type') || '').toLowerCase()
+    let contentFallback = ''
+    let earlyFired = false
+    const tryFireEarly = (raw) => {
+      if (earlyFired || typeof format.onEarlyStep !== 'function') return
+      const keyIdx = raw.indexOf('"actions"')
+      if (keyIdx < 0) return
+      const openArr = raw.indexOf('[', keyIdx)
+      if (openArr < 0) return
+      const openObj = raw.indexOf('{', openArr)
+      if (openObj < 0) return
+      let depth = 0,
+        inStr = false,
+        esc = false
+      for (let i = openObj; i < raw.length; i++) {
+        const ch = raw[i]
+        if (esc) {
+          esc = false
+          continue
+        }
+        if (ch === '\\') {
+          esc = true
+          continue
+        }
+        if (ch === '"') {
+          inStr = !inStr
+          continue
+        }
+        if (inStr) continue
+        if (ch === '{') depth++
+        else if (ch === '}' && --depth === 0) {
+          earlyFired = true
+          try {
+            format.onEarlyStep(JSON.parse(raw.slice(openObj, i + 1)))
+          } catch {}
+          return
+        }
+      }
+    }
+    const consumeBufferedJson = (rawText) => {
+      let parsed
+      try {
+        parsed = JSON.parse(rawText)
+      } catch {
+        return
+      }
+      const msg = parsed?.choices?.[0]?.message
+      if (typeof msg?.content === 'string') {
+        contentFallback = msg.content
+        tryFireEarly(contentFallback)
+      }
+    }
+    let sawSse = false
+    const consumeSseLine = (line) => {
+      if (!line.startsWith('data:')) return
+      sawSse = true
+      const payload = line.slice(5).trim()
+      if (!payload || payload === '[DONE]') return
+      let ev
+      try {
+        ev = JSON.parse(payload)
+      } catch {
+        return
+      }
+      const text = ev?.choices?.[0]?.delta?.content
+      if (typeof text === 'string') {
+        contentFallback += text
+        tryFireEarly(contentFallback)
+      }
+    }
+    try {
+      if (ctype.includes('application/json') || format.stream === false || !res.body?.getReader) {
+        consumeBufferedJson(await res.text())
+      } else {
+        const reader = res.body.getReader()
+        const dec = new TextDecoder()
+        let buf = '',
+          rawAll = ''
+        try {
+          while (true) {
+            const { value, done } = await reader.read()
+            if (done) break
+            const chunk = dec.decode(value, { stream: true })
+            rawAll += chunk
+            buf += chunk
+            let nl
+            while ((nl = buf.indexOf('\n')) >= 0) {
+              const line = buf.slice(0, nl).trim()
+              buf = buf.slice(nl + 1)
+              consumeSseLine(line)
+            }
+          }
+          const tail = dec.decode()
+          rawAll += tail
+          buf += tail
+          if (buf.trim()) consumeSseLine(buf.trim())
+        } finally {
+          reader.releaseLock()
+        }
+        if (!sawSse && rawAll.trim().startsWith('{')) consumeBufferedJson(rawAll)
+      }
+    } catch (e) {
+      signal?.throwIfAborted()
+      throw Error(e.name === 'TimeoutError' ? '模型 45 秒内没有响应' : '模型连接失败，请检查网络和基础地址')
+    }
+    signal?.throwIfAborted()
+    if (!contentFallback.trim()) throw Error('模型没有完成响应')
+    return format.decode(contentFallback)
+  }
   let buffered = Boolean(format)
   let retriedLength = false
   for (;;) {

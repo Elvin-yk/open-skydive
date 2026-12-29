@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { chromium } from 'playwright-core'
 import { decodePlan, extractJsonObject, InvalidPlan, visualPlanner } from '../tools/visual/plan.mjs'
-import { batchBoundary, buildRoiComparison, changed, encode, sample } from '../tools/visual/view.mjs'
+import { batchBoundary, buildRoiComparison, changed, createWatch, encode, sample } from '../tools/visual/view.mjs'
 import { runVisualTask } from '../tools/visual/runner.mjs'
 
 test('extractJsonObject and decodePlan handle fences, edge pixels, action prefixes and skill+click pairs', () => {
@@ -82,28 +82,42 @@ test('visualPlanner enforces fixed per-model reasoning configs and folds multi-t
     },
   ]
 
-  // 1. DeepSeek: fixed thinking.type === 'disabled', no reasoning_effort, <=2 images
-  let dsBody
+  // 1. DeepSeek: SSE streaming json_object with thinking.type === 'disabled', onEarlyStep callback, append-only history, <=2 images
+  let dsBody, earlyStep
   const dsPlan = visualPlanner({
     config: { chatUrl: 'http://127.0.0.1:9999/v1/chat/completions', chatKey: '', chatModel: 'deepseek-v4.1-flash-1214-official' },
     slot: 'chat',
     send: async (_url, init) => {
       dsBody = JSON.parse(init.body)
-      return new Response(
-        JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: '{"check":"ok","memory":"m","actions":[{"name":"click","x":576,"y":360}]}' } }] }),
-        { status: 200, headers: { 'content-type': 'application/json' } },
-      )
+      const sse = [
+        'data: ' + JSON.stringify({ choices: [{ delta: { content: '{"check":"ok","memory":"m3","actions":[{"name":"click","x":576,"y":360}' } }] }),
+        'data: ' + JSON.stringify({ choices: [{ delta: { content: ']}' } }] }),
+        'data: [DONE]',
+      ].join('\n') + '\n'
+      return new Response(sse, { status: 200, headers: { 'content-type': 'text/event-stream' } })
     },
   })
-  await dsPlan({
+  const dsRes = await dsPlan({
     context: { turn: 3, goal: 'Test DS', elapsedMs: 500 },
     turns: sampleTurns,
     image: 'data:image/jpeg;base64,AA==',
     size: { width: 1152, height: 720 },
     signal: AbortSignal.timeout(5000),
+    onEarlyStep: (s) => {
+      earlyStep = s
+    },
   })
   assert.deepEqual(dsBody.thinking, { type: 'disabled' })
   assert.equal(dsBody.reasoning_effort, undefined)
+  assert.deepEqual(dsBody.response_format, { type: 'json_object' })
+  assert.equal(dsBody.stream, true)
+  assert.deepEqual(
+    dsBody.messages.map((m) => m.role),
+    ['system', 'user', 'assistant', 'user', 'assistant', 'user'],
+  )
+  assert.deepEqual(earlyStep, { name: 'click', x: 500, y: 500 })
+  assert.deepEqual(dsRes.steps, [{ name: 'click', x: 500, y: 500 }])
+  assert.equal(dsRes.memory, 'm3')
   const dsImages = dsBody.messages.flatMap((m) => (Array.isArray(m.content) ? m.content.filter((p) => p.type === 'image_url') : []))
   assert.equal(dsImages.length, 2)
 
@@ -466,4 +480,52 @@ test('runVisualTask permits multi-checkout same-coordinate clicks while catching
     await browser.close()
     server.close()
   }
+})
+
+test('createWatch supports padded safety rings with video flicker masking and quiet heartbeat rechecks', async () => {
+  const W = 288,
+    H = 180
+  const makeFrame = (mutate) => {
+    const pixels = new Uint8Array(W * H).fill(100)
+    if (mutate) mutate(pixels)
+    return { pixels }
+  }
+  const watch = createWatch()
+
+  // 1. Quiet screen wakes at first heartbeatSchedule slice with reason === 'recheck'
+  const base = makeFrame()
+  const quietOut = await watch(
+    base,
+    { name: 'wait', region: [400, 400, 500, 500], timeoutMs: 2000 },
+    async () => base,
+    AbortSignal.timeout(3000),
+    { padMargin: 42, heartbeatSchedule: [120, 400] },
+  )
+  assert.equal(quietOut.reason, 'recheck')
+
+  // 2. Flickering pixels in padded outer ring at tick 1 are masked out; static pixel changing at tick 2 wakes immediately with 'change'
+  let tick = 0
+  const ringOut = await watch(
+    base,
+    { name: 'wait', region: [400, 400, 500, 500], timeoutMs: 2000 },
+    async () => {
+      tick++
+      return makeFrame((px) => {
+        // Left padded strip x in [365..395] (~px 105..113) flickers continuously every tick (>3.5% of padded area)
+        for (let y = 72; y < 92; y++) {
+          for (let x = 105; x < 114; x++) px[y * W + x] = tick % 2 ? 220 : 100
+        }
+        // At tick 3, a static label 20 units below nominal box (y ~ 520 -> py 94..95) changes away from the masked video block
+        if (tick >= 3) {
+          for (let y = 94; y <= 95; y++) {
+            for (let x = 122; x < 130; x++) px[y * W + x] = 200
+          }
+        }
+      })
+    },
+    AbortSignal.timeout(3000),
+    { padMargin: 42, heartbeatSchedule: [1500] },
+  )
+  assert.equal(ringOut.reason, 'change')
+  assert.ok(tick >= 3)
 })

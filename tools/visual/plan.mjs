@@ -52,7 +52,7 @@ export function extractJsonObject(text) {
 function envelope(text) {
   const parsed = extractJsonObject(text)
   if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.actions))
-    throw new InvalidPlan('Provide a JSON object with {"check":"...","memory":"...","actions":[...]}.')
+    throw new InvalidPlan('Provide a JSON object with actions.')
   return parsed
 }
 
@@ -199,10 +199,11 @@ export function decodePlan(text, controls, pixels) {
     steps.length = n
   }
   const cleanMemory = memory != null ? compact(memory, 600) : ''
+  const receipts = steps.map((s) => formatReceipt(s, pixels, Boolean(pixels)))
   const assistantText = JSON.stringify({
     check,
     memory: cleanMemory,
-    actions: steps.map((s) => formatReceipt(s, pixels, Boolean(pixels))),
+    actions: receipts,
   })
   return { steps, check, memory: cleanMemory, assistantText }
 }
@@ -217,7 +218,7 @@ const operatingRules = [
     '); type {text} (single line); wait {watchUntil,region:[left,top,right,bottom],timeoutMs}; done {text} (ONLY when every Goal requirement is visibly confirmed and settled). When inputConstraints is provided, use ONLY keys in inputConstraints.allowedKeys (plus pointer actions when targets exist) and never emit wait—act immediately on every turn because the live scene advances continuously during inference (use frame-to-frame motion and lastDecisionMs to lead moving targets).',
   'Condition gate & pre-wait preparation: NEVER submit, transmit, trigger, or confirm a downstream action before its visual trigger condition is clearly met on screen. BEFORE entering wait: (1) inspect any Pending / Orders / Bookings tab to cancel pre-existing conflicting working orders on the target symbol/slot that could fill during the wait (and check current position/holdings so total quantity never exceeds Goal), and (2) pre-stage standby focus on the target control for instant 1-click execution on wake. When wait is available and a trigger, responder reply, availability change (R/W -> A), or monitoring deadline (e.g. watching chat until a specified timer/clock mark) is still pending, emit wait alone with watchUntil, a tightly bounded [left,top,right,bottom] region around ONLY the status/table/chat text (NEVER cover live video, clocks or full screen), and timeoutMs (15000..60000).',
   'Minimal-intervention boundary: ONLY cancel pre-existing open orders or bookings that directly conflict with Goal’s price, quantity, or time-window constraints (such as an old booking being replaced or a working buy order that could overfill). NEVER cancel a pending notification or request waiting on a person’s reply; NEVER stop, mute, or clear a background cue/track/item that Goal asks to leave running underneath; NEVER turn off a global master switch when only one item or mode needs bypassing/editing (for imminent arming deadlines check BOTH "Skip delay" and "Bypass open sensors" in the card overflow menu ⋮; for mode-specific sensor edits open the item row itself, configure only the target mode, and click Save; never re-click a checkbox already marked ✓).',
-  'Standby focus, viewport clipping & post-trigger freshness: (1) In cue/playlist tables with a master trigger bar (e.g. GO / Play / Execute), clicking row text often only highlights the row blue while the master bar’s standby indicator/arrow still arms another cue—click the leftmost playhead/standby arrow gutter column of the target row (or double-click) and verify the master trigger bar shows the target item in standby before waiting or firing. (2) When newly arrived bottom messages, moderation rows, or form buttons are clipped at the bottom edge of a scrollable pane, scroll down inside that pane (dy: 300..420) so the full action buttons appear in one scroll before clicking. (3) Open direct availability/detail links inside notification bells or alert cards instead of running redundant top-bar searches; on availability grids, wait directly on R/W rows until they turn A, add all requested nights/items to cart, and complete payment (if a payment method fails authorization, switch the payment method dropdown to the alternate method and fill its visible practice/account details). (4) Always verify time-sensitive state AFTER the trigger fires: when paging a team’s primary on-call person, open Schedules after the trigger to find the named individual marked "[Now]" and page/renotify that named person’s individual row directly (not a generic team/policy row), then wait (timeoutMs 60000) on their Pending badge while the incident is live.',
+  'Standby focus, viewport clipping & post-trigger freshness: (1) In cue/playlist tables with a master trigger bar (e.g. GO / Play / Execute), distinguish an actively playing background cue (green active/elapsed indicator) from the next cue armed in standby (standby arrow/label in the master trigger bar). Clicking row text often only highlights the row while standby stays on another cue—click the leftmost standby gutter column (or double-click) to arm the target cue, and once the master trigger bar or standby arrow already shows the target cue armed, STOP clicking the row and emit wait on the stage/status feed until the trigger occurs. (2) When newly arrived bottom messages, moderation rows, or form buttons are clipped at the bottom edge of a scrollable pane, place (x, y) near the middle of the scrollable message/list body (never on a fixed footer or input bar) and scroll down (dy: 320..420) so the full action buttons appear before clicking. (3) Open direct availability/detail links inside notification bells or alert cards instead of running redundant top-bar searches; on availability grids, wait directly on R/W/Not-Open rows until they turn Available, add all requested nights/items to cart, and complete payment (if a payment method fails authorization, switch the payment method dropdown to the alternate method and fill its visible practice/account details). (4) Always verify time-sensitive state AFTER the trigger fires: when paging a team’s primary on-call person, open Schedules after the trigger to find the named individual marked "[Now]" and page/renotify that named person’s individual row directly (not a generic team/policy row), then wait (timeoutMs 60000) on their Pending badge while the incident is live.',
   'Batching & continuous interaction: Batch 1 to 6 predictable steps on the SAME static view (fill visible fields, check unchecked boxes, click Continue/Save), stopping the batch whenever an action opens/picks a dropdown, opens/closes a modal, scrolls, submits or switches tabs. When inputConstraints is present: batch complete rotation/shift taps plus fire/drop key in one turn (up to 10 keys; use ArrowUp to fire when Space is absent); emit 1 perpendicular turn key at a time for continuous steering; for hotkey+mouse skill assignment, NEVER click static sidebar/toolbar icons—pair 1 skill hotkey + 1 click directly on a moving sprite [{"name":"type","text":"..."},{"name":"click","x":...,"y":...}], sealing unguarded lethal cliff drops on Turn 1 and triggering horizontal wall-clearing skills right at the vertical obstacle base.',
 ]
 
@@ -264,7 +265,9 @@ export function visualPlanner({ config, slot, send }) {
     signal,
     checking,
     temperature = 0,
+    onEarlyStep,
   }) => {
+    const useFastStream = isDeepSeek && !checking
     const coordRule = usePixels
       ? `Screenshot resolution is ${size.width} x ${size.height} pixels. Express every point (x, y) and region [left, top, right, bottom] in integer pixel coordinates on this ${size.width}x${size.height} image (x in 0..${size.width} from left, y in 0..${size.height} from top).`
       : 'Express every point (x, y) and region [left, top, right, bottom] in integer 0..1000 coordinates relative to the full latest image (0,0 top-left; 1000,1000 bottom-right).'
@@ -315,6 +318,15 @@ export function visualPlanner({ config, slot, send }) {
     const format = {
       instructions,
       turns: checking ? undefined : turns,
+      stream: useFastStream,
+      onEarlyStep:
+        useFastStream && onEarlyStep
+          ? (rawStep) => {
+              try {
+                onEarlyStep(normalize(rawStep, controls, usePixels ? size : undefined))
+              } catch {}
+            }
+          : undefined,
       context: payloadContext,
       reference,
       referenceLabel,

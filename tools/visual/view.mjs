@@ -166,20 +166,97 @@ export function batchBoundary(initial, previous, latest, action, anchor) {
 
 export function createWatch() {
   let rapid = 0
-  return async (before, action, sampleFrame, signal) => {
+  let quietHeartbeats = 0
+  let lastRegionKey = ''
+  let lastRecheckAt = 0
+  return async (before, action, sampleFrame, signal, options = {}) => {
     const start = performance.now()
+    const regionKey = Array.isArray(action.region) ? action.region.join(',') : ''
+    if (regionKey !== lastRegionKey || start - lastRecheckAt > 6000) quietHeartbeats = 0
+    lastRegionKey = regionKey
     let frame = before
-    const deadline = start + (action.timeoutMs ?? action.ms ?? 5000)
+    const fullTimeout = action.timeoutMs ?? action.ms ?? 5000
+    const schedule = options.heartbeatSchedule
+    const sliceLimit = Array.isArray(schedule) && schedule.length
+      ? Math.min(fullTimeout, schedule[Math.min(quietHeartbeats, schedule.length - 1)])
+      : fullTimeout
+    const deadline = start + sliceLimit
     const interval = rapid >= 3 ? 2400 : rapid >= 2 ? 1500 : 160
+    const pad = Number.isFinite(options.padMargin) ? options.padMargin : 0
+    const paddedRegion =
+      pad > 0 && Array.isArray(action.region)
+        ? [
+            Math.max(0, action.region[0] - pad),
+            Math.max(0, action.region[1] - pad),
+            Math.min(1000, action.region[2] + pad),
+            Math.min(1000, action.region[3] + pad),
+          ]
+        : null
+    let flickerMask = null
+    let tick = 0
+
+    const staticRingChanged = (prev, cur, region, mask) => {
+      const [l, t, r, b] = region
+      const left = Math.max(0, Math.min(width - 1, Math.floor((l * width) / 1000))),
+        right = Math.max(left + 1, Math.min(width, Math.ceil((r * width) / 1000)))
+      const top = Math.max(0, Math.min(height - 1, Math.floor((t * height) / 1000))),
+        bottom = Math.max(top + 1, Math.min(height, Math.ceil((b * height) / 1000)))
+      let hits = 0
+      for (let y = top; y < bottom; y++) {
+        for (let x = left; x < right; x++) {
+          const i = y * width + x
+          if (mask && mask[i]) continue
+          if (Math.abs(prev.pixels[i] - cur.pixels[i]) >= 19 && ++hits >= 8) return true
+        }
+      }
+      return false
+    }
+
     do {
       await delay(Math.max(1, Math.min(interval, deadline - performance.now())), undefined, { signal })
       frame = await sampleFrame()
-      if (action.region && changed(before, frame, action.region) > 0.01) {
-        rapid = performance.now() - start < 500 ? rapid + 1 : 0
-        return { frame, reason: 'change' }
+      tick++
+      if (action.region) {
+        const innerDelta = changed(before, frame, action.region, 18)
+        if (innerDelta > 0.008) {
+          rapid = performance.now() - start < 500 ? rapid + 1 : 0
+          quietHeartbeats = 0
+          return { frame, reason: 'change' }
+        }
+        if (paddedRegion) {
+          if (tick === 1) {
+            // Mask out animated video/clock blocks (4px radius) already flickering at t=160ms in the outer ring.
+            if (changed(before, frame, paddedRegion, 16) > 0.025) {
+              flickerMask = new Uint8Array(width * height)
+              for (let y = 0; y < height; y++) {
+                for (let x = 0; x < width; x++) {
+                  if (Math.abs(before.pixels[y * width + x] - frame.pixels[y * width + x]) >= 15) {
+                    const y0 = Math.max(0, y - 4),
+                      y1 = Math.min(height - 1, y + 4)
+                    const x0 = Math.max(0, x - 4),
+                      x1 = Math.min(width - 1, x + 4)
+                    for (let yy = y0; yy <= y1; yy++) {
+                      for (let xx = x0; xx <= x1; xx++) flickerMask[yy * width + xx] = 1
+                    }
+                  }
+                }
+              }
+            }
+          } else if (staticRingChanged(before, frame, paddedRegion, flickerMask)) {
+            rapid = 0
+            quietHeartbeats = 0
+            return { frame, reason: 'change' }
+          }
+        }
       }
     } while (performance.now() < deadline)
     rapid = 0
+    if (sliceLimit < fullTimeout) {
+      quietHeartbeats++
+      lastRecheckAt = performance.now()
+      return { frame, reason: 'recheck' }
+    }
+    quietHeartbeats = 0
     return { frame, reason: 'timeout' }
   }
 }

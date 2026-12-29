@@ -3,6 +3,8 @@ import { InvalidPlan, summarizeTurn, visualPlanner } from './plan.mjs'
 import { boxAround, buildRoiComparison, changed, createWatch, encode, sample } from './view.mjs'
 import { execute } from './input.mjs'
 import { selectModel } from '../../desktop/config.mjs'
+import { isDeepSeekVisionModel } from '../../desktop/chat-vision.mjs'
+import { toPoint } from '../../src/actions.mjs'
 
 function actionProgressed(before, after, batch) {
   if (!before || !after) return true
@@ -33,7 +35,9 @@ export async function runVisualTask({
   const rect = { x: 0, y: 0, ...page.viewportSize() }
   if (!rect.width || !rect.height) throw Error('Expected a fixed viewport')
   const plan = visualPlanner({ config, slot, send })
-  const usePixels = slot === 'chat' && Boolean(selectModel(config, slot).model)
+  const modelName = selectModel(config, slot).model
+  const usePixels = slot === 'chat' && Boolean(modelName)
+  const isDeepSeek = slot === 'chat' && isDeepSeekVisionModel(modelName)
   let navigated = false
   const abort = () => {
     navigated = true
@@ -93,8 +97,8 @@ export async function runVisualTask({
     episodeLog.push(line)
     if (episodeLog.length > 42) episodeLog.splice(2, 1)
   }
-  const recordDialogue = (userText, assistantText) => {
-    dialogue.push({ userText, assistantText })
+  const recordDialogue = (res) => {
+    dialogue.push({ userText: res.userText, assistantText: res.assistantText })
     if (dialogue.length > 10) dialogue.splice(0, 4)
   }
   const forbidSpot = (action, ttl = 2) => {
@@ -125,8 +129,12 @@ export async function runVisualTask({
       // attach ONLY on (1) wait wakeup or (2) subtle/ambiguous GUI change (<1.8% or !lastProgressed).
       // Ordinary transitions and live action canvases send 1 image for maximum single-frame speed.
       let roiRef, roiLabel
-      const wokeFromWatch = Boolean(feedback?.watch && watchReferenceFrame)
-      const subtleGuiChange = Boolean(prevFrame && !controls && (globalChange < 0.018 || !lastProgressed))
+      const wokeFromWatch = Boolean(
+        feedback?.watch && watchReferenceFrame && (feedback.reason === 'change' || globalChange >= 0.0015),
+      )
+      const subtleGuiChange = Boolean(
+        prevFrame && !controls && !feedback?.watch && (globalChange < 0.018 || !lastProgressed),
+      )
       if (wokeFromWatch || subtleGuiChange) {
         const baseFrame = wokeFromWatch ? watchReferenceFrame : prevFrame
         const roi = await buildRoiComparison(
@@ -158,6 +166,7 @@ export async function runVisualTask({
       log('frame', { id, bytes: Math.floor((image.length - 23) * 0.75) }, frame.png)
       const start = now()
       let result
+      let earlyPreMove
       try {
         result = await plan({
           context,
@@ -169,9 +178,24 @@ export async function runVisualTask({
           controls,
           signal,
           temperature,
+          onEarlyStep:
+            isDeepSeek && !synchronize
+              ? (step0) => {
+                  if (
+                    step0?.x != null &&
+                    step0?.y != null &&
+                    ['click', 'doubleClick', 'rightClick', 'move'].includes(step0.name)
+                  ) {
+                    const pt = toPoint(step0, rect)
+                    earlyPreMove = page.mouse.move(pt.x, pt.y).catch(() => {})
+                  }
+                }
+              : undefined,
         })
+        if (earlyPreMove) await earlyPreMove
         invalidStreak = 0
       } catch (error) {
+        if (earlyPreMove) await earlyPreMove
         signal.throwIfAborted()
         if (!(error instanceof InvalidPlan) && !/没有完成响应|没有返回有效的 JSON/.test(error.message)) throw error
         log('invalid-plan', { id, reason: error.message })
@@ -199,8 +223,9 @@ export async function runVisualTask({
             await delay(900, undefined, { signal })
             return end('done', first.text)
           }
-          recordDialogue(result.userText, result.assistantText)
-          lastOutcome = `#${id}: done rejected (no new action since previous audit)`
+          const summary = `#${id}: done rejected (no new action since previous audit)`
+          recordDialogue(result)
+          lastOutcome = summary
           feedback = {
             rejectedCompletion: true,
             reason:
@@ -236,7 +261,7 @@ export async function runVisualTask({
         failedDone = { inputs, frame: latest, missing: verdict.missing || 'Unverified requirement', repeats: 0 }
         const summary = `#${id}: done rejected (${failedDone.missing})`
         recordLog(summary)
-        recordDialogue(result.userText, result.assistantText)
+        recordDialogue(result)
         lastOutcome = summary
         feedback = {
           rejectedCompletion: true,
@@ -253,15 +278,21 @@ export async function runVisualTask({
         watchReference ??= image
         watchReferenceFrame = frame
         lastWatchRegion = first.region
-        recordDialogue(result.userText, result.assistantText)
         const t = now()
-        const outcome = await watch(frame, first, capture, signal)
+        const outcome = await watch(
+          frame,
+          first,
+          capture,
+          signal,
+          isDeepSeek ? { padMargin: 42, heartbeatSchedule: [6000, 10000, 16000, 24000] } : undefined,
+        )
         wake = outcome.frame
         if (failedDone) failedDone.region = first.region
         const elapsed = now() - t
         feedback = { watch: first.watchUntil, reason: outcome.reason, elapsedMs: elapsed }
         const summary = summarizeTurn(id, [first], size, usePixels, `${outcome.reason} ${elapsed}ms`)
         recordLog(summary)
+        recordDialogue(result)
         lastOutcome = summary
         log('watch', { id, ...feedback })
         continue
@@ -310,8 +341,9 @@ export async function runVisualTask({
           forbidSpot(first, 2)
           if (isTwoCycle && prev) forbidSpot(prev, 2)
           log('repeat', { id, ...(isTwoCycle ? { cycle: true } : {}) })
-          recordDialogue(result.userText, result.assistantText)
-          lastOutcome = `#${id}: blocked repeat (zero UI change or modal toggle)`
+          const summary = `#${id}: blocked repeat (zero UI change or modal toggle)`
+          recordDialogue(result)
+          lastOutcome = summary
           const cleanForbidden = forbiddenSpots.slice(-4).map(({ name, x, y }) => ({ name, x, y }))
           feedback = {
             repeated: true,
@@ -351,7 +383,7 @@ export async function runVisualTask({
           log('input', { id, action })
         },
       })
-      recordDialogue(result.userText, result.assistantText)
+      recordDialogue(result)
       if (dispatched.length) {
         const summary = summarizeTurn(
           id,
