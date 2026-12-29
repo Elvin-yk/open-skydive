@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { chromium } from 'playwright-core'
-import { decodePlan, extractJsonObject } from '../tools/visual/plan.mjs'
+import { decodePlan, extractJsonObject, InvalidPlan, visualPlanner } from '../tools/visual/plan.mjs'
 import { batchBoundary, changed, encode, sample } from '../tools/visual/view.mjs'
 import { runVisualTask } from '../tools/visual/runner.mjs'
 
@@ -50,11 +50,47 @@ test('extractJsonObject and decodePlan handle fences, edge pixels, action prefix
   )
   assert.equal(manyKeys.steps.length, 10)
 
+  assert.deepEqual(
+    decodePlan(
+      JSON.stringify({ actions: [{ name: 'press', key: 'ArrowLeft' }, { name: 'ArrowUp' }, { name: 'key', text: 'right' }] }),
+      new Set(['ArrowLeft', 'ArrowUp', 'ArrowRight']),
+    ).steps,
+    [{ name: 'key', key: 'left' }, { name: 'key', key: 'up' }, { name: 'key', key: 'right' }],
+  )
+  assert.deepEqual(
+    decodePlan(JSON.stringify({ actions: [{ name: 'scroll', x: 500, y: 500, dy: 2400 }, { name: 'scroll', x: 500, y: 500, dy: 0 }] })).steps,
+    [{ name: 'scroll', x: 500, y: 500, dy: 1000 }, { name: 'scroll', x: 500, y: 500, dy: 320 }],
+  )
+  assert.throws(() => decodePlan(JSON.stringify({ actions: [{ name: 'tap', x: 100, y: 100 }] })), InvalidPlan)
+
   // Game controls forbid standalone wait so real-time games never stall watching sprites die.
   assert.throws(
     () => decodePlan(JSON.stringify({ actions: [{ name: 'wait', region: [0, 0, 500, 500], timeoutMs: 2000 }] }), pingusControls),
     /Do not emit wait in a live game/,
   )
+})
+
+test('visualPlanner retries transient HTTP 500 responses before succeeding', async () => {
+  let calls = 0
+  const plan = visualPlanner({
+    config: { chatUrl: 'http://127.0.0.1:9999/v1/chat/completions', chatKey: '', chatModel: 'deepseek-v4.1-flash-1214-official' },
+    slot: 'chat',
+    send: async () => {
+      if (++calls === 1) return new Response(JSON.stringify({ error: { message: 'upstream error' } }), { status: 500 })
+      return new Response(
+        JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: '{"actions":[{"name":"click","x":576,"y":360}],"memory":"ok"}' } }] }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+    },
+  })
+  const out = await plan({
+    context: { goal: 'Click center', elapsedMs: 100 },
+    image: 'data:image/jpeg;base64,AA==',
+    size: { width: 1152, height: 720 },
+    signal: AbortSignal.timeout(10000),
+  })
+  assert.equal(calls, 2)
+  assert.deepEqual(out.steps, [{ name: 'click', x: 500, y: 500 }])
 })
 
 test('runVisualTask executes Step 0 on live animated background, halts mid-batch on dropdown shift, escapes repeats, and audits completion blindly', async () => {

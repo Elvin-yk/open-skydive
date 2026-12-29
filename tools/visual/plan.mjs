@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { modelAction, normalizeActionShape } from '../../src/actions.mjs'
 import { selectModel } from '../../desktop/config.mjs'
 import { planChatVision } from '../../desktop/chat-vision.mjs'
@@ -63,9 +64,21 @@ function imagePoint(value, limit) {
 }
 
 function normalize(raw, controls, pixels) {
-  const a = { ...normalizeActionShape(raw) }
+  let a = { ...normalizeActionShape(raw) }
+  if (typeof a.name === 'string') {
+    const lower = a.name.trim().toLowerCase()
+    if (lower === 'press' || lower === 'keypress') a.name = 'key'
+    else if (!a.key && Object.hasOwn(shortcuts, lower.replace(/^arrow/, ''))) a = { ...a, name: 'key', key: lower }
+  }
+  if (a.name === 'key' && a.key == null && typeof a.text === 'string') a.key = a.text
+  if (a.name === 'type' && a.text == null && typeof a.key === 'string') a.text = a.key
   if (controls && a.name === 'wait') {
     throw new InvalidPlan('Do not emit wait in a live game; act immediately with allowedKeys or mouse.')
+  }
+  if (a.name === 'scroll') {
+    if (Number.isFinite(a.dx)) a.dx = Math.max(-1000, Math.min(1000, Math.round(a.dx)))
+    if (Number.isFinite(a.dy)) a.dy = Math.max(-1000, Math.min(1000, Math.round(a.dy)))
+    if (!a.dx && !a.dy) a.dy = 320
   }
   const limitX = pixels ? pixels.width : 1000
   const limitY = pixels ? pixels.height : 1000
@@ -111,7 +124,12 @@ function normalize(raw, controls, pixels) {
   if (a.name === 'done') {
     a.text = compact(a.text || 'completed', 420)
   }
-  const item = modelAction(a)
+  let item
+  try {
+    item = modelAction(a)
+  } catch (error) {
+    throw new InvalidPlan(error.message)
+  }
   if (item.name === 'type' && controls && (!/^[a-z0-9]$/.test(item.text) || !controls.has(item.text)))
     throw new InvalidPlan('Use one listed character key.')
   if (!pointer.has(item.name) && !['key', 'type', 'wait', 'done'].includes(item.name))
@@ -175,7 +193,7 @@ const web = [
   'Real time keeps advancing while you think. Beat the earliest deadline with margin for processing. Maintain "memory" on EVERY turn with: (1) exact facts discovered (confirmed hours/notes, active on-call person, target IDs/dates/prices), (2) subgoals verified complete, (3) remaining subgoals.',
   'Pre-trigger hygiene & direct navigation: BEFORE entering wait, (1) audit active/pending orders or bookings and immediately cancel any pre-existing item that conflicts with goal constraints or could fill during the wait; (2) pre-select/stage the target control or cue for 1-click execution on wake; (3) when a notification bell, alert card or inbox item already links to the target resource, open it and click its direct availability/detail link—never run a redundant top-bar search that leaves the live availability table. On availability grids showing reserved/waiting cells (R/W) expected to open, wait directly on those grid rows until they switch to available (A), add all requested nights/items to cart (using Continue Shopping / table filter for multi-item bookings), and complete payment.',
   'Time-sensitive lookups, paging & scoped edits: Schedules, on-call shifts (e.g. across an hour boundary), prices and wind change while waiting! ALWAYS verify who is active "[Now]" AFTER the trigger fires (read the "[Now]" badge directly on the filtered Schedules card without unnecessary extra clicks); return immediately to the incident and page that person—if they are already listed as Pending in Responders, go straight to "... -> Renotify" with the request message (otherwise use "Add Responders"), then emit wait (timeoutMs 60000) on their Pending badge until they acknowledge. When asked to bypass/adjust one item or mode while keeping others protected, NEVER toggle off a master "Enabled" switch that disables all modes: if an alarm must be fully armed before an imminent deadline, check BOTH "Skip delay" and "Bypass open sensors" in the card overflow menu (⋮) before arming; for mode-specific sensor options, click the sensor row itself ("Click on an item to make changes"), configure only the target mode, and click Save.',
-  'Micro-batch 1 to 6 predictable actions on the SAME static view: fill multiple visible text fields in one turn (click field -> optional key primary+a -> type value), check verification boxes and click Continue/Save/Submit. If a checkout payment fails authorization ("could not be authorized" / "choose another payment method"), immediately switch the payment method dropdown to the alternate method and fill its practice/account fields rather than retrying the declined card. STOP the batch whenever an action opens or picks from a dropdown/select menu, opens/closes a modal, scrolls, submits or switches tabs—re-observe the new layout before clicking subsequent fields. If a required button is clipped near the bottom of a pane/chat, scroll down first. If goal requires monitoring until a specific timer/clock mark (e.g. 2:00:00), keep waiting on the moderated panel until that time is reached.',
+  'Micro-batch 1 to 6 predictable actions on the SAME static view: fill multiple visible text fields in one turn (click field -> optional key primary+a -> type value), check unchecked verification boxes (never re-click a checkbox that already shows a checkmark ✓) and click Continue/Save/Submit. If a checkout payment fails authorization ("could not be authorized" / "choose another payment method"), immediately switch the payment method dropdown to the alternate method and fill its practice/account fields rather than retrying the declined card. STOP the batch whenever an action opens or picks from a dropdown/select menu, opens/closes a modal, scrolls, submits or switches tabs—re-observe the new layout before clicking subsequent fields. If a required button is clipped near the bottom of a pane/chat, scroll down first. If goal requires monitoring until a specific timer/clock mark (e.g. 2:00:00), keep waiting on the moderated panel until that time is reached.',
   'Allowed key values: ' + Object.keys(shortcuts).join(', ') + '. Type text/digits with type. While a trigger, responder reply or countdown is pending, emit wait alone with watchUntil, tightly bounded region [left,top,right,bottom] around ONLY the status/text/chat area (NEVER cover live video, clocks or full screen), and timeoutMs (5000..60000).',
 ]
 
@@ -295,9 +313,19 @@ export function visualPlanner({ config, slot, send }) {
         }
       },
     }
-    return Object.assign(
-      await infer(provider, { config: { speed: 'normal' } }, image, signal, send, format),
-      { usePixels },
-    )
+    let lastError
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return Object.assign(
+          await infer(provider, { config: { speed: 'normal' } }, image, signal, send, format),
+          { usePixels },
+        )
+      } catch (error) {
+        lastError = error
+        if (signal?.aborted || attempt === 2 || !/HTTP (?:429|50\d)|连接失败/.test(error?.message ?? '')) throw error
+        await delay(900 * (attempt + 1), undefined, { signal })
+      }
+    }
+    throw lastError
   }
 }

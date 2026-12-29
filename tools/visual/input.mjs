@@ -5,9 +5,12 @@ import { batchBoundary } from './view.mjs'
 
 async function pressGameKey(keyboard, keyName, check) {
   await keyboard.down(keyName)
-  await delay(55)
-  check()
-  await keyboard.up(keyName)
+  try {
+    await delay(55)
+    check()
+  } finally {
+    await keyboard.up(keyName).catch(() => {})
+  }
 }
 
 async function press(page, rect, a, board, check) {
