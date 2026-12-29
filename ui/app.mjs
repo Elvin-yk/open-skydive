@@ -1,6 +1,6 @@
 import { installTaskMemory } from './task-memory.mjs'
 import { createRehearsalButton } from './workflow-rehearsal.mjs'
-import { mountWorkflowLibrary } from './workflow-library.mjs'
+import { mountWorkflowLibrary, workflowResults } from './workflow-library.mjs'
 import { installStudio } from './studio.mjs'
 import { computeComposerState, pausedCheckpointNotice } from './composer-status.mjs'
 import { codexEffortFor, DEFAULT_OPENAI_MODEL, OPENAI_MODELS } from '../src/openai-models.mjs'
@@ -194,6 +194,7 @@ let acting,
   mcpBridgeState = null,
   mcpBridgeBusy = false,
   shellMode = 'panel',
+  keepingSettingsDrawerOpen = false,
   lastRenderedState = { phase: 'idle' },
   lastPreferencesSnapshot = null,
   privacyState = { paused: false, reason: null, revision: 0, scope: null },
@@ -1129,6 +1130,7 @@ function reserveAxDock() {
 
 function configure(settings) {
   if (!cfg.desktop && settings.desktop) desktopFromLaunch = !$('launch').hidden
+  const wasDesktop = cfg.desktop
   const leaving = cfg.desktop && !settings.desktop
   cfg = settings
   refreshSessionMemoryUi()
@@ -1164,18 +1166,20 @@ function configure(settings) {
   $('scope').title = $('scope').textContent
   $('prompt').value = ''
   $('ink').replaceChildren()
-  closeSettings()
-  closeWorkflowsPanel()
+  if (!keepingSettingsDrawerOpen || wasDesktop !== cfg.desktop) {
+    closeSettings()
+    closeWorkflowsPanel()
+  } else {
+    syncDrawerBackdrop()
+  }
   render({ phase: 'idle' })
   refreshLive()
   launch?.onTrialConfigured?.(cfg)
   const inTrial = Boolean(launch?.isTrialActive?.())
   if (inTrial && cfg.desktop) requestAnimationFrame(fitLaunchPanel)
-  if (!inTrial && leaving && caps.macOnboarding && desktopFromLaunch) {
-    const resumeVision = Boolean(caps.defaultVisionSlot) && localStorage.getItem('macLastDesktop') === 'vision'
-    launch.show(true, resumeVision ? 'desktop' : 'bar')
+  if (!inTrial && (cfg.desktop || leaving)) {
+    launch?.show(leaving && desktopFromLaunch, 'desktop')
   }
-  else if (!inTrial && (cfg.desktop || leaving)) launch?.show(leaving && desktopFromLaunch && cfg.mode === 'local', 'desktop')
   if (!inTrial && cfg.desktop && (cfg.axTree || cfg.localAx)) reserveAxDock()
   if ($('launch').hidden) field.focus({ preventScroll: true })
 }
@@ -1190,7 +1194,7 @@ function notice() {
     region = null
     revokeScopeConsent($('axTree'), $('askPolicy'), $('prelocate'), $('localAx'))
   }
-  $('apply').disabled = $('askPolicy').disabled = missingDisplay
+  $('askPolicy').disabled = missingDisplay
   const screenName = displayShortName(caps.displays, selectedDisplayId)
   const area = desktop
     ? region
@@ -1198,7 +1202,6 @@ function notice() {
       : pick(`Full ${screenName}`, `整个${screenName}`)
     : t('练习画布')
   const liveOnly = mode === 'qwen-live'
-  if (liveOnly && !desktop) $('apply').disabled = true
   $('quickBox').hidden = !desktop || liveOnly
   $('voiceBox').hidden = !native
   $('micDeviceBox').hidden = !native
@@ -1421,17 +1424,12 @@ function notice() {
   $('notice').textContent = missingDisplay
     ? pick('Select a display to continue.', '请重新选择要共享的屏幕。', 'Selecciona una pantalla para continuar.')
     : parts.join(' ')
-  $('apply').textContent =
-    model && !model.textOnly
-      ? desktop
-        ? en
-          ? 'Allow screenshots & control'
-          : '允许截图并控制'
-        : en
-          ? 'Allow canvas screenshots'
-          : '允许画布截图'
-      : t(desktop ? '开启桌面控制' : mode === 'local' ? '应用' : '同意并启用')
-  if (desktop && mode === 'local' && $('guide').checked) $('apply').textContent = t('启用桌面标注')
+}
+
+function syncDrawerBackdrop() {
+  const backdrop = $('drawerBackdrop')
+  if (!backdrop) return
+  backdrop.hidden = Boolean(cfg.desktop || (!settingsOpen && !workflowsOpen))
 }
 
 function showSettings(desktop = cfg.desktop) {
@@ -1446,8 +1444,10 @@ function showSettings(desktop = cfg.desktop) {
   clearAxDockReservation()
   settingsOpen = true
   $('launch').inert = true
-  $('advanced').open = $('launch').hidden && !cfg.desktop
+  $('advanced').open = false
+  if ($('voiceShortcutsBox')) $('voiceShortcutsBox').open = Boolean(native)
   $('settings').hidden = false
+  syncDrawerBackdrop()
   $('target').value = desktop ? 'desktop' : 'lab'
   region = cfg.region ?? null
   selectedDisplayId = cfg.displayId ?? region?.displayId ?? null
@@ -1462,8 +1462,9 @@ function showSettings(desktop = cfg.desktop) {
   $('guide').checked = cfg.guide
   $('localOcr').checked = !!cfg.localOcr
   $('quick').checked = cfg.quick !== false
-  $('modelHelp').hidden = !native || cfg.desktop
-  if ($('reopenLaunchBox')) $('reopenLaunchBox').hidden = !native
+  $('modelHelp').hidden = !native
+  $('modelHelp').open = Boolean(native)
+  if ($('reopenLaunchBox')) $('reopenLaunchBox').hidden = false
   $('settings').scrollTop = 0
   const sameDesktop = desktop === cfg.desktop
   const currentPolicy =
@@ -1523,6 +1524,7 @@ function closeSettings(restoreFocus = false) {
   $('providerKeyDetect').replaceChildren()
   $('connectionError').hidden = true
   $('settings').hidden = true
+  syncDrawerBackdrop()
   if (cfg.desktop && (cfg.axTree || cfg.localAx)) reserveAxDock()
   if (restoreFocus && settingsReturnFocus && !settingsReturnFocus.hidden && document.contains(settingsReturnFocus)) {
     settingsReturnFocus.focus({ preventScroll: true })
@@ -1615,11 +1617,17 @@ function renderWorkflowList() {
     },
     onError: showWorkflowError,
   })
-  const visible = workflowLibrary?.update(workflows) ?? workflows
+  const libFiltered = workflowLibrary?.update(workflows) ?? workflows
+  const quickQuery = $('wfQuickSearch')?.value?.trim() || ''
+  const visible = quickQuery ? workflowResults(libFiltered, { query: quickQuery, locale: lang }) : libFiltered
   for (const wf of visible) {
     const card = document.createElement('div')
     card.className = 'wfCard'
     card.dataset.workflowId = wf.id
+    const row = document.createElement('div')
+    row.className = 'wfCardRow'
+    const info = document.createElement('div')
+    info.className = 'wfCardInfo'
     const head = document.createElement('div')
     head.className = 'wfCardHead'
     const title = document.createElement('strong')
@@ -1639,13 +1647,15 @@ function renderWorkflowList() {
       chip.textContent = `{{${p.name}}}`
       meta.append(chip)
     }
+    info.append(head, meta)
+
     const actions = document.createElement('div')
     actions.className = 'wfCardActions'
     const runBtn = document.createElement('button')
     runBtn.type = 'button'
-    runBtn.className = 'solid'
+    runBtn.className = 'solid compactBtn'
     runBtn.dataset.wfAction = 'run'
-    runBtn.textContent = t('运行')
+    runBtn.textContent = '▶ ' + t('运行')
     runBtn.onclick = async () => {
       clearWorkflowMessages()
       const needsDesktopLayout = native && cfg.desktop && workflowsOpen
@@ -1660,28 +1670,48 @@ function renderWorkflowList() {
         if (needsDesktopLayout && !workflowsOpen) {
           workflowsOpen = true
           $('workflowsPanel').hidden = false
+          syncDrawerBackdrop()
           setWorkflowView('list')
         }
         showWorkflowError(e)
       }
     }
+    const preview = createRehearsalButton(wf, lang, () => cfg.desktop, showWorkflowError)
+    preview.classList.add('compactBtn')
+
+    const moreMenu = document.createElement('details')
+    moreMenu.className = 'wfMoreMenu wfCardMore'
+    const moreSum = document.createElement('summary')
+    moreSum.className = 'outline icon compactBtn'
+    moreSum.textContent = '⋯'
+    moreSum.setAttribute('aria-label', t('更多操作'))
+    moreSum.title = t('更多操作')
+    const morePop = document.createElement('div')
+    morePop.className = 'wfMorePopover'
+
     const editBtn = document.createElement('button')
     editBtn.type = 'button'
-    editBtn.className = 'outline'
     editBtn.dataset.wfAction = 'edit'
     editBtn.textContent = t('编辑')
-    editBtn.onclick = () => openWorkflowEditor({ workflow: structuredClone(wf), warnings: [] }, true)
+    editBtn.onclick = () => {
+      moreMenu.open = false
+      openWorkflowEditor({ workflow: structuredClone(wf), warnings: [] }, true)
+    }
     const exportBtn = document.createElement('button')
     exportBtn.type = 'button'
-    exportBtn.className = 'outline'
     exportBtn.dataset.wfAction = 'export'
     exportBtn.textContent = t('导出')
-    exportBtn.onclick = () => exportFromWorkflowList([wf.id])
+    exportBtn.onclick = () => {
+      moreMenu.open = false
+      exportFromWorkflowList([wf.id])
+    }
     const delBtn = document.createElement('button')
     delBtn.type = 'button'
+    delBtn.className = 'wfDangerItem'
     delBtn.dataset.wfAction = 'delete'
     delBtn.textContent = t('删除')
     delBtn.onclick = async () => {
+      moreMenu.open = false
       clearWorkflowMessages()
       try {
         const res = await call('workflowDelete', wf.id)
@@ -1691,9 +1721,11 @@ function renderWorkflowList() {
         showWorkflowError(e)
       }
     }
-    const preview = createRehearsalButton(wf, lang, () => cfg.desktop, showWorkflowError)
-    actions.append(runBtn, preview, editBtn, exportBtn, delBtn)
-    card.append(head, meta, actions)
+    morePop.append(editBtn, exportBtn, delBtn)
+    moreMenu.append(moreSum, morePop)
+    actions.append(runBtn, preview, moreMenu)
+    row.append(info, actions)
+    card.append(row)
     listEl.append(card)
   }
 }
@@ -1782,6 +1814,7 @@ function openWorkflowEditor(draftResult, isEdit = false) {
   if (settingsOpen) closeSettings()
   workflowsOpen = true
   $('workflowsPanel').hidden = false
+  syncDrawerBackdrop()
   clearWorkflowMessages()
   editingWorkflow = structuredClone(draftResult.workflow)
   $('wfEditorTitle').textContent = t(isEdit ? '编辑工作流' : '保存工作流预览')
@@ -1807,6 +1840,7 @@ function openWorkflowParamPrompt(req) {
   if (settingsOpen) closeSettings()
   workflowsOpen = true
   $('workflowsPanel').hidden = false
+  syncDrawerBackdrop()
   clearWorkflowMessages()
   $('wfParamTitle').textContent = `${t('填写工作流参数')} · ${req.workflow.name}`
   $('wfParamSource').textContent = t(
@@ -1838,6 +1872,7 @@ function openWorkflowJsonView(mode, initialJson = '') {
   if (settingsOpen) closeSettings()
   workflowsOpen = true
   $('workflowsPanel').hidden = false
+  syncDrawerBackdrop()
   clearWorkflowMessages()
   workflowExport.reset()
   $('wfJsonArea').readOnly = mode === 'export'
@@ -1855,6 +1890,7 @@ async function openWorkflowsPanel(view = 'list') {
   if (settingsOpen) closeSettings()
   workflowsOpen = true
   $('workflowsPanel').hidden = false
+  syncDrawerBackdrop()
   clearWorkflowMessages()
   setWorkflowView(view)
   // Refresh the list even if the user has already opened an import form.
@@ -1886,9 +1922,12 @@ function closeWorkflowsPanel(restoreFocus = false) {
   }
   clearWorkflowMessages()
   $('wfParamFields').replaceChildren()
+  if ($('wfQuickSearch')) $('wfQuickSearch').value = ''
+  if ($('wfHeaderMore')) $('wfHeaderMore').open = false
   workflowExport.reset()
   $('wfJsonArea').value = ''
   $('workflowsPanel').hidden = true
+  syncDrawerBackdrop()
   if (restoreFocus) field.focus({ preventScroll: true })
 }
 
@@ -2399,11 +2438,6 @@ function event(op, data) {
     }
     case 'voiceToggle':
       // A tray reveal can request listening automatically. It never authorizes desktop control.
-      if (!$('macBar').hidden) {
-        if (!data?.fromTray && !settingsOpen) $('macSpeak').click()
-        return
-      }
-      if (!$('macIntro').hidden || !$('macTools').hidden) return
       if (globalPttState === 'starting' || globalPttState === 'holding') {
         void call('globalPttEvent', { action: 'cancel', pttId: activeGlobalPttId, reason: 'voice-hotkey' }).catch(() => {})
         break
@@ -2800,9 +2834,6 @@ if (native) {
     }
   }).observe($('dock'))
   new ResizeObserver(fitLaunchPanel).observe(document.querySelector('.launchContent'))
-  new ResizeObserver(() => {
-    if (!$('macBar').hidden) call('layout', $('macBar').offsetHeight + 2)
-  }).observe($('macBar'))
 } else {
   $('computer').hidden = true
   $('mic').hidden = true
@@ -2811,14 +2842,6 @@ if (native) {
 }
 document.addEventListener('keydown', (e) => {
   if (recordingShortcutSlot) return
-  if (!$('macBar').hidden && !settingsOpen && !e.repeat && !e.isComposing) {
-    if (e.metaKey && !e.altKey && !e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'd') {
-      e.preventDefault()
-      $('macSpeak').click()
-    }
-    if (e.key === 'Escape') $('macHide').click()
-    return
-  }
   if (e.key === 'Escape' && globalPttState !== 'idle') {
     e.preventDefault()
     void call('globalPttEvent', { action: 'cancel', pttId: activeGlobalPttId, reason: 'escape' }).catch(() => {})
@@ -2860,7 +2883,7 @@ document.addEventListener('keydown', (e) => {
   }
   // Let the Moon Beat dialog handle its own Escape, Return and mic controls.
   if (
-    (!$('launch').hidden && !settingsOpen) ||
+    (!$('launch').hidden && !settingsOpen && !workflowsOpen) ||
     e.defaultPrevented ||
     e.repeat ||
     e.isComposing ||
@@ -2869,6 +2892,21 @@ document.addEventListener('keydown', (e) => {
     return
   const inPrompt = document.activeElement === field || document.activeElement === document.body
   const primary = caps.platform === 'darwin' ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+  if (
+    e.key === 'Enter' &&
+    primary &&
+    !e.shiftKey &&
+    !e.altKey &&
+    !settingsOpen &&
+    !workflowsOpen &&
+    phase === 'review' &&
+    reviewId != null &&
+    !$('review').hidden
+  ) {
+    e.preventDefault()
+    approveReview().catch(report)
+    return
+  }
   if (native && primary && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'd') {
     if (settingsOpen || (!inPrompt && document.activeElement !== $('mic')) || $('mic').disabled) return
     e.preventDefault()
@@ -3680,14 +3718,8 @@ function refreshShortcuts() {
   }
   $('shortcutRowControlNumbers').hidden = !st.controlNumbersSupported
 
-  const slotButtons = [
-    ['globalPtt', $('recordGlobalPtt')],
-    ['voiceToggle', $('recordVoiceToggle')],
-    ['emergencyStop', $('recordEmergencyStop')],
-    ['controlNumbers', $('recordControlNumbers')],
-  ]
-  for (const [slot, btn] of slotButtons) {
-    if (!btn) continue
+  for (const btn of document.querySelectorAll('.shortcutBtn[data-shortcut-slot]')) {
+    const slot = btn.dataset.shortcutSlot
     const recording = recordingShortcutSlot === slot
     btn.dataset.recording = recording ? 'yes' : 'no'
     btn.dataset.conflict = st.conflicts[slot] ? 'yes' : 'no'
@@ -3696,10 +3728,13 @@ function refreshShortcuts() {
     btn.textContent = recording ? t('请按下组合键…') : formatAccelerator(accelerator, st.platform) || '—'
   }
 
-  const errEl = $('shortcutError')
   const msg = shortcutErrorText || (st.saveError ? t(st.saveError) : '')
-  errEl.hidden = !msg
-  errEl.textContent = msg
+  for (const errId of ['shortcutError', 'wizShortcutError']) {
+    const errEl = $(errId)
+    if (!errEl) continue
+    errEl.hidden = !msg
+    errEl.textContent = msg
+  }
 }
 
 function refreshUpdate(next = updateState) {
@@ -3886,7 +3921,7 @@ if (native) {
       } else if (cfg.desktop || cfg.mode !== 'local' || cfg.guide || cfg.dryRun) {
         await call('configure', { ...defaults }).catch(report)
       }
-      launch.show(true, caps.macOnboarding ? 'intro' : 'welcome')
+      launch.show(true, 'welcome')
     }
   }
 }
@@ -4769,17 +4804,21 @@ if (native) {
       $('providerForm').reset()
       $('provider').onchange()
       refreshModels()
-      // Connection swaps return their new state in the same reply. A separate
-      // configured event may race the reply and close this model picker.
-      configure(caps.settings)
-      showSettings(desktop)
+      // Connection swaps return their new state in the same reply. Activate the
+      // newly saved vision model immediately so the user never stays stuck in local mode.
+      keepingSettingsDrawerOpen = true
+      try {
+        configure(caps.settings)
+      } finally {
+        keepingSettingsDrawerOpen = false
+      }
       region = selection
       selectedDisplayId = displayId
       $('brain').value = brain
-      // A saved connection exposes one provider only. Keep the session local until explicit consent.
       $('mode').value =
         op === 'clearConnection' ? 'local' : modeChoice({ mode: 'vision', modelSlot: caps.defaultVisionSlot })
       changeRoute()
+      await applySettingsNow({ closeDrawer: false })
       $('mode').focus()
     } catch (e) {
       if (version !== probeVersion) return
@@ -5075,7 +5114,7 @@ if (native) {
   window.addEventListener(
     'keydown',
     (e) => {
-      if (!recordingShortcutSlot || !settingsOpen) return
+      if (!recordingShortcutSlot || (!settingsOpen && $('launch').hidden)) return
       e.preventDefault()
       e.stopPropagation()
       const slot = recordingShortcutSlot
@@ -5243,6 +5282,9 @@ if (native) {
   $('launchSpeechLang').onchange = () => syncSpeechPrefs({ nextLanguage: $('launchSpeechLang').value })
   $('speechPack').onchange = () => syncSpeechPrefs({ nextPack: $('speechPack').value })
   $('launchSpeechPack').onchange = () => syncSpeechPrefs({ nextPack: $('launchSpeechPack').value })
+  if ($('wizSpeechPack')) {
+    $('wizSpeechPack').onchange = () => syncSpeechPrefs({ nextPack: $('wizSpeechPack').value })
+  }
   $('advanced').ontoggle = () => {
     if ($('advanced').open) refreshMicDevices()
   }
@@ -5284,8 +5326,11 @@ if (native) {
     }
   }
   $('launchImportVoice').onclick = $('importVoice').onclick = () => installVoice('offline')
-  $('launchVoice').onclick = $('downloadVoice').onclick = () =>
+  if ($('wizImportVoice')) $('wizImportVoice').onclick = () => installVoice('offline')
+  const toggleVoiceInstall = () =>
     voiceState === 'loading' ? call('cancelVoiceInstall', { pack: speechPack }).catch(report) : installVoice()
+  $('launchVoice').onclick = $('downloadVoice').onclick = toggleVoiceInstall
+  if ($('wizDownloadVoice')) $('wizDownloadVoice').onclick = toggleVoiceInstall
   $('launchMirrorRetry').onclick = $('mirrorRetry').onclick = () => installVoice('mirrors')
   if (caps.voiceDownload != null || caps.voiceImporting) void installVoice('watch')
 }
@@ -5302,18 +5347,20 @@ $('compose').onsubmit = (e) => {
   submit(field.value)
 }
 field.oninput = refresh
-$('apply').onclick = async () => {
-  $('apply').disabled = true
+async function applySettingsNow({ closeDrawer = false } = {}) {
+  if ($('target').value === 'desktop' && selectedDisplayId === '') return
+  const choice = $('mode').value
+  if (choice === 'qwen-live' && $('target').value !== 'desktop') return
+  const verifyGoal = !$('verifyGoalBox').hidden && $('verifyGoal').checked
+  const localAx = !$('localAxBox').hidden && !$('localAx').disabled && $('localAx').checked
+  const axTree = !$('axBox').hidden && !$('axTree').disabled && $('axTree').checked
+  const continuous = !verifyGoal && canRunSteps() && $('continuous').checked
+  const brain = $('brainBox').hidden ? 'single' : $('brain').value
+  const rawPolicy = !$('askPolicyBox').hidden ? $('askPolicy').value : 'always'
+  const canDualTurbo = brain !== 'dual' || (choice !== 'valen' && !!caps.fastDecider)
+  const askPolicy = !canDualTurbo && rawPolicy === 'turbo' ? 'smart' : rawPolicy
+  keepingSettingsDrawerOpen = !closeDrawer
   try {
-    const choice = $('mode').value
-    const verifyGoal = !$('verifyGoalBox').hidden && $('verifyGoal').checked
-    const localAx = !$('localAxBox').hidden && !$('localAx').disabled && $('localAx').checked
-    const axTree = !$('axBox').hidden && !$('axTree').disabled && $('axTree').checked
-    const continuous = !verifyGoal && canRunSteps() && $('continuous').checked
-    const brain = $('brainBox').hidden ? 'single' : $('brain').value
-    const rawPolicy = !$('askPolicyBox').hidden ? $('askPolicy').value : 'always'
-    const canDualTurbo = brain !== 'dual' || (choice !== 'valen' && !!caps.fastDecider)
-    const askPolicy = !canDualTurbo && rawPolicy === 'turbo' ? 'smart' : rawPolicy
     await call('configure', {
       displayId: selectedDisplayId,
       region,
@@ -5323,7 +5370,7 @@ $('apply').onclick = async () => {
       quick: $('quick').checked,
       desktop: $('target').value === 'desktop',
       mode: visionProfile(choice) ? 'vision' : choice,
-      modelSlot: ['alternate', 'deepseek', 'gemini', 'valen', 'anthropic', 'chat', 'codex'].includes(choice)
+      modelSlot: ['alternate', 'deepseek', 'gemini', 'valen', 'anthropic', 'chat', 'codex', 'claude-cli', 'agy-cli', 'opencode-cli'].includes(choice)
         ? choice
         : 'primary',
       brain,
@@ -5360,9 +5407,9 @@ $('apply').onclick = async () => {
         }
       } catch {}
     }
-    if (!$('launch').hidden && !cfg.desktop) launch.show(false)
+    if (closeDrawer && !$('launch').hidden && !cfg.desktop) launch.show(false)
   } catch (e) {
-    closeSettings()
+    if (closeDrawer) closeSettings()
     if ($('launch').hidden) report(e)
     else {
       $('launchError').textContent = t(e.message)
@@ -5370,8 +5417,13 @@ $('apply').onclick = async () => {
       $('launchError').scrollIntoView({ block: 'nearest' })
     }
   } finally {
-    $('apply').disabled = $('target').value === 'desktop' && selectedDisplayId === ''
+    keepingSettingsDrawerOpen = false
   }
+}
+
+function noticeAndApply(opts) {
+  notice()
+  if (settingsOpen) void applySettingsNow(opts)
 }
 
 function changeRoute() {
@@ -5388,43 +5440,60 @@ $('fastVoice').onclick = () => {
   if ($('fastVoice').hidden) return
   $('speed').value = 'fast'
   $('incremental').checked = true
-  notice()
+  noticeAndApply()
   $('incremental').focus({ preventScroll: true })
   $('incrementalBox').scrollIntoView({ block: 'nearest' })
 }
-$('localAx').onchange = notice
+$('localAx').onchange = () => noticeAndApply()
+$('pointAndSpeak').onchange = () => noticeAndApply()
 $('axTree').onchange = () => {
   if ($('axTree').checked) $('prelocate').checked = false
-  notice()
+  noticeAndApply()
 }
-for (const id of ['incremental', 'continuous']) {
-  $(id).onchange = notice
+for (const id of ['incremental', 'continuous', 'prelocate']) {
+  if ($(id)) $(id).onchange = () => noticeAndApply()
 }
-$('speed').onchange = notice
-function changeScope() {
+$('speed').onchange = () => noticeAndApply()
+if ($('pointerSpeed')) $('pointerSpeed').onchange = () => noticeAndApply()
+function changeScope({ closeDrawer = false } = {}) {
   if (visionProfile($('mode').value)?.textOnly) $('incremental').checked = false
   revokeScopeConsent($('axTree'), $('askPolicy'), $('prelocate'), $('localAx'))
-  notice()
+  noticeAndApply({ closeDrawer })
 }
-$('mode').onchange = changeRoute
-for (const id of ['target', 'localOcr']) $(id).onchange = changeScope
+$('mode').onchange = () => {
+  changeRoute()
+  if (settingsOpen) void applySettingsNow()
+}
+$('target').onchange = () => changeScope({ closeDrawer: $('target').value === 'desktop' })
+$('localOcr').onchange = () => changeScope()
 $('display').onchange = () => {
   selectedDisplayId = $('display').value
   region = null
   changeScope()
 }
-$('moveTakeover').onchange = notice
+$('moveTakeover').onchange = () => noticeAndApply()
 $('brain').onchange = () => {
   $('axTree').checked = false
-  notice()
+  noticeAndApply()
 }
-for (const id of ['askPolicy', 'verifyGoal', 'quick', 'backgroundBrowser']) $(id).onchange = notice
-$('instructions').oninput = notice
+for (const id of ['askPolicy', 'verifyGoal', 'quick', 'backgroundBrowser']) $(id).onchange = () => noticeAndApply()
+let instructionsTimer = null
+$('instructions').oninput = () => {
+  notice()
+  clearTimeout(instructionsTimer)
+  instructionsTimer = setTimeout(() => {
+    if (settingsOpen) void applySettingsNow()
+  }, 350)
+}
+$('instructions').onchange = () => {
+  clearTimeout(instructionsTimer)
+  if (settingsOpen) void applySettingsNow()
+}
 $('guide').onchange = () => {
   $('continuous').checked = false
   $('axTree').checked = false
   if ($('askPolicy').value === 'turbo') $('askPolicy').value = preferredAskPolicy()
-  notice()
+  noticeAndApply()
 }
 for (const id of ['config', 'more']) $(id).onclick = () => showSettings()
 $('connection').onclick = () => {
@@ -5446,9 +5515,7 @@ $('guideDesktop').onclick = () => {
   $('localOcr').checked = false
   $('modelHelp').open = false
   $('advanced').open = true
-  notice()
-  $('guide').focus()
-  $('apply').scrollIntoView({ block: 'nearest' })
+  noticeAndApply({ closeDrawer: true })
 }
 $('runDemo').onclick = () => {
   if ($('runDemo').hidden || $('runDemo').disabled || cfg.desktop || cfg.mode !== 'local') return
@@ -5502,6 +5569,7 @@ async function startSaveLastWorkflow() {
   }
 }
 $('wfTeach').onclick = async () => {
+  if ($('wfHeaderMore')) $('wfHeaderMore').open = false
   try {
     await call('demoStart')
     closeWorkflowsPanel()
@@ -5514,6 +5582,29 @@ $('wfFinish').onclick = async () => {
 }
 $('wfNewFromLast').onclick = startSaveLastWorkflow
 $('saveWorkflowBtn').onclick = startSaveLastWorkflow
+if ($('wfQuickSearch')) {
+  $('wfQuickSearch').oninput = () => renderWorkflowList()
+  $('wfQuickSearch').onkeydown = (e) => {
+    if (e.key === 'Escape' && $('wfQuickSearch').value) {
+      e.preventDefault()
+      e.stopPropagation()
+      $('wfQuickSearch').value = ''
+      renderWorkflowList()
+    }
+  }
+}
+if ($('drawerBackdrop')) {
+  $('drawerBackdrop').onclick = () => {
+    if (settingsOpen) closeSettings(true)
+    if (workflowsOpen) closeWorkflowsPanel(true)
+  }
+}
+if (!native && $('reopenLaunch')) {
+  $('reopenLaunch').onclick = () => {
+    closeSettings()
+    $('runDemo').click()
+  }
+}
 $('wfCancelEdit').onclick = () => {
   editingWorkflow = null
   clearWorkflowMessages()
@@ -5535,8 +5626,14 @@ $('wfSaveEdit').onclick = async () => {
     showWorkflowError(e)
   }
 }
-$('wfImportToggle').onclick = () => openWorkflowJsonView('import', '')
-$('wfExportAll').onclick = () => exportFromWorkflowList(null)
+$('wfImportToggle').onclick = () => {
+  if ($('wfHeaderMore')) $('wfHeaderMore').open = false
+  openWorkflowJsonView('import', '')
+}
+$('wfExportAll').onclick = () => {
+  if ($('wfHeaderMore')) $('wfHeaderMore').open = false
+  exportFromWorkflowList(null)
+}
 $('wfJsonClose').onclick = () => {
   clearWorkflowMessages()
   setWorkflowView('list')
@@ -6286,10 +6383,11 @@ function bindAppearance() {
   if ($('reducedMotionToggle')) {
     $('reducedMotionToggle').onchange = () => applyAppearancePrefs({ reducedMotion: $('reducedMotionToggle').checked })
   }
-  if ($('stateObserver')) $('stateObserver').onchange = () => { syncObserverLocalRows(); notice() }
-  if ($('observerLocalProvider')) $('observerLocalProvider').onchange = () => { syncObserverLocalRows(); notice() }
-  if ($('autoResumeOnYield')) $('autoResumeOnYield').onchange = notice
-  if ($('experimentalAlignmentMode')) $('experimentalAlignmentMode').onchange = notice
+  if ($('stateObserver')) $('stateObserver').onchange = () => { syncObserverLocalRows(); noticeAndApply() }
+  if ($('observerLocalProvider')) $('observerLocalProvider').onchange = () => { syncObserverLocalRows(); noticeAndApply() }
+  if ($('observerLocalModel')) $('observerLocalModel').onchange = () => noticeAndApply()
+  if ($('autoResumeOnYield')) $('autoResumeOnYield').onchange = () => noticeAndApply()
+  if ($('experimentalAlignmentMode')) $('experimentalAlignmentMode').onchange = () => noticeAndApply()
 }
 
 function bindYieldNotice() {

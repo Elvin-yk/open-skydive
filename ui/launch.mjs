@@ -1,6 +1,7 @@
 import { en, lang, pick, t, connectionMessage, probeMessage } from './language.mjs'
 import { createDesktopTrial } from './desktop-trial.mjs'
-import { createMacStart } from './mac-start.mjs'
+import { createMacStart, isOnboardingDone, markOnboardingDone } from './mac-start.mjs'
+import { formatAccelerator } from '../src/shortcuts.mjs'
 import { defaults } from '../src/session.mjs'
 import { phraseMatch, testPhraseFor } from '../src/voice-test.mjs'
 import { codexEffortFor, DEFAULT_OPENAI_MODEL, OPENAI_MODELS } from '../src/openai-models.mjs'
@@ -732,30 +733,90 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
   })
 
   let permissionRequest = 0
+  const triedPerm = new Set()
+  let requestingPerm = false
+
+  async function requestWizardPerm(kind, reset = false) {
+    if (requestingPerm || caps?.platform !== 'darwin') return
+    requestingPerm = true
+    try {
+      if (!reset && triedPerm.has(kind)) {
+        await call('openSettings', kind)
+      } else if (await call(reset ? 'macReauthorize' : 'macRequestPermission', { kind, lang })) {
+        triedPerm.add(kind)
+      }
+      requestingPerm = false
+      await permissions()
+    } catch {
+      const notice = $('wizPermNotice')
+      if (notice) {
+        notice.hidden = false
+        notice.textContent = pick(
+          'Could not request access. Open System Settings → Privacy & Security to enable Open Skydive.',
+          '暂时无法调起授权弹窗，请在「系统设置 → 隐私与安全性」中开启 Open Skydive。',
+          'No se pudo solicitar el permiso. Abre Ajustes del Sistema → Privacidad y seguridad.',
+        )
+      }
+    } finally {
+      requestingPerm = false
+    }
+  }
+
+  function renderWizardPermRow(kind, allowed, { btnId, repairId, canReauthorize, optional = false }) {
+    const btn = $(btnId)
+    const repair = $(repairId)
+    if (!btn) return
+    if (allowed) {
+      btn.textContent = pick('✓ Ready', '✓ 已授权', '✓ Listo')
+      btn.disabled = true
+      btn.dataset.ready = 'yes'
+    } else {
+      btn.disabled = false
+      btn.dataset.ready = 'no'
+      btn.textContent = triedPerm.has(kind)
+        ? pick('Open Settings', '打开设置', 'Abrir ajustes')
+        : optional
+          ? pick('Allow', '允许', 'Permitir')
+          : pick('Grant', '授权', 'Autorizar')
+    }
+    if (repair) {
+      repair.hidden = Boolean(allowed || !canReauthorize || !triedPerm.has(kind))
+    }
+  }
+
   async function permissions() {
     const request = ++permissionRequest
+    const onWelcome = !$('welcome').hidden && !$('launch').hidden
     const onDesktop = !$('launchDesktop').hidden && !compact
-    if (!caps?.platform || (!onDesktop && ($('settings').hidden || caps.platform !== 'darwin'))) return
+    if (!caps?.platform || (!onWelcome && !onDesktop && ($('settings').hidden || caps.platform !== 'darwin'))) return
     const box = $('launchPermissions')
     if (caps.platform !== 'darwin') {
+      const wayland = Boolean(caps.linuxSession?.wayland)
+      const waylandBlocked = wayland && !caps.linuxSession?.canRequestStop && !caps.linuxSession?.emergencyStop
+      renderWizardPermRow('accessibility', !waylandBlocked, { btnId: 'wizAccBtn', repairId: 'wizAccRepair', canReauthorize: false })
+      renderWizardPermRow('screen', !(wayland && caps.linuxSession?.portalDisabled), { btnId: 'wizScreenBtn', repairId: 'wizScreenRepair', canReauthorize: false })
+      renderWizardPermRow('microphone', true, { btnId: 'wizMicBtn', repairId: 'wizMicRepair', canReauthorize: false, optional: true })
+      if ($('wizRecheckPerm')) $('wizRecheckPerm').hidden = true
       box.textContent =
         caps.platform === 'linux'
-          ? caps.linuxSession?.wayland
+          ? wayland
             ? caps.linuxSession.portalDisabled
               ? t('Wayland Portal 已通过 SKYDIVE_WAYLAND_PORTAL=0 关闭。请取消该环境变量或切换至 X11 会话；练习画布仍可用。')
               : caps.linuxSession.canRequestStop
                 ? pick(
-                    'For mouse control, turn off Guide only and confirm the system stop shortcut. Share the same monitor here and in the system dialog. Local scroll commands use the center of the shared area. Typing is unavailable.',
-                    '如需鼠标控制，请关闭仅标注模式并确认系统停止快捷键。在此处与系统对话框中选择同一显示器。本地滚动命令使用共享区域中心。不支持键盘输入。',
-                    'Para controlar el ratón, desactiva Solo guía y confirma el atajo de parada. Elige el mismo monitor en ambos diálogos. El desplazamiento local usa el centro del área. No se admite escritura.',
+                    'Wayland: confirm the system stop shortcut and select the same monitor in the portal dialog.',
+                    'Wayland 会话：首次启动控制时请在系统弹窗确认急停快捷键并选择同一显示器。',
+                    'Wayland: confirma el atajo de parada y elige el mismo monitor en el diálogo del sistema.',
                   )
-              : caps.linuxSession.emergencyStop
-                ? t('Wayland 指针操作会移动系统光标，无法自动归位，键盘输入已禁用。')
-                : t('Wayland 未确认全局停止快捷键，仅申请屏幕共享用于标注，不申请鼠标或键盘权限。')
-            : t('桌面控制需要 X11 会话。Wayland 下仍可使用练习画布。')
-          : t('请让 Open Skydive 与目标应用使用相同的权限级别。')
+                : caps.linuxSession.emergencyStop
+                  ? t('Wayland 指针操作会移动系统光标，无法自动归位，键盘输入已禁用。')
+                  : t('Wayland 未确认全局停止快捷键，仅申请屏幕共享用于标注，不申请鼠标或键盘权限。')
+            : ''
+          : ''
+      box.hidden = !box.textContent
       return
     }
+    if ($('wizRecheckPerm')) $('wizRecheckPerm').hidden = false
     const current = caps
     const access = await call('permissions')
     if (request !== permissionRequest || current !== caps || !access) return
@@ -764,37 +825,85 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       if (onDesktop) update()
       if (!$('settings').hidden) refreshSettings()
     }
+    if (access.microphone === 'denied') triedPerm.add('microphone')
+    renderWizardPermRow('accessibility', Boolean(access.accessibility), {
+      btnId: 'wizAccBtn',
+      repairId: 'wizAccRepair',
+      canReauthorize: Boolean(access.canReauthorize),
+    })
+    renderWizardPermRow('screen', Boolean(access.screen), {
+      btnId: 'wizScreenBtn',
+      repairId: 'wizScreenRepair',
+      canReauthorize: Boolean(access.canReauthorize),
+    })
+    renderWizardPermRow('microphone', access.microphone === 'granted', {
+      btnId: 'wizMicBtn',
+      repairId: 'wizMicRepair',
+      canReauthorize: Boolean(access.canReauthorize),
+      optional: true,
+    })
+    if ($('wizPermNotice')) {
+      const needsRestartHint =
+        (!access.accessibility && triedPerm.has('accessibility')) ||
+        (!access.screen && triedPerm.has('screen'))
+      $('wizPermNotice').hidden = !needsRestartHint
+      $('wizPermNotice').textContent = needsRestartHint
+        ? pick(
+            'Turn on Open Skydive in System Settings. Restart the app if prompted.',
+            '请在系统设置中开启 Open Skydive 开关；若系统提示重启，请选择「退出并重新打开」。',
+            'Activa Open Skydive en Ajustes del Sistema. Reinicia la app si se solicita.',
+          )
+        : ''
+    }
     const error = $('launchError')
     if (access.accessibility && error.textContent === t('请在“隐私与安全性 → 辅助功能”中授权当前应用，然后重试'))
       error.hidden = true
     if (!onDesktop) return
     box.replaceChildren()
-    for (const [name, label] of [['accessibility', '辅助功能'], ['screen', '屏幕录制']]) {
-      const item = document.createElement(access[name] ? 'span' : 'button')
-      item.textContent = access[name] ? '✓ ' + t(label) : t(label) + ' ↗'
-      if (!access[name]) item.onclick = () => call('openSettings', name)
-      box.append(item)
-    }
     if (!access.screen || !access.accessibility) {
-      box.prepend(t('请在系统设置中授权，按提示重启应用。'))
+      box.hidden = false
+      for (const [name, label] of [['accessibility', '辅助功能'], ['screen', '屏幕录制']]) {
+        const item = document.createElement(access[name] ? 'span' : 'button')
+        item.textContent = access[name] ? '✓ ' + t(label) : t(label) + ' ↗'
+        if (!access[name]) item.onclick = () => call('openSettings', name)
+        box.append(item)
+      }
       const recheck = document.createElement('button')
       recheck.textContent = t('重新检查')
       recheck.onclick = permissions
       box.append(recheck)
-    }
-    if (!access.accessibility && access.canRevealApp) {
-      box.append(pick(
-        'Already enabled? Quit Open Skydive, remove the old Accessibility entry, add this copy and reopen it.',
-        '若辅助功能已开启，请退出 Open Skydive，移除旧授权项，重新添加当前应用后再打开。',
-        'Si ya está activado, cierra Open Skydive, elimina la entrada anterior de Accesibilidad, añade esta copia y vuelve a abrirla.',
-      ))
-      const reveal = document.createElement('button')
-      reveal.textContent = pick('Show this copy in Finder', '在访达中显示当前应用', 'Mostrar esta copia en Finder')
-      reveal.onclick = () => call('revealMacApp')
-      box.append(reveal)
+      if (!access.accessibility && access.canRevealApp) {
+        const reveal = document.createElement('button')
+        reveal.textContent = pick('Show in Finder', '在访达中显示应用', 'Mostrar en Finder')
+        reveal.onclick = () => call('revealMacApp')
+        box.append(reveal)
+      }
+    } else {
+      box.hidden = true
     }
   }
   window.addEventListener('focus', permissions)
+  if ($('wizAccBtn')) $('wizAccBtn').onclick = () => requestWizardPerm('accessibility')
+  if ($('wizScreenBtn')) $('wizScreenBtn').onclick = () => requestWizardPerm('screen')
+  if ($('wizMicBtn')) $('wizMicBtn').onclick = () => requestWizardPerm('microphone')
+  if ($('wizAccRepair')) $('wizAccRepair').onclick = () => requestWizardPerm('accessibility', true)
+  if ($('wizScreenRepair')) $('wizScreenRepair').onclick = () => requestWizardPerm('screen', true)
+  if ($('wizMicRepair')) $('wizMicRepair').onclick = () => requestWizardPerm('microphone', true)
+  if ($('wizRecheckPerm')) $('wizRecheckPerm').onclick = () => permissions()
+
+  function syncWizardHeader(name) {
+    const wizBar = $('wizardSteps')
+    if (!wizBar) return
+    const isWizardPage = !compact && (name === 'welcome' || name === 'desktop' || name === 'shortcuts')
+    wizBar.hidden = !isWizardPage
+    const stepNum = name === 'welcome' ? '1' : name === 'desktop' ? '2' : name === 'shortcuts' ? '3' : ''
+    for (const btn of wizBar.querySelectorAll('[data-wizard-step]')) {
+      const s = btn.dataset.wizardStep
+      if (s === stepNum) btn.setAttribute('aria-current', 'step')
+      else btn.removeAttribute('aria-current')
+      btn.dataset.done = Number(s) < Number(stepNum || 0) ? 'yes' : 'no'
+    }
+  }
 
   function step(name, trialOptions) {
     stopCheck()
@@ -803,32 +912,32 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     $('phraseResult').textContent = caps.voice ? phraseHint() : missingPack()
     if (compact && name !== 'compact') call('expand')
     compact = name === 'compact'
-    const macSurface = name === 'intro' || name === 'bar'
-    if (caps.macOnboarding && name === 'welcome') name = 'tools'
+    if (name === 'intro' || name === 'tools' || name === 'bar') name = 'welcome'
     switching = false
     codexLoginConfirmed = false
     document.body.classList.toggle('standby', compact)
+    syncWizardHeader(name)
     $('welcome').hidden = name !== 'welcome'
-    $('welcomeSetupJourney').hidden = name !== 'welcome' && name !== 'tools'
+    if ($('welcomeSetupJourney')) $('welcomeSetupJourney').hidden = true
     $('launchTrial').hidden = name !== 'trial'
     $('launchAudio').hidden = name !== 'voice'
     $('launchDesktop').hidden = !compact && name !== 'desktop'
-    $('launchBack').hidden = name === 'welcome' || macSurface
-    $('launchBack').title = t('返回首页')
-    $('launchPractice').hidden = caps.macOnboarding || name === 'voice' || name === 'trial'
-    if (caps.macOnboarding) mac.render(name)
+    if ($('wizardStep3')) $('wizardStep3').hidden = name !== 'shortcuts'
+    $('launchBack').hidden = name !== 'trial' && name !== 'voice'
+    $('launchBack').title = t('返回上一步')
+    mac.render(name)
     clearSecrets()
     $('quickCommand').value = ''
     $('launchError').hidden = true
     $('launchOptions').open = !compact && brain === 'dual'
     resetTest()
-    if (!caps.macOnboarding && !compact && name && !$('launchLandscape').dataset.drawn) {
+    if (!compact && name && !$('launchLandscape').dataset.drawn) {
       paint($('launchLandscape'), 'sea')
       $('launchLandscape').dataset.drawn = 'yes'
     }
     $('launch').scrollTop = document.querySelector('.launchPane').scrollTop = 0
     if (name === 'trial') trial.enter(trialOptions)
-    if (name && !macSurface) {
+    if (name) {
       update()
       permissions()
     }
@@ -838,12 +947,20 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       void trial.end({ exitDesktop: true, notify: true })
       return
     }
-    if (caps.macOnboarding && (!$('macTools').hidden || !$('launchDesktop').hidden)) mac.start()
-    else show(true)
+    if (!$('launchAudio').hidden) step('shortcuts')
+    else step('welcome')
   }
   $('welcomeTrial').onclick = () => step('trial')
   $('welcomeVoice').onclick = () => step('voice')
-  $('welcomeDesktop').onclick = $('voiceDesktop').onclick = () => show(true, 'desktop')
+  $('welcomeDesktop').onclick = $('voiceDesktop').onclick = () => step('desktop')
+  if ($('wizStepTab1')) $('wizStepTab1').onclick = () => step('welcome')
+  if ($('wizStepTab2')) $('wizStepTab2').onclick = () => step('desktop')
+  if ($('wizStepTab3')) $('wizStepTab3').onclick = () => step('shortcuts')
+  if ($('wizBackToStep1')) $('wizBackToStep1').onclick = () => step('welcome')
+  if ($('wizSkipModel')) $('wizSkipModel').onclick = () => step('shortcuts')
+  if ($('wizStep2ToStep3')) $('wizStep2ToStep3').onclick = () => step('shortcuts')
+  if ($('wizBackToStep2')) $('wizBackToStep2').onclick = () => step('desktop')
+  if ($('wizOpenFullVoice')) $('wizOpenFullVoice').onclick = () => step('voice')
 
   function currentSpec() {
     return API_PROVIDER_SPECS[provider] || API_PROVIDER_SPECS.openai
@@ -1537,6 +1654,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     $('launchError').hidden = true
     update()
     try {
+      const wasSwitching = switching
       const next = await call('saveConnection', {
         ...codexDraft(),
         persist: !$('launchCodexRememberRow').hidden && $('launchCodexPersist').checked,
@@ -1544,6 +1662,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       switching = false
       codexLoginConfirmed = false
       connected(next)
+      if (!wasSwitching && !isOnboardingDone()) step('shortcuts')
     } catch (e) {
       $('launchError').textContent = connectionMessage(e.message)
       $('launchError').hidden = false
@@ -1749,12 +1868,14 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     $('launchError').hidden = true
     update()
     try {
+      const wasSwitching = switching
       const next = await call('saveConnection', {
         ...genericCliDraft(),
         persist: !$('launchGenericCliRememberRow').hidden && $('launchGenericCliPersist').checked,
       })
       switching = false
       connected(next)
+      if (!wasSwitching && !isOnboardingDone()) step('shortcuts')
     } catch (e) {
       $('launchError').textContent = connectionMessage(e.message)
       $('launchError').hidden = false
@@ -1834,11 +1955,19 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     renderModels(keyMode)
 
     $('modelIntro').hidden = !editing
-    const choosingModel = Boolean(caps.macOnboarding && editing)
-    $('launchStart').hidden = editing || !ready || choosingModel
+    const choosingModel = editing
+    const showScopeFooter = !editing && ready
+    if ($('launchScopeFooter')) $('launchScopeFooter').hidden = !showScopeFooter
+    if ($('wizStep2ToStep3')) $('wizStep2ToStep3').hidden = compact || !showScopeFooter
+    if ($('launchScopeGrid')) $('launchScopeGrid').hidden = !showScopeFooter
+    $('launchStart').hidden = !showScopeFooter
     $('launchDesktop').classList.toggle('connecting', choosingModel)
-    $('launchOptions').hidden = editing || !ready
+    $('launchOptions').hidden = !showScopeFooter
     $('quickCommand').hidden = !compact || !ready
+    const saveBtnLabel = isOnboardingDone() ? t('保存并应用') : t('保存并下一步')
+    $('launchSaveApiKey').textContent = saveBtnLabel
+    $('launchCodexApply').textContent = saveBtnLabel
+    $('launchGenericCliApply').textContent = saveBtnLabel
 
     for (const [id, name] of Object.entries(intentButtons)) {
       $(id).setAttribute('aria-pressed', String(editing && (name === 'cli' ? cliMode : keyMode)))
@@ -1902,6 +2031,8 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
           t('保存或解锁可能需要允许访问钥匙串。')
     }
 
+    if ($('wizBackToStep1')) $('wizBackToStep1').hidden = Boolean(switching)
+    if ($('wizSkipModel')) $('wizSkipModel').hidden = Boolean(switching)
     $('launchConnected').hidden = needsKey || editing
     $('launchReady').hidden = !ready
     $('launchSwitchConnection').hidden = needsKey || compact || switching
@@ -2029,9 +2160,18 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     if (!canLaunchTurbo && $('launchAskPolicy').value === 'turbo') $('launchAskPolicy').value = 'smart'
     const askPolicy = canPolicy ? $('launchAskPolicy').value : 'always'
     const pref = askPolicyPreference()
-    $('launchPolicyHint').textContent = canPolicy
+    const fullPolicyNote = canPolicy
       ? askPolicyNote(askPolicy, { dual: brain === 'dual', migrated: pref.migrated && askPolicy === pref.policy })
       : ''
+    $('launchAskPolicy').title = fullPolicyNote
+    $('launchPolicyHint').textContent = !canPolicy
+      ? ''
+      : askPolicy === 'always'
+        ? t('每步动作前暂停等你确认')
+        : askPolicy === 'turbo'
+          ? t('本次会话普通与发送操作均自动执行')
+          : t('普通点击自动执行，发送/删除/支付前必询问')
+    $('launchPolicyHint').title = fullPolicyNote
     $('launchDisclosure').hidden = editing || !ready
     const modelLabel = ready ? model?.model || recipient : recipient
     const clickFocusNote = wayland
@@ -2055,21 +2195,27 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
         ? 'Open Skydive will only draw annotations on screen without clicking or typing.'
         : 'Open Skydive 只会在屏幕上绘制标注，不会点击或输入。'
       : pick('Steps can run as you speak. ', '边说边执行。', 'Los pasos pueden ejecutarse mientras hablas. ') + clickFocusNote
-    $('launchDisclosure').textContent = [
+    const fullDisclosure = [
       shared,
       localPlanner && !guideEnabled && brain === 'dual' && dualDisclosure(caps.fastDecider, true),
       controlNote,
       wayland ? t('可在系统共享指示器中停止共享。') : pick('Press Esc twice to exit.', '双按 Esc 退出。', 'Pulsa Esc dos veces para salir.'),
-      !guideEnabled && askPolicyNote(askPolicy, { dual: brain === 'dual' }),
+      !guideEnabled && fullPolicyNote,
       axEnabled && axDisclosure(caps, { modelName: modelLabel, endpoint: recipient, area: launchArea }),
     ]
       .filter(Boolean)
       .join(' ')
+    $('launchDisclosure').title = fullDisclosure
+    $('launchDisclosure').textContent = pick(
+      `Offline audio stays local · Sends ${launchArea} screenshots & current command to ${recipient} · Double-Esc to stop anytime.`,
+      `离线语音留在本机 · 每步仅向 ${recipient} 发送${launchArea}截图与当前指令 · 双按 Esc 随时急停。`,
+      `El audio sin conexión queda local · Envía capturas de ${launchArea} y tu comando a ${recipient} · Pulsa Esc dos veces para parar.`,
+    )
     if (ready && endpoint?.startsWith('http:')) {
       $('launchDisclosure').textContent += ' ' + t('当前连接使用明文 HTTP。')
     }
     $('launchStartLabel').textContent = t(
-      guideEnabled ? '允许截图并仅绘制标注（不点击或输入）' : '允许截图并开启桌面控制',
+      guideEnabled ? '开启桌面仅标注模式' : '开启桌面控制',
     )
     if (!localPlanner && brain === 'dual' && !$('launchOptions').open)
       $('launchDisclosure').textContent += ' ' + dualDisclosure(caps.fastDecider, false)
@@ -2128,6 +2274,30 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     const speechPack = currentSpeechPack()
     if ($('launchSpeechLang').value !== speechLang) $('launchSpeechLang').value = speechLang
     if ($('launchSpeechPack').value !== speechPack) $('launchSpeechPack').value = speechPack
+    if ($('wizSpeechPack') && $('wizSpeechPack').value !== speechPack) $('wizSpeechPack').value = speechPack
+    if ($('wizSummonKey')) {
+      $('wizSummonKey').textContent =
+        formatAccelerator(caps.hotkey, caps.platform || 'darwin') ||
+        (caps.platform === 'darwin' ? '⌃ + Space' : 'Ctrl + Shift + Space')
+    }
+    if ($('wizVoiceBadge')) {
+      $('wizVoiceBadge').textContent = t(
+        caps.voice
+          ? '已就绪'
+          : voiceState === 'loading'
+            ? '下载中…'
+            : voiceState === 'importing'
+              ? '导入中…'
+              : '未安装（可跳过）',
+      )
+      $('wizVoiceBadge').dataset.policy = caps.voice ? 'smart' : ''
+    }
+    if ($('wizDownloadVoice')) {
+      const loading = voiceState === 'loading' || voiceState === 'importing'
+      $('wizDownloadVoice').hidden = Boolean(caps.voice || voiceState === 'importing' || !caps.canInstallVoice)
+      $('wizDownloadVoice').textContent = voiceState === 'loading' ? t('取消') : t('下载语音包')
+      if ($('wizImportVoice')) $('wizImportVoice').hidden = Boolean(caps.voice || loading || !caps.canInstallVoice)
+    }
     if ($('launchSpeechHotwordsBox')) $('launchSpeechHotwordsBox').hidden = speechPack !== 'qwen3'
     if ($('launchSpeechHotwords') && document.activeElement !== $('launchSpeechHotwords')) {
       $('launchSpeechHotwords').value = caps?.speechHotwords || ''
@@ -2233,10 +2403,14 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
         }
         result.hidden = true
       }
+      const wasSwitching = switching
       const next = await call('saveConnection', { ...payload, persist })
       clearSecrets()
       switching = false
       connected(next)
+      if (!wasSwitching && !isOnboardingDone()) {
+        step('shortcuts')
+      }
     } catch (e) {
       $('launchError').textContent = connectionMessage(e.message)
       $('launchError').hidden = false
@@ -2448,8 +2622,54 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
   }
   $('launchFallbackTrial').onclick = openTrial
   $('launchDemo').onclick = $('voiceTry').onclick = $('launchPractice').onclick = (event) => {
+    markOnboardingDone()
     show(false)
     practice(event.currentTarget === $('launchDemo'))
+  }
+  if ($('wizFinishPractice')) {
+    $('wizFinishPractice').onclick = () => {
+      markOnboardingDone()
+      show(false)
+      practice(false)
+    }
+  }
+  if ($('wizFinishDesktop')) {
+    $('wizFinishDesktop').onclick = async () => {
+      if (busy) return
+      markOnboardingDone()
+      const wantCapsule = Boolean($('wizAutoCapsule')?.checked)
+      if (caps.defaultVisionSlot) {
+        await begin(false)
+        if (wantCapsule && getCfg?.()?.desktop) {
+          call('capsuleMode', 'capsule').catch(() => {})
+        }
+        return
+      }
+      busy = true
+      $('launchError').hidden = true
+      update()
+      try {
+        await call('configure', {
+          ...defaults,
+          desktop: true,
+          mode: 'local',
+          displayId: selectedDisplayId,
+          quick: true,
+          askPolicy: 'always',
+          moveTakeover: preferredMoveTakeover(),
+        })
+        try {
+          localStorage.setItem('macLastDesktop', 'local')
+        } catch {}
+        if (wantCapsule) call('capsuleMode', 'capsule').catch(() => {})
+      } catch (e) {
+        $('launchError').textContent = connectionMessage(e.message)
+        $('launchError').hidden = false
+      } finally {
+        busy = false
+        update()
+      }
+    }
   }
 
   function openSettings(slot, targetProvider) {

@@ -3801,9 +3801,8 @@ async function arrangeWindow(text, inverse, valid) {
 function makeStudio(surface) {
   standby = false
   const area = screen.getPrimaryDisplay().workArea
-  const intro = surface === 'intro'
-  const width = Math.min(intro || surface === 'tools' ? 506 : surface === 'models' ? 620 : 1120, area.width)
-  const height = Math.min(intro ? 540 : surface === 'tools' ? 390 : 820, area.height)
+  const width = Math.min(surface === 'models' ? 680 : 1120, area.width)
+  const height = Math.min(780, area.height)
   win.setAlwaysOnTop(false)
   win.setVisibleOnAllWorkspaces(false)
   applyStudioBounds(

@@ -895,15 +895,49 @@ footer {
 .ax-stable #feedback[data-phase='paused'] #status {
   align-self: stretch;
 }
+.drawerBackdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.24);
+  backdrop-filter: blur(2px);
+  z-index: 55;
+}
+.desktop .drawerBackdrop {
+  display: none !important;
+}
 #settings {
-  z-index: 10;
-  width: min(438px, 100%);
-  max-height: calc(100dvh - 194px);
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: auto;
+  transform: none;
+  z-index: 60;
+  width: min(440px, 100vw);
+  max-height: 100dvh;
+  height: 100dvh;
   overflow-y: auto;
-  padding: 18px 22px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: white;
+  padding: 18px 22px 24px;
+  border-radius: 18px 0 0 18px;
+  border-left: 1px solid var(--line);
+  box-shadow: -12px 0 36px rgba(15, 28, 56, 0.16);
+  background: var(--surface);
+}
+.settingsDetails {
+  color: #4d5d77;
+  font-size: 12px;
+  line-height: 1.6;
+  border-bottom: 1px solid #e9edf3;
+  padding: 8px 0;
+}
+.settingsDetails summary {
+  cursor: pointer;
+  font-size: 13px;
+  padding: 2px 0;
+  color: var(--blue);
+}
+.settingsResetRow {
+  margin-top: 8px;
 }
 h2 {
   font-size: 17px;
@@ -2637,7 +2671,7 @@ body:not(.desktop) #status {
 }
 .standby #launchArt, .standby #launchDesktop h1,
 .standby #launchAuthSwitch, .standby #launchCliSection, .standby .providerGrid, .standby #launchFallbackRow, .standby #launchSwitchConnection, .standby #launchSummary, .standby #launchPermissions,
-.standby #launchPractice, .standby #launchOptions, .standby #maximize {
+.standby #launchPractice, .standby #launchOptions, .standby #wizardSteps, .standby #wizStep2ToStep3 {
   display: none;
 }
 .standby #launchBack {
@@ -2693,6 +2727,9 @@ body:not(.desktop) #status {
 .trialStep strong {
   font-size: 14px;
   font-weight: 620;
+}
+.trialStep[data-locked='yes'] {
+  opacity: 0.56;
 }
 #trialStartPreview {
   width: 100%;
@@ -2834,9 +2871,6 @@ body:not(.desktop) #status {
 .desktop.trial-floating #launchSettings,
 .desktop.trial-floating #language,
 .desktop.trial-floating #minimize,
-.desktop.trial-floating #maximize {
-  display: none;
-}
 .desktop.trial-floating #launchBack {
   float: right;
   margin: 0 0 0 10px;
@@ -2876,194 +2910,299 @@ body:not(.desktop) #status {
     animation: none;
   }
 }
-/* macOS setup shares the app window, but never the practice canvas or the live overlay. */
-[data-mac]:not([data-mac=""]) #launch {
-  display: flex;
-  flex-direction: column;
-  padding: 0;
-  overflow: auto;
-}
-:is([data-mac="intro"], [data-mac="bar"]) .launchPane,
-[data-mac] #launchArt,
-[data-mac="bar"] header,
-[data-mac="intro"] :is(#launchSettings, #maximize, .brand),
-[data-mac="desktop"] :is(#launchSummary, #launchPractice) {
-  display: none;
-}
-[data-mac="intro"] header {
-  position: absolute;
-  z-index: 1;
-  width: 100%;
-  height: 42px;
-  padding: 0 16px;
-  background: transparent;
-}
-[data-mac="intro"] #language {
-  color: #354052;
-  background: #ffffffdb;
-  border-radius: 14px;
-  padding: 3px 9px;
-}
-#macIntro {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  text-align: center;
-  color: #182337;
-  background: #f6f7f9;
-}
-#macScene {
-  height: 282px;
-  position: relative;
-  overflow: hidden;
-}
-#macScene canvas {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 88% center;
-}
-#macScene span {
-  position: absolute;
+/* Unified 3-step startup wizard & compact launch layouts */
+.wizardSteps {
   display: flex;
   align-items: center;
   gap: 8px;
-  inset: auto auto 22px 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  background: #112439b8;
-  border: 1px solid #ffffff75;
-  border-radius: 25px;
-  color: white;
-  padding: 10px 17px;
-  backdrop-filter: blur(14px);
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
 }
-@media (prefers-reduced-motion: no-preference) {
-  #macScene canvas { animation: macPan 8s ease-in-out infinite alternate; }
-  @keyframes macPan { to { transform: scale(1.09) translateY(-3%); } }
-}
-#macBody {
-  margin: auto 0;
-  padding: 25px 36px 12px;
-}
-#macBody h1 { font-size: 25px; letter-spacing: -.65px; outline: none; }
-#macBody p { color: #576379; line-height: 1.55; margin: 10px auto 0; max-width: 370px; }
-#macGlyph i {
-  background: #e2ebff;
-  border-radius: 18px;
-  padding: 12px;
-  width: 56px;
-  height: 56px;
-  margin-bottom: 15px;
-  color: var(--blue);
-}
-#macGlyph i, #macIntro[data-page="ready"] #macScene span { display: none; }
-#macIntro[data-page="access"] [data-icon="tune"],
-#macIntro[data-page="voice"] [data-icon="mic"] { display: inline-flex; }
-#macAccess, #macKeys, #macMicPermission { margin-top: 24px; }
-#macAccess > div {
-  display: flex;
+.wizStepBtn {
+  display: inline-flex;
   align-items: center;
-  gap: 14px;
-  margin: 10px 0;
-  padding: 14px 16px;
-  border-radius: 16px;
-  text-align: left;
-  background: var(--surface);
-  box-shadow: 0 1px 3px #18233713;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  background: #f1f5fb;
+  border: 1px solid transparent;
 }
-#macAccess i { width: 25px; height: 25px; color: var(--blue); }
-#macAccess span { flex: 1; min-width: 0; }
-#macAccess small { display: block; color: #596884; margin-top: 3px; }
-#macAccess div > button, #macMicPermission, #macNext {
-  border-radius: 30px;
-  padding: 9px 18px;
-  color: white;
-  background: var(--blue);
+.wizStepBtn[aria-current='step'] {
+  color: var(--blue);
+  background: #e9f0ff;
+  border-color: #bfd3ff;
 }
-#macAccess div > button:disabled { color: #067556; background: #e4f6ed; opacity: 1; }
-#macAccess > button, #macAccess span button, #macRepairMic { color: var(--blue); font-size: 13px; }
-#macAccess span button { display: block; padding: 0; margin-top: 3px; text-align: left; white-space: normal; line-height: 1.35; }
-#macRepairMic { display: block; margin: 10px auto; white-space: normal; line-height: 1.35; }
-#macIntro[data-page="access"] #macBody { padding-top: 12px; }
-#macIntro[data-page="access"] #macGlyph { margin-top: 12px; }
-#macIntro[data-page="access"] #macGlyph i { margin-bottom: 10px; }
-/* Both permission repair links can wrap on the compact onboarding window. */
-#macIntro[data-page="access"] { min-height: 0; }
-#macIntro[data-page="access"] #macBody { overflow-y: auto; }
-@media (max-height: 560px) {
-  #macIntro[data-page="access"] #macGlyph { display: none; }
-  #macAccess { margin-top: 12px; }
-  #macAccess > div { padding-block: 10px; }
+.wizStepBtn[data-done='yes'] {
+  color: #096a50;
+  background: #e5f6ef;
 }
-#macBody #macNotice { font-size: 12px; margin-top: 5px; }
-#macKeys kbd {
-  display: inline-block;
-  padding: 14px 27px;
-  background: white;
-  border: 1px solid #d7dde7;
-  border-radius: 14px;
-  box-shadow: 0 4px #d7dde7;
-  font: 600 22px system-ui;
-  margin-bottom: 15px;
+.wizStepNum {
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  background: #ffffffcc;
 }
-.macFoot { padding: 12px 20px 20px; gap: 15px; }
-#macNext { margin-left: auto; min-height: 38px; padding-inline: 22px; }
-#macBack { background: #e6eaf0; border-radius: 50%; width: 38px; height: 38px; }
-#macMore, #macMenu { color: #58657b; }
-#macTools { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-#macTools button {
-  background: #f3f6fa;
-  border-radius: 16px;
-  flex-direction: column;
-  height: 104px;
-  font-weight: 550;
+.wizStepSep {
+  color: #9ba7ba;
+  font-size: 12px;
 }
-#macTools i { color: var(--blue); width: 26px; height: 26px; }
-#macTools button:hover { background: #e9f0ff; }
-#macBar { padding: 15px 18px; -webkit-app-region: drag; }
-#macCommand { display: flex; align-items: center; gap: 12px; }
-#macCommand > i { color: var(--blue); width: 26px; height: 26px; }
-#macCommand input { flex: 1; font-size: 16px; }
-#macCommand input:focus-visible { outline: none; caret-color: var(--blue); }
-#macCommand button { width: 30px; height: 34px; }
-#macCommand .solid { width: 34px; border-radius: 50%; padding: 0; }
-#macBar .between { margin: 12px 0 0 2px; font-size: 13px; gap: 16px; }
-#macScope { margin-right: auto; color: var(--muted); }
-#macModels { color: var(--blue); font-weight: 600; }
-#macBarError { margin-top: 8px; color: #b02a24; }
-[data-mac]:not(.trial-floating) .launchPane { flex: 1; padding-block: 8px 22px; }
-[data-mac] .launchContent { width: 100%; }
-[data-mac="desktop"] .launchContent h1 { font-size: 23px; margin-bottom: 14px; }
-#launchDesktop.connecting #launchPermissions,
-#launchDesktop.connecting #launchPermissions ~ * { display: none; }
-[data-mac="desktop"] :is(#launchSaveApiKey, #launchCustomApply, #launchCodexApply) {
-  width: 100%;
-  background: var(--blue);
-  color: white;
-  padding: 12px;
-  margin-block: 12px;
-}
-[data-mac="desktop"] #launchDesktop:not(.connecting):has(#launchReady:not([hidden])) #launchAuthSwitch {
-  display: none;
-}
-[data-mac="desktop"] .launchContent { margin: 10px auto auto; }
-#workflowsPanel {
-  position: absolute;
-  bottom: calc(100% + 10px);
-  right: 0;
-  width: min(440px, 100%);
-  max-height: min(68vh, 540px);
-  overflow-y: auto;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 14px 16px;
-  box-shadow: 0 12px 32px #0f1c381f;
-  z-index: 30;
+.wizPermList {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  margin: 14px 0 10px;
+}
+.wizPermCard,
+.wizShortcutCard,
+.wizVoiceCard,
+.audioCard {
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 2px 6px #15243806;
+}
+.wizPermCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.wizPermInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.wizPermInfo small,
+.wizRowHint {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.wizPermTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.wizBadgeReq,
+.wizBadgeOpt {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+.wizBadgeReq {
+  background: #eef4ff;
+  color: var(--blue);
+}
+.wizBadgeOpt {
+  background: #f1f4f9;
+  color: var(--muted);
+}
+.wizPermAction[data-ready='yes'] {
+  background: #e5f6ef;
+  border-color: #b7e4cf;
+  color: #096a50;
+  opacity: 1;
+}
+.wizRepairLink {
+  text-align: left;
+  white-space: normal;
+  font-size: 12px;
+}
+.wizFooter {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.wizFooterLeft,
+.wizFooterRight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.wizShortcutCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 12px;
+}
+.wizVoiceCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+.wizVoiceControls {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.wizVoiceControls select {
+  flex: 1 1 200px;
+  max-width: 100%;
+}
+.audioGrid2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.audioCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.launchConnectedBar {
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid #cfe0ff;
+  background: #f4f8ff;
+  margin-bottom: 10px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.scopeGrid2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px 14px;
+  align-items: start;
+}
+.scopeCol {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.compactHint {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.compactDisclosure {
+  margin-top: 8px !important;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: #f4f7fc;
+  color: #4d5d77;
+  font-size: 12px;
+  line-height: 1.45 !important;
+}
+#launchScopeFooter #launchStart {
+  width: auto;
+  margin-top: 0;
+  min-height: 40px;
+  padding-inline: 18px;
+  font-size: 14px;
+}
+#workflowsPanel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(440px, 100vw);
+  max-height: 100dvh;
+  height: 100dvh;
+  overflow-y: auto;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  border-radius: 18px 0 0 18px;
+  padding: 18px 20px 24px;
+  box-shadow: -12px 0 36px rgba(15, 28, 56, 0.16);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.desktop #settings,
+.desktop #workflowsPanel {
+  height: auto;
+  border-radius: 18px;
+}
+.wfTopBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#wfQuickSearch {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 12.5px;
+}
+.wfMoreMenu {
+  position: relative;
+}
+.wfMoreMenu > summary {
+  list-style: none;
+  cursor: pointer;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  user-select: none;
+}
+.wfMoreMenu > summary::-webkit-details-marker {
+  display: none;
+}
+.wfMorePopover {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 128px;
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 10px 26px rgba(15, 28, 56, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 20;
+}
+.wfMorePopover button {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: 12.5px;
+}
+.wfMorePopover button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--blue) 8%, transparent);
+}
+.wfDangerItem {
+  color: #b42318;
+}
+.wfCardRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.wfCardInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
 }
 #workflowsPanel[hidden] {
   display: none;

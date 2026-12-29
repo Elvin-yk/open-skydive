@@ -1017,11 +1017,11 @@ test('Open Skydive desktop UI exposes default-off experimental toggle, pre-appro
     await page.waitForFunction(() => document.querySelector('#feedback').dataset.phase === 'error', { timeout: 5000 })
     assert.equal(hits.length, 0)
 
-    // 3. Enable experimental background browser in settings and apply.
+    // 3. Enable experimental background browser in settings (instant-apply) and close drawer.
     await page.locator('#config').click()
     if (await page.locator('#tabExtensions').isVisible()) await page.locator('#tabExtensions').click()
     await page.locator('#backgroundBrowser').check()
-    await page.locator('#apply').click()
+    await page.locator('#closeSettings').click()
     await page.locator('#settings').waitFor({ state: 'hidden', timeout: 5000 })
 
     // 4. Submit shows pre-approval card with domain/URL/query and still sends 0 requests until approved.

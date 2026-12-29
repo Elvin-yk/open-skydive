@@ -224,12 +224,21 @@ export function createDesktopTrial({
     }
 
     const inDesktop = effectiveDesktop
+    const previewDone =
+      stage === 'dry-run' ||
+      stage === 'real' ||
+      stage === 'real-succeeded' ||
+      stage === 'permission-denied' ||
+      stage === 'target-lost' ||
+      (inDesktop && cfg.dryRun === true)
     $('trialLiveControls').hidden = !inDesktop && stage === 'setup'
     $('trialStartPreview').hidden = inDesktop && cfg.dryRun === true
     $('trialUndoScroll').hidden = !realExecuted || !inDesktop || cfg.dryRun === true
     $('trialReselect').hidden = stage !== 'target-lost' && !missingDisplay
     $('trialEnd').hidden = !inDesktop && stage === 'setup'
-    $('trialExecute').disabled = busy || missingDisplay
+    if ($('trialStep2')) $('trialStep2').dataset.locked = previewDone ? 'no' : 'yes'
+    $('trialExecute').className = previewDone ? 'solid' : 'outline'
+    $('trialExecute').disabled = busy || missingDisplay || !previewDone
     $('trialScrollAmount').textContent = `${previewDy < 0 ? '↑' : '↓'} ${Math.abs(previewDy)}`
     $('trialStartPreview').disabled = busy || missingDisplay
     $('trialUndoScroll').disabled = busy || !realExecuted
