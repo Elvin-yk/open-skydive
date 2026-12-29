@@ -121,6 +121,40 @@ const SCOPED_CSS = `
 .qaActions {
   justify-content: flex-end;
 }
+.qaCloseBtn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted, #667388);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.qaCloseBtn:hover {
+  border-color: var(--line, #dfe4eb);
+  color: var(--ink, #172234);
+}
+.qaPreviewToggle {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line, #dfe4eb);
+  background: color-mix(in srgb, var(--blue, #205de8) 4%, var(--surface, #ffffff));
+  color: var(--muted, #526075);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.qaPreviewToggle:hover {
+  border-color: var(--blue, #205de8);
+  color: var(--blue, #205de8);
+}
 .qaPreview {
   margin: 0;
   padding: 8px 10px;
@@ -553,7 +587,15 @@ export function mountQuickActionFillCard(root, callbacks = {}) {
       state.kind === 'workflow'
         ? `${localize(language, '填写工作流参数', 'Fill workflow parameters')} · ${state.title}`
         : `${localize(language, '填写并确认', 'Fill & confirm')} · ${state.title}`
-    header.append(title)
+    const closeIconBtn = doc.createElement('button')
+    closeIconBtn.type = 'button'
+    closeIconBtn.className = 'qaCloseBtn'
+    closeIconBtn.dataset.qaClose = 'true'
+    closeIconBtn.textContent = '×'
+    closeIconBtn.setAttribute('aria-label', localize(language, '关闭', 'Close'))
+    closeIconBtn.title = localize(language, '关闭', 'Close')
+    closeIconBtn.onclick = () => cancel()
+    header.append(title, closeIconBtn)
     card.append(header)
 
     const sourceNote = doc.createElement('p')
@@ -715,10 +757,19 @@ export function mountQuickActionFillCard(root, callbacks = {}) {
     if (state.kind === 'template') {
       const previewToggle = doc.createElement('button')
       previewToggle.type = 'button'
+      previewToggle.className = 'qaPreviewToggle'
       previewToggle.dataset.qaTogglePreview = 'true'
-      previewToggle.textContent = localize(language, '预览最终发送内容', 'Preview final prompt')
+      const syncPreviewLabel = () => {
+        const open = !previewBox.hidden
+        previewToggle.setAttribute('aria-expanded', String(open))
+        previewToggle.textContent = open
+          ? localize(language, '▾ 收起发送内容预览', '▾ Hide final prompt')
+          : localize(language, '▸ 预览最终发送内容', '▸ Preview final prompt')
+      }
+      syncPreviewLabel()
       previewToggle.onclick = () => {
         previewBox.hidden = !previewBox.hidden
+        syncPreviewLabel()
         refreshPreviewBox()
       }
       card.append(previewToggle, previewBox)

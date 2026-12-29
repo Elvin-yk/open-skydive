@@ -178,6 +178,23 @@ function ensureScopedStyles(doc) {
   border-color: #d9534f;
   color: #b42318;
 }
+.app-policy-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px dashed var(--line, #dfe4eb);
+  background: color-mix(in srgb, var(--blue, #205de8) 3%, transparent);
+}
+.app-policy-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 .app-policy-list {
   list-style: none;
   margin: 0;
@@ -265,6 +282,7 @@ export function mountAppPolicy(root, callbacks = {}) {
     selectedKey: '',
     draftMode: 'exclude',
     draftReason: '',
+    formExpanded: Boolean(callbacks.defaultExpanded),
   }
 
   const container = doc.createElement('section')
@@ -308,6 +326,17 @@ export function mountAppPolicy(root, callbacks = {}) {
   corruptBanner.appendChild(corruptText)
   corruptBanner.appendChild(recoverBtn)
 
+  const emptyBar = doc.createElement('div')
+  emptyBar.className = 'app-policy-empty'
+  const emptyText = doc.createElement('span')
+  emptyText.className = 'app-policy-meta'
+  const toggleFormBtn = doc.createElement('button')
+  toggleFormBtn.type = 'button'
+  toggleFormBtn.className = 'app-policy-btn app-policy-btn-primary'
+  toggleFormBtn.dataset.action = 'toggle-form'
+  emptyBar.appendChild(emptyText)
+  emptyBar.appendChild(toggleFormBtn)
+
   const form = doc.createElement('form')
   form.className = 'app-policy-form'
 
@@ -350,16 +379,24 @@ export function mountAppPolicy(root, callbacks = {}) {
   reasonField.appendChild(reasonLabel)
   reasonField.appendChild(reasonInput)
 
+  const formActions = doc.createElement('div')
+  formActions.className = 'app-policy-form-actions'
   const addBtn = doc.createElement('button')
   addBtn.type = 'submit'
   addBtn.className = 'app-policy-btn app-policy-btn-primary'
   addBtn.dataset.action = 'add'
+  const collapseBtn = doc.createElement('button')
+  collapseBtn.type = 'button'
+  collapseBtn.className = 'app-policy-btn'
+  collapseBtn.dataset.action = 'collapse-form'
+  formActions.appendChild(addBtn)
+  formActions.appendChild(collapseBtn)
 
   form.appendChild(searchField)
   form.appendChild(appField)
   form.appendChild(modeField)
   form.appendChild(reasonField)
-  form.appendChild(addBtn)
+  form.appendChild(formActions)
 
   const errorEl = doc.createElement('div')
   errorEl.className = 'app-policy-error'
@@ -374,6 +411,7 @@ export function mountAppPolicy(root, callbacks = {}) {
 
   container.appendChild(header)
   container.appendChild(corruptBanner)
+  container.appendChild(emptyBar)
   container.appendChild(form)
   container.appendChild(errorEl)
   container.appendChild(statusEl)
@@ -395,15 +433,32 @@ export function mountAppPolicy(root, callbacks = {}) {
     if (disposed) return
     const loc = state.locale
     titleEl.textContent = tr('应用隐私名单', 'App Privacy Policy', loc)
-    metaEl.textContent = tr(
-      `规则版本 r${state.revision} · 共 ${state.rules.length} 条 · 变更立即撤销旧审批`,
-      `Revision r${state.revision} · ${state.rules.length} rules · Changes immediately revoke old approvals`,
-      loc,
-    )
+    metaEl.textContent = state.rules.length
+      ? tr(
+          `已配置 ${state.rules.length} 条隐私规则 · 变更立即撤销旧审批`,
+          `${state.rules.length} privacy rule(s) · Changes immediately revoke old approvals`,
+          loc,
+        )
+      : tr(
+          '默认按常规审批执行 · 变更立即撤销旧审批',
+          'Default approval policy · Changes immediately revoke old approvals',
+          loc,
+        )
     refreshBtn.textContent = tr('刷新本地应用', 'Refresh apps', loc)
     refreshBtn.disabled = busy
+    refreshBtn.hidden = !state.formExpanded && state.rules.length === 0
     undoBtn.textContent = tr('撤销上次更改', 'Undo last change', loc)
     undoBtn.disabled = busy || state.corrupted || !state.canUndo
+    undoBtn.hidden = !state.canUndo && !state.formExpanded && state.rules.length === 0
+
+    const showForm = Boolean(state.formExpanded || state.search || state.errorText)
+    emptyBar.hidden = showForm || state.corrupted
+    emptyText.textContent = state.rules.length
+      ? tr('可随时为密码管理器、网银或通讯软件添加排除或仅观察规则。', 'Exclude or restrict sensitive apps such as password managers or banking apps.', loc)
+      : tr('尚未添加隐私排除应用（密码库、支付窗口等可一键排除截屏与操控）。', 'No excluded apps yet (exclude password managers or payment windows from capture & control).', loc)
+    toggleFormBtn.textContent = tr('+ 添加隐私排除应用', '+ Add excluded app', loc)
+    toggleFormBtn.disabled = busy || state.corrupted
+    form.hidden = !showForm && !state.corrupted
 
     corruptBanner.hidden = !state.corrupted
     corruptText.textContent = state.corrupted
@@ -477,18 +532,20 @@ export function mountAppPolicy(root, callbacks = {}) {
 
     addBtn.textContent = tr('保存规则', 'Save rule', loc)
     addBtn.disabled = busy || state.corrupted || !state.selectedKey
+    collapseBtn.textContent = tr('收起', 'Hide', loc)
+    collapseBtn.disabled = busy
 
     errorEl.textContent = state.errorText
+    errorEl.hidden = !state.errorText
     statusEl.textContent = state.statusText
+    statusEl.hidden = !state.statusText
 
     listEl.replaceChildren()
     if (!state.rules.length) {
-      const empty = doc.createElement('li')
-      empty.className = 'app-policy-meta'
-      empty.textContent = tr('当前未配置应用隐私规则（默认按常规审批策略执行）。', 'No app privacy rules configured yet.', loc)
-      listEl.appendChild(empty)
+      listEl.hidden = true
       return
     }
+    listEl.hidden = false
 
     for (const rule of state.rules) {
       const item = doc.createElement('li')
@@ -650,6 +707,8 @@ export function mountAppPolicy(root, callbacks = {}) {
       const res = await actions.setRule(payload)
       applySnapshotPayload(res)
       state.draftReason = ''
+      state.search = ''
+      state.formExpanded = false
       state.statusText = tr(
         `已保存 ${selected.displayName}（${policyModeLabel(state.draftMode, state.locale)}），旧审批已立即撤销。`,
         `Saved ${selected.displayName} (${policyModeLabel(state.draftMode, state.locale)}); old approvals revoked.`,
@@ -677,6 +736,20 @@ export function mountAppPolicy(root, callbacks = {}) {
     })
   }
 
+  const onToggleFormClick = () => {
+    state.formExpanded = true
+    render()
+    searchInput.focus?.()
+  }
+  const onCollapseFormClick = () => {
+    state.formExpanded = false
+    state.search = ''
+    state.errorText = ''
+    render()
+  }
+
+  toggleFormBtn.addEventListener('click', onToggleFormClick)
+  collapseBtn.addEventListener('click', onCollapseFormClick)
   searchInput.addEventListener('input', onSearchInput)
   appSelect.addEventListener('change', onAppChange)
   modeSelect.addEventListener('change', onModeChange)
@@ -710,6 +783,8 @@ export function mountAppPolicy(root, callbacks = {}) {
   function dispose() {
     if (disposed) return
     disposed = true
+    toggleFormBtn.removeEventListener('click', onToggleFormClick)
+    collapseBtn.removeEventListener('click', onCollapseFormClick)
     searchInput.removeEventListener('input', onSearchInput)
     appSelect.removeEventListener('change', onAppChange)
     modeSelect.removeEventListener('change', onModeChange)

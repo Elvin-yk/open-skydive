@@ -761,9 +761,10 @@ test('standalone state preview runs in real Chromium with strict CSP, all 8 stat
 
     await page.locator('input[data-control="approval"]').check()
     const approvalMeta = await page.locator('.sd-companion-preview-meta span').textContent()
-    assert.match(approvalMeta, /clickThrough=true/)
-    assert.match(approvalMeta, /approval-clear/)
-    assert.doesNotMatch(approvalMeta, /anchor=bottom-right/)
+    assert.match(approvalMeta, /鼠标点击穿透/)
+    assert.match(approvalMeta, /右上角/)
+    assert.doesNotMatch(approvalMeta, /右下角/)
+    assert.doesNotMatch(approvalMeta, /motion=/)
     await page.locator('input[data-control="approval"]').uncheck()
 
     // Skin import via previewBundle, reject invalid skin, apply valid skin, then restore default

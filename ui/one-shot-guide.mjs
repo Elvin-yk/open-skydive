@@ -90,6 +90,22 @@ const STYLES = `
   color: #b42318;
   background: #d943431c;
 }
+.osg-btn-close {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted, #667388);
+  font-size: 16px;
+  line-height: 1;
+}
+.osg-btn-close:hover:not(:disabled) {
+  border-color: var(--line, #dfe4eb);
+  background: color-mix(in srgb, var(--muted, #667388) 10%, transparent);
+  color: inherit;
+}
 .osg-btn-primary {
   border-color: var(--blue, #205de8);
   background: var(--blue, #205de8);
@@ -501,7 +517,10 @@ export function mountOneShotGuide(root, callbacks = {}) {
     suggestBtn.textContent = L.suggestWindow
     selectionBtn.textContent = L.fromSelection
     resumeBtn.textContent = L.resume
-    stopBtn.textContent = active ? L.stop : L.dismiss
+    stopBtn.className = active ? 'osg-btn osg-btn-stop' : 'osg-btn osg-btn-close'
+    stopBtn.textContent = active ? L.stop : '×'
+    stopBtn.setAttribute('aria-label', active ? L.stop : L.dismiss)
+    stopBtn.title = active ? L.stop : L.dismiss
     goalInput.placeholder = L.goalPlaceholder
     goalSubmit.textContent = L.goalSubmit
 

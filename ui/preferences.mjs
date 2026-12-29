@@ -272,7 +272,7 @@ export function mountPreferences(root, callbacks = {}) {
   const tr = (en, zh) => pickText(lang, en, zh)
 
   let currentState = {}
-  let activeTab = 'app'
+  let activeTab = null
   let editing = null
   let proposalDraft = { id: null, note: '', scope: 'global' }
   let errorMessage = ''
@@ -501,7 +501,9 @@ export function mountPreferences(root, callbacks = {}) {
       return card
     }
 
-    const effectiveTab = activeTab === 'app' && !vm.appName ? 'global' : activeTab
+    const autoTab = vm.appName && (vm.appNotes.length > 0 || vm.globalNotes.length === 0) ? 'app' : 'global'
+    const chosenTab = activeTab || autoTab
+    const effectiveTab = chosenTab === 'app' && !vm.appName ? 'global' : chosenTab
 
     const tabs = makeEl('div', 'sd-prefs-tabs')
     tabs.setAttribute('role', 'tablist')
@@ -524,14 +526,17 @@ export function mountPreferences(root, callbacks = {}) {
       render()
     })
 
-    const globalTab = makeEl(
-      'button',
-      'sd-prefs-btn',
-      tr(
-        `Global · ${vm.globalNotes.length}/${vm.globalCountLimit} (${vm.globalChars}/${vm.globalCharLimit})`,
-        `全局 · ${vm.globalNotes.length}/${vm.globalCountLimit}（${vm.globalChars}/${vm.globalCharLimit} 字）`,
-      ),
-    )
+    const nearCharLimit = vm.globalChars >= Math.ceil(vm.globalCharLimit * 0.8)
+    const globalTabLabel = nearCharLimit
+      ? tr(
+          `Global · ${vm.globalNotes.length}/${vm.globalCountLimit} (${vm.globalChars}/${vm.globalCharLimit})`,
+          `全局 · ${vm.globalNotes.length}/${vm.globalCountLimit}（${vm.globalChars}/${vm.globalCharLimit} 字）`,
+        )
+      : tr(
+          `Global · ${vm.globalNotes.length}/${vm.globalCountLimit}`,
+          `全局 · ${vm.globalNotes.length}/${vm.globalCountLimit}`,
+        )
+    const globalTab = makeEl('button', 'sd-prefs-btn', globalTabLabel)
     globalTab.type = 'button'
     globalTab.setAttribute('role', 'tab')
     globalTab.dataset.tab = 'global'

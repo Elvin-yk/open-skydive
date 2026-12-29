@@ -123,11 +123,11 @@ const LABELS = {
     medium: '中',
     high: '高',
     effectivePrefix: '实际生效：',
-    notSent: '未传送参数',
+    fixedFast: '固定极速档',
     localOnly: '仅本机处理',
     complex: '复杂任务',
     simple: '简单任务',
-    unsupported: '当前服务不支持推理档位参数，已省略传参并保留所选模型。',
+    unsupported: '当前模型采用固定极速推理档位，无需手动调节。',
     simpleAuto: '简单任务自动使用低推理以降低首动作等待。',
     complexAuto: '复杂任务可按需切换档位；当前按实际生效值执行。',
     clamped: '所选档位超出当前模型范围，已自动调整到支持的档位。',
@@ -144,11 +144,11 @@ const LABELS = {
     medium: 'Medium',
     high: 'High',
     effectivePrefix: 'Effective: ',
-    notSent: 'Omitted',
+    fixedFast: 'Fixed fast tier',
     localOnly: 'Local only',
     complex: 'Complex',
     simple: 'Simple',
-    unsupported: 'Current service does not support effort parameters; omitted while keeping your selected model.',
+    unsupported: 'This model uses a fixed fast reasoning tier; no manual tuning needed.',
     simpleAuto: 'Simple task uses low reasoning to reduce first-action latency.',
     complexAuto: 'Complex task exposes selectable levels and shows the effective value.',
     clamped: 'Requested level is outside this model range; clamped to the nearest supported level.',
@@ -171,7 +171,7 @@ export function describeEffortState(state = {}, locale = 'zh') {
   const choices = supported ? ['auto', ...state.options] : []
   const effectiveLabel = effective
     ? t.effectivePrefix + (t[effective] || effective)
-    : t.effectivePrefix + t.notSent
+    : t.fixedFast
 
   let note = t.unsupported
   if (supported) {
@@ -340,7 +340,7 @@ export function mountModelEffort(root, callbacks = {}) {
 
     badgesEl.replaceChildren()
     if (view.complexityLabel) badgesEl.appendChild(makeBadge(view.complexityLabel))
-    badgesEl.appendChild(makeBadge(view.effectiveLabel, view.effective ? 'active' : 'warn'))
+    badgesEl.appendChild(makeBadge(view.effectiveLabel, view.effective ? 'active' : ''))
     if (view.localLabel) badgesEl.appendChild(makeBadge(view.localLabel, 'local'))
 
     controlsEl.replaceChildren()

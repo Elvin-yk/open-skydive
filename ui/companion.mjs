@@ -100,6 +100,15 @@ const LABELS = {
       sizeSm: '小 (40px)',
       sizeMd: '中 (56px)',
       sizeLg: '大 (76px)',
+      anchor: '停靠角落',
+      anchorBr: '右下角',
+      anchorBl: '左下角',
+      anchorTr: '右上角',
+      anchorTl: '左上角',
+      clickThroughOn: '鼠标点击穿透',
+      clickThroughOff: '可点击交互',
+      compactOn: '自动紧凑避让',
+      statePreviewLabel: '状态外观预览',
     },
   },
   en: {
@@ -137,6 +146,15 @@ const LABELS = {
       sizeSm: 'Small (40px)',
       sizeMd: 'Medium (56px)',
       sizeLg: 'Large (76px)',
+      anchor: 'Dock corner',
+      anchorBr: 'Bottom right',
+      anchorBl: 'Bottom left',
+      anchorTr: 'Top right',
+      anchorTl: 'Top left',
+      clickThroughOn: 'Click-through',
+      clickThroughOff: 'Clickable',
+      compactOn: 'Compact dodge',
+      statePreviewLabel: 'State artwork preview',
     },
   },
   es: {
@@ -174,12 +192,68 @@ const LABELS = {
       sizeSm: 'Pequeño (40px)',
       sizeMd: 'Mediano (56px)',
       sizeLg: 'Grande (76px)',
+      anchor: 'Esquina',
+      anchorBr: 'Inferior derecha',
+      anchorBl: 'Inferior izquierda',
+      anchorTr: 'Superior derecha',
+      anchorTl: 'Superior izquierda',
+      clickThroughOn: 'Ignora clics',
+      clickThroughOff: 'Interactivo',
+      compactOn: 'Modo compacto',
+      statePreviewLabel: 'Vista previa de estados',
+    },
+  },
+  pt: {
+    states: {
+      idle: 'Em espera',
+      listening: 'Ouvindo',
+      thinking: 'Pensando',
+      acting: 'Executando',
+      waiting: 'Aguardando',
+      success: 'Concluído',
+      error: 'Erro',
+      sleeping: 'Em repouso',
+    },
+    ui: {
+      title: 'Prévia do companheiro e tema leve',
+      enabled: 'Ativar companheiro',
+      staticMode: 'Modo imagem estática',
+      size: 'Tamanho',
+      theme: 'Tema',
+      themeSystem: 'Sistema',
+      themeLight: 'Claro',
+      themeDark: 'Escuro',
+      clickThrough: 'Ignorar cliques',
+      fullscreen: 'Compactar em tela cheia',
+      approval: 'Evitar aprovação',
+      reducedMotion: 'Reduzir movimento',
+      importSkin: 'Importar tema local',
+      applyPreview: 'Aplicar prévia',
+      cancelPreview: 'Cancelar prévia',
+      restoreDefault: 'Restaurar padrão',
+      previewing: 'Pré-visualizando: ',
+      activeSkin: 'Tema ativo: ',
+      closeCompanion: 'Ocultar companheiro',
+      hiddenHint: 'Companheiro oculto',
+      sizeSm: 'Pequeno (40px)',
+      sizeMd: 'Médio (56px)',
+      sizeLg: 'Grande (76px)',
+      anchor: 'Canto',
+      anchorBr: 'Inferior direito',
+      anchorBl: 'Inferior esquerdo',
+      anchorTr: 'Superior direito',
+      anchorTl: 'Superior esquerdo',
+      clickThroughOn: 'Ignora cliques',
+      clickThroughOff: 'Interativo',
+      compactOn: 'Modo compacto',
+      statePreviewLabel: 'Prévia de estados',
     },
   },
 }
 
 function normalizeLang(lang) {
   const raw = String(lang || globalThis.document?.documentElement?.lang || 'zh').toLowerCase()
+  if (raw.startsWith('pt')) return 'pt'
   if (raw.startsWith('es')) return 'es'
   return raw.startsWith('zh') ? 'zh' : 'en'
 }
@@ -1630,6 +1704,18 @@ export function mountCompanionPreview(root, callbacks = {}) {
     simApproval = v
     sync()
   })
+  const anchorSel = makeSelect(
+    'anchor',
+    L.ui.anchor,
+    [
+      ['bottom-right', L.ui.anchorBr],
+      ['bottom-left', L.ui.anchorBl],
+      ['top-right', L.ui.anchorTr],
+      ['top-left', L.ui.anchorTl],
+    ],
+    config.anchor || 'bottom-right',
+    (v) => patchConfig({ anchor: v }),
+  )
   const sizeSel = makeSelect(
     'size',
     L.ui.size,
@@ -1807,8 +1893,19 @@ export function mountCompanionPreview(root, callbacks = {}) {
     errorBox.hidden = !lastError
     errorBox.textContent = lastError
 
+    const anchorNames = {
+      'bottom-right': L.ui.anchorBr,
+      'bottom-left': L.ui.anchorBl,
+      'top-right': L.ui.anchorTr,
+      'top-left': L.ui.anchorTl,
+    }
+    const summaryParts = [
+      anchorNames[samplePlacement.anchor] || anchorNames[config.anchor] || L.ui.anchorBr,
+      rt.clickThrough ? L.ui.clickThroughOn : L.ui.clickThroughOff,
+    ]
+    if (rt.compact) summaryParts.push(L.ui.compactOn)
     metaTitle.textContent = rt.visible ? `${displayed.name} · ${L.states[selectedState]}` : L.ui.hiddenHint
-    metaDetail.textContent = `motion=${rt.motion} · clickThrough=${rt.clickThrough} · compact=${rt.compact} · anchor=${samplePlacement.anchor} (${samplePlacement.reason})`
+    metaDetail.textContent = summaryParts.join(' · ')
 
     const thumbs = displayed.assets?.[rt.theme] || displayed.assets?.light || {}
     for (const [st, { btn, thumb }] of stateButtons) {
@@ -1823,6 +1920,7 @@ export function mountCompanionPreview(root, callbacks = {}) {
     motionChk.checked = config.reducedMotion
     fsChk.checked = simFullscreen
     appChk.checked = simApproval
+    anchorSel.value = config.anchor || 'bottom-right'
     sizeSel.value = String(config.size)
     themeSel.value = config.theme
     restoreBtn.disabled = skinStore.isDefault()

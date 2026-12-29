@@ -798,7 +798,7 @@ test('model effort UI displays selectable levels, effective value, unsupported s
   ui.update({ supported: false, options: [], effective: null, localDual: { healthy: false, status: 'interrupted' } })
   const state2 = describeEffortState(ui.getState(), 'zh')
   assert.equal(state2.supported, false)
-  assert.equal(state2.effectiveLabel, '实际生效：未传送参数')
+  assert.equal(state2.effectiveLabel, '固定极速档')
   assert.equal(state2.interrupted, true)
 
   ui.dispose()

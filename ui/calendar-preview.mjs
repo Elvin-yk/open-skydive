@@ -16,6 +16,10 @@ const SCOPED_CSS = `
 .sd-cal-btn{border:1px solid var(--line,#dfe4eb);border-radius:8px;padding:6px 12px;background:var(--surface,#fff);color:inherit;cursor:pointer;font-weight:600;transition:opacity .12s ease}
 .sd-cal-btn.primary{background:var(--blue,#205de8);border-color:var(--blue,#205de8);color:#fff}
 .sd-cal-btn.danger{border-color:#d93025;color:#b3261e}
+.sd-cal-close{width:28px;height:28px;padding:0;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--muted,#667388);font-size:18px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.sd-cal-close:hover{border-color:var(--line,#dfe4eb);color:inherit}
+.sd-cal-tz-combo{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:6px}
+.sd-cal-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .sd-cal-btn:disabled{opacity:.48;cursor:not-allowed}
 .sd-cal-banner{border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.45}
 .sd-cal-banner.warn{background:#fff8e6;border:1px solid #f0d080;color:#6e4b00}
@@ -48,7 +52,8 @@ function defaultTexts(zh) {
     endTime: zh ? '结束时间' : 'End time',
     dueDate: zh ? '截止日期' : 'Due date',
     dueTime: zh ? '提醒时间' : 'Due time',
-    timeZone: zh ? '时区 (IANA)' : 'Time zone (IANA)',
+    timeZone: zh ? '时区' : 'Time zone',
+    tzCustom: zh ? '自定义时区…' : 'Custom time zone…',
     dstChoice: zh ? '夏令时回拨选择' : 'DST overlap choice',
     dstEarlier: zh ? '较早一次 (DST)' : 'Earlier occurrence',
     dstLater: zh ? '较晚一次 (标准时)' : 'Later occurrence',
@@ -64,9 +69,10 @@ function defaultTexts(zh) {
     authorize: zh ? '授权 macOS 系统日历/提醒' : 'Authorize macOS Calendar / Reminders',
     saveNative: zh ? '写入系统日历' : 'Add to Calendar',
     saveNativeReminder: zh ? '写入提醒事项' : 'Add to Reminders',
-    saveIcs: zh ? '另存为 .ics' : 'Save as .ics',
+    saveIcs: zh ? '导出 .ics' : 'Save as .ics',
     duplicateConfirm: zh ? '仍要重复创建' : 'Create duplicate anyway',
-    cancel: zh ? '停止 / 取消' : 'Stop / Cancel',
+    cancel: zh ? '取消' : 'Cancel',
+    close: zh ? '关闭' : 'Close',
     permissionDenied: zh
       ? '系统日历/提醒授权未通过或受限，请改用「另存为 .ics」。'
       : 'Native Calendar/Reminders permission is unavailable or denied. Use "Save as .ics".',
@@ -457,7 +463,7 @@ export function mountCalendarPreview(root, callbacks = {}) {
 
     const head = el('div', { className: 'sd-cal-head' })
     head.appendChild(el('h3', { className: 'sd-cal-title' }, t.heading))
-    const cancelBtn = el('button', { type: 'button', className: 'sd-cal-btn danger', 'data-action': 'cancel' }, t.cancel)
+    const cancelBtn = el('button', { type: 'button', className: 'sd-cal-close', 'data-action': 'cancel', 'aria-label': t.close, title: t.close }, '×')
     on(cancelBtn, 'click', () => { void cancel('button') })
     head.appendChild(cancelBtn)
     container.appendChild(head)
@@ -526,8 +532,9 @@ export function mountCalendarPreview(root, callbacks = {}) {
     onEdit(titleInput, 'title', draft.title || '')
     addField(grid, t.title, titleInput, true)
 
+    const dateLangAttr = zh ? { lang: 'en-CA' } : {}
     if (draft.kind === 'reminder') {
-      const dueDate = el('input', { type: 'date', value: draft.dueDate || '', disabled: formLocked(), 'data-field': 'dueDate' })
+      const dueDate = el('input', { type: 'date', ...dateLangAttr, value: draft.dueDate || '', disabled: formLocked(), 'data-field': 'dueDate' })
       onEdit(dueDate, 'dueDate', draft.dueDate || '')
       addField(grid, t.dueDate, dueDate)
       if (!draft.allDay) {
@@ -536,7 +543,7 @@ export function mountCalendarPreview(root, callbacks = {}) {
         addField(grid, t.dueTime, dueTime)
       }
     } else {
-      const startDate = el('input', { type: 'date', value: draft.startDate || '', disabled: formLocked(), 'data-field': 'startDate' })
+      const startDate = el('input', { type: 'date', ...dateLangAttr, value: draft.startDate || '', disabled: formLocked(), 'data-field': 'startDate' })
       onEdit(startDate, 'startDate', draft.startDate || '')
       addField(grid, t.startDate, startDate)
 
@@ -546,7 +553,7 @@ export function mountCalendarPreview(root, callbacks = {}) {
         addField(grid, t.startTime, startTime)
       }
 
-      const endDate = el('input', { type: 'date', value: draft.endDate || '', disabled: formLocked(), 'data-field': 'endDate' })
+      const endDate = el('input', { type: 'date', ...dateLangAttr, value: draft.endDate || '', disabled: formLocked(), 'data-field': 'endDate' })
       onEdit(endDate, 'endDate', draft.endDate || '')
       addField(grid, t.endDate, endDate)
 
@@ -557,9 +564,58 @@ export function mountCalendarPreview(root, callbacks = {}) {
       }
     }
 
-    const tzInput = el('input', { type: 'text', value: draft.timeZone || '', disabled: formLocked(), 'data-field': 'timeZone' })
-    onEdit(tzInput, 'timeZone', draft.timeZone || '')
-    addField(grid, t.timeZone, tzInput)
+    const systemTz = (() => {
+      try {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+      } catch {
+        return 'UTC'
+      }
+    })()
+    const commonTzs = [
+      ['Asia/Shanghai', zh ? '北京时间 (UTC+8)' : 'Shanghai (UTC+8)'],
+      ['Asia/Singapore', zh ? '新加坡 (UTC+8)' : 'Singapore (UTC+8)'],
+      ['Asia/Tokyo', zh ? '东京 (UTC+9)' : 'Tokyo (UTC+9)'],
+      ['America/Los_Angeles', zh ? '美西太平洋 (PT)' : 'Los Angeles (PT)'],
+      ['America/New_York', zh ? '美东时间 (ET)' : 'New York (ET)'],
+      ['Europe/London', zh ? '伦敦 (GMT/BST)' : 'London (GMT/BST)'],
+      ['Europe/Paris', zh ? '中欧 / 巴黎 (CET)' : 'Paris (CET)'],
+      ['UTC', 'UTC'],
+    ]
+    if (systemTz && !commonTzs.some(([id]) => id === systemTz)) {
+      commonTzs.unshift([systemTz, zh ? `系统时区 (${systemTz})` : `System (${systemTz})`])
+    }
+    const currentTz = draft.timeZone || ''
+    const tzPreset = el('select', { disabled: formLocked(), 'data-role': 'timezone-preset', 'aria-label': t.timeZone })
+    let matchedTz = false
+    for (const [id, label] of commonTzs) {
+      const opt = el('option', { value: id }, label)
+      if (id === currentTz) {
+        opt.selected = true
+        matchedTz = true
+      }
+      tzPreset.appendChild(opt)
+    }
+    const customOpt = el('option', { value: '__custom__' }, currentTz && !matchedTz ? `${currentTz}` : t.tzCustom)
+    if (!matchedTz) customOpt.selected = true
+    tzPreset.appendChild(customOpt)
+    const tzInput = el('input', { type: 'text', value: currentTz, disabled: formLocked(), 'data-field': 'timeZone', placeholder: systemTz })
+    onEdit(tzInput, 'timeZone', currentTz)
+    on(tzPreset, 'change', () => {
+      if (tzPreset.value && tzPreset.value !== '__custom__') {
+        tzInput.value = tzPreset.value
+        shown.set(tzInput, { field: 'timeZone', value: tzPreset.value })
+        void patchDraft({ timeZone: tzPreset.value })
+      } else {
+        tzInput.focus()
+      }
+    })
+    const tzWrap = el('div', { className: 'sd-cal-field' })
+    tzWrap.appendChild(el('span', {}, t.timeZone))
+    const tzCombo = el('div', { className: 'sd-cal-tz-combo' })
+    tzCombo.appendChild(tzPreset)
+    tzCombo.appendChild(tzInput)
+    tzWrap.appendChild(tzCombo)
+    grid.appendChild(tzWrap)
 
     function addDstChoice(field, alternatives, label) {
       if (!alternatives?.length) return
@@ -661,7 +717,20 @@ export function mountCalendarPreview(root, callbacks = {}) {
       container.appendChild(dupBox)
     }
 
+    const footer = el('div', { className: 'sd-cal-footer' })
+    const leftActions = el('div', { className: 'sd-cal-row' })
+    const toggleIcs = el('button', { type: 'button', className: 'sd-cal-btn', 'data-action': 'toggle-ics' }, t.icsPreview)
+    on(toggleIcs, 'click', () => {
+      state.showIcs = !state.showIcs
+      render()
+    })
+    leftActions.appendChild(toggleIcs)
+
     const actions = el('div', { className: 'sd-cal-row' })
+    const footerCancel = el('button', { type: 'button', className: 'sd-cal-btn', 'data-action': 'cancel-footer' }, t.cancel)
+    on(footerCancel, 'click', () => { void cancel('button') })
+    actions.appendChild(footerCancel)
+
     const nativeSupported = Boolean(state.capabilities?.nativeSupported)
     const nativeAuthorized = Boolean(state.statusInfo?.authorized)
 
@@ -695,14 +764,9 @@ export function mountCalendarPreview(root, callbacks = {}) {
     on(icsBtn, 'click', () => { void commit('ics') })
     actions.appendChild(icsBtn)
 
-    const toggleIcs = el('button', { type: 'button', className: 'sd-cal-btn', 'data-action': 'toggle-ics' }, t.icsPreview)
-    on(toggleIcs, 'click', () => {
-      state.showIcs = !state.showIcs
-      render()
-    })
-    actions.appendChild(toggleIcs)
-
-    container.appendChild(actions)
+    footer.appendChild(leftActions)
+    footer.appendChild(actions)
+    container.appendChild(footer)
 
     if (state.showIcs && state.ics) {
       container.appendChild(el('pre', { className: 'sd-cal-ics', 'data-testid': 'ics-preview' }, state.ics))

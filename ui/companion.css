@@ -321,34 +321,36 @@
 }
 
 .sd-companion-state-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .sd-companion-state-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: 10px;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
   border: 1px solid var(--sd-p-border);
   background: var(--sd-p-card);
-  color: var(--sd-p-text);
+  color: var(--sd-p-muted);
   cursor: pointer;
-  font: inherit;
+  font-size: 11px;
+  line-height: 1.2;
   text-align: left;
 }
 
 .sd-companion-state-btn[aria-pressed='true'] {
   border-color: var(--sd-p-accent);
-  box-shadow: 0 0 0 2px #205de824;
+  color: var(--sd-p-text);
+  box-shadow: 0 0 0 2px #205de81f;
   font-weight: 600;
 }
 
 .sd-companion-state-btn img {
-  width: 24px;
-  height: 24px;
+  width: 18px;
+  height: 18px;
   flex: none;
   object-fit: contain;
   border-radius: 50%;

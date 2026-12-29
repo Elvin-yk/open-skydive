@@ -121,6 +121,18 @@ const COMPONENT_CSS = `
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
 }
+.skydive-doc-advanced {
+  font-size: 12px;
+  color: var(--muted, #64748b);
+}
+.skydive-doc-advanced > summary {
+  cursor: pointer;
+  user-select: none;
+  padding: 2px 0;
+}
+.skydive-doc-advanced[open] > summary {
+  margin-bottom: 6px;
+}
 @media (prefers-reduced-motion: reduce) {
   .skydive-doc-tools * {
     transition: none !important;
@@ -241,26 +253,59 @@ export function mountDocumentTools(root, callbacks = {}) {
   )
 
   // 3. Structured command card
-  const moduleSelect = el('select', { 'aria-label': t('文档模块', 'Document Module') })
+  const moduleLabel = (mod) => {
+    const map = {
+      sheet: [t('表格 (Excel / CSV)', 'Spreadsheet (Excel / CSV)')],
+      word: [t('文档 (Word)', 'Document (Word)')],
+      slides: [t('演示文稿 (PPT)', 'Presentation (PPT)')],
+      pdf: [t('PDF 文档', 'PDF Document')],
+    }
+    return map[mod]?.[0] || mod
+  }
+  const operationLabel = (op) => {
+    const map = {
+      inspect: t('提取结构摘要', 'Inspect Structure'),
+      sort: t('按列排序', 'Sort Rows'),
+      summarize: t('汇总数据区域', 'Summarize Range'),
+      fill: t('自动填充内容', 'Fill Values'),
+      highlight: t('标记重点条件行', 'Highlight Rows'),
+      replace: t('查找替换并预览', 'Find & Replace'),
+      report: t('生成摘要报告', 'Generate Report'),
+      create: t('新建幻灯片大纲', 'Create Slide Outline'),
+      reorder: t('调整页面顺序', 'Reorder Slides'),
+      extract: t('提取指定页', 'Extract Pages'),
+      merge: t('合并多份 PDF', 'Merge PDFs'),
+      split: t('按页拆分', 'Split Pages'),
+      export: t('导出排版 PDF', 'Export PDF'),
+    }
+    return map[op] || op
+  }
+  const moduleSelect = el('select', { 'aria-label': t('文档类型', 'Document Type') })
   for (const mod of Object.keys(MODULE_OPERATIONS)) {
     const option = doc.createElement('option')
     option.value = mod
-    option.textContent = mod
+    option.textContent = moduleLabel(mod)
     moduleSelect.append(option)
   }
-  const opSelect = el('select', { 'aria-label': t('操作类型', 'Operation') })
+  const opSelect = el('select', { 'aria-label': t('执行操作', 'Operation') })
   const optionsInput = el('textarea', {
-    rows: 4,
-    'aria-label': t('结构化参数 (JSON)', 'Structured Options (JSON)'),
+    rows: 3,
+    'aria-label': t('高级参数 (JSON)', 'Advanced Options (JSON)'),
   })
+  const advancedParams = el(
+    'details',
+    { className: 'skydive-doc-advanced' },
+    el('summary', { text: t('高级参数（可选）', 'Advanced parameters (optional)') }),
+    optionsInput,
+  )
   const btnRun = el('button', { type: 'button', text: t('执行并预览', 'Run & Preview') })
   const btnCancel = el('button', { type: 'button', text: t('取消任务', 'Cancel') })
   const commandCard = el(
     'div',
     { className: 'skydive-doc-card', dataset: { section: 'command' } },
-    el('strong', { text: t('结构化命令派发（不修改原件）', 'Structured Command (Read-Only Source)') }),
+    el('strong', { text: t('文档操作与无损预演（不修改原件）', 'Document Action & Safe Preview (Original Untouched)') }),
     el('div', { className: 'skydive-doc-row' }, moduleSelect, opSelect, btnRun, btnCancel),
-    optionsInput,
+    advancedParams,
   )
 
   // 4. Preview & Approval card
@@ -305,7 +350,7 @@ export function mountDocumentTools(root, callbacks = {}) {
     for (const op of ops) {
       const option = doc.createElement('option')
       option.value = op
-      option.textContent = op
+      option.textContent = operationLabel(op)
       opSelect.append(option)
     }
     if (!ops.includes(state.operation)) state.operation = ops[0]
@@ -339,8 +384,8 @@ export function mountDocumentTools(root, callbacks = {}) {
         : !enabled
           ? t('文档扩展已停用，原环境保留在本地。', 'Extension is disabled; local environment is preserved.')
           : t(
-              `Python ${rt.pythonVersion || '?'} · 目录 ${rt.dir || ''}`,
-              `Python ${rt.pythonVersion || '?'} · ${rt.dir || ''}`,
+              '本地文档环境已就绪，所有操作先在临时副本预演，确认后另存。',
+              'Local document runtime is ready; actions preview on a staged copy before saving.',
             )
 
     btnCheck.disabled = busy
@@ -361,8 +406,11 @@ export function mountDocumentTools(root, callbacks = {}) {
         const removeBtn = el('button', { type: 'button', text: t('移除', 'Remove') })
         removeBtn.disabled = busy
         removeBtn.onclick = () => runAction('removeFile', { handle: file.handle })
+        const sizeText = formatBytes(file.size)
+        const kindText = moduleLabel(file.kind)
+        const metaParts = [kindText, sizeText].filter(Boolean).join(' · ')
         const label = el('span', {
-          text: `${file.handle} · ${file.name} (${file.kind}, ${formatBytes(file.size)})`,
+          text: metaParts ? `${file.name}（${metaParts}）` : file.name,
         })
         fileList.append(el('li', { className: 'skydive-doc-item' }, label, removeBtn))
       }
@@ -387,7 +435,7 @@ export function mountDocumentTools(root, callbacks = {}) {
       btnDiscard.disabled = true
     } else {
       const res = preview.result || {}
-      previewSummary.textContent = `${preview.module}.${preview.operation} · ${res.summary || ''}`
+      previewSummary.textContent = `${moduleLabel(preview.module)} · ${operationLabel(preview.operation)}${res.summary ? ' — ' + res.summary : ''}`
       for (const warning of res.warnings || []) {
         previewWarnings.append(el('li', { className: 'skydive-doc-warn', text: `⚠ ${warning}` }))
       }
