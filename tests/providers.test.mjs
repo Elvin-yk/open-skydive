@@ -200,7 +200,7 @@ test('Anthropic requests use the active default and leave sampling to the select
       async (_url, init) => {
         const body = JSON.parse(init.body)
         if (body.model === 'claude-sonnet-4-5') return new Response(null, { status: 404 })
-        assert.equal(body.model, model || 'claude-sonnet-4-6')
+        assert.equal(body.model, model || 'claude-sonnet-5-6')
         assert.equal('temperature' in body, false)
         assert.equal(body.max_tokens, 16000)
         return Response.json({
@@ -437,7 +437,7 @@ test('Chat and Anthropic vision paths forward uiControls and AX instructions in 
   // 3. Gemini (plain JSON + SSE).
   let gemBody
   const gemRes = await planGemini(
-    { geminiKey: 'AIza-test-key-12345', model: 'gemini-2.5-flash' },
+    { geminiKey: 'AIza-test-key-12345', model: 'gemini-helium' },
     { goal: 'Click Save in Profile', config: { desktop: true, axTree: true, speed: 'normal' }, history: [], memory: [], rounds: 1, axContext },
     IMAGE,
     new AbortController().signal,
@@ -456,7 +456,7 @@ test('Chat and Anthropic vision paths forward uiControls and AX instructions in 
 
   const gemStreamed = []
   const gemSse = await planGemini(
-    { geminiKey: 'AIza-test-key-12345', model: 'gemini-2.5-flash' },
+    { geminiKey: 'AIza-test-key-12345', model: 'gemini-helium' },
     {
       goal: 'Click Save in Profile',
       config: { desktop: true, axTree: true, speed: 'fast' },
@@ -695,7 +695,7 @@ test('DeepSeek and Anthropic preserve StreamError validation messages for self-c
       name: 'Gemini',
       run: (send) =>
         planGemini(
-          { geminiKey: 'AIza-test-key-12345', model: 'gemini-2.5-flash' },
+          { geminiKey: 'AIza-test-key-12345', model: 'gemini-helium' },
           streamTask,
           IMAGE,
           new AbortController().signal,

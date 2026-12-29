@@ -4,7 +4,12 @@ import { draftConfig, qwenDraft } from './setup.mjs'
 import { liveOptions } from './live/index.mjs'
 import { selectModel } from './config.mjs'
 import { ANTHROPIC_URL } from './anthropic.mjs'
-import { isDeepSeekVisionModel } from './chat-vision.mjs'
+import {
+  isDeepSeekVisionModel,
+  isDoubaoVisionModel,
+  isGlmVisionModel,
+  isKimiVisionModel,
+} from './chat-vision.mjs'
 import { probeCodex } from './codex-planner.mjs'
 import { extractGeminiText, geminiEndpoint, geminiThinkingConfig } from './gemini-vision.mjs'
 
@@ -164,18 +169,25 @@ async function checkConnection(config, signal, send, { openai, gemini, customCha
       },
     }
   } else if (visionChat) {
+    const kimiChat = isKimiVisionModel(model)
     const deepseekChat = isDeepSeekVisionModel(model)
+    const disableThinking = deepseekChat || kimiChat || isDoubaoVisionModel(model)
+    const glmChat = isGlmVisionModel(model)
     body = {
       model,
-      temperature: 0,
+      ...(!kimiChat ? { temperature: 0 } : {}),
       max_tokens: 512,
-      ...(deepseekChat ? { thinking: { type: 'disabled' }, reasoning_effort: 'none' } : {}),
+      ...(disableThinking
+        ? { thinking: { type: 'disabled' }, ...(deepseekChat ? { reasoning_effort: 'none' } : {}) }
+        : glmChat
+          ? { reasoning_effort: 'none' }
+          : {}),
       messages: [
         {
           role: 'user',
           content: [
             { type: 'text', text: imagePrompt },
-            { type: 'image_url', image_url: { url: testImage } },
+            { type: 'image_url', image_url: { url: testImage, detail: 'auto' } },
           ],
         },
       ],
@@ -213,12 +225,13 @@ async function checkConnection(config, signal, send, { openai, gemini, customCha
     !res.ok &&
     (res.status === 400 || res.status === 422) &&
     (visionChat || textOnly) &&
-    (body.thinking || body.reasoning_effort)
+    (body.thinking || body.reasoning_effort || Object.hasOwn(body, 'temperature'))
   ) {
     await res.body?.cancel?.()
     const fallback = { ...body }
     delete fallback.thinking
     delete fallback.reasoning_effort
+    delete fallback.temperature
     res = await send(endpoint, {
       method: 'POST',
       headers,
@@ -346,7 +359,9 @@ export async function probeConnection(input, { send = fetch, timeout, codex } = 
   const openai = input.provider === 'openai'
   const gemini = input.provider === 'gemini'
   const localChat = input.provider === 'ollama' || input.provider === 'lmstudio'
-  const customChat = input.provider === 'nvidia' || (input.provider === 'proxy' && input.protocol === 'chat')
+  const customChat =
+    ['nvidia', 'kimi', 'glm', 'doubao'].includes(input.provider) ||
+    (input.provider === 'proxy' && input.protocol === 'chat')
   const customResponses = input.provider === 'proxy' && !customChat && !config.textOnly
   const controller = new AbortController()
   const { signal } = controller

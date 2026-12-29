@@ -3,7 +3,7 @@ import { plannerInstructions, requestText } from './vision.mjs'
 import { planDeadline, requestPlan, StreamError } from './action-stream.mjs'
 
 export const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages'
-export const DEFAULT_ANTHROPIC_MODEL = 'claude-sonnet-4-6'
+export const DEFAULT_ANTHROPIC_MODEL = 'claude-sonnet-5-6'
 
 function splitImage(image) {
   const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+=*)$/.exec(String(image || ''))
@@ -18,15 +18,16 @@ export async function planAnthropic(provider, task, image, signal, send = fetch)
   if (!key) throw Error('未配置 Anthropic API 密钥')
   const { media_type, data: imgData } = splitImage(image)
   const effortResolution = task.effortResolution ?? null
-  const effortThinking =
-    effortResolution?.supported && effortResolution.applied && effortResolution.params?.thinking
-      ? effortResolution.params.thinking
+  const effortParams =
+    effortResolution?.supported && effortResolution.applied && effortResolution.params
+      ? effortResolution.params
       : null
   const body = {
     model: provider.model || DEFAULT_ANTHROPIC_MODEL,
     // Leave room for models that think before answering; newer models reject temperature.
     max_tokens: 16000,
-    ...(effortThinking ? { thinking: effortThinking } : {}),
+    ...(effortParams?.thinking ? { thinking: effortParams.thinking } : {}),
+    ...(effortParams?.output_config ? { output_config: effortParams.output_config } : {}),
     system: plannerInstructions(task),
     messages: [
       {
@@ -60,8 +61,14 @@ export async function planAnthropic(provider, task, image, signal, send = fetch)
   }
   try {
     ;({ res, data, axContext } = await sendRequest())
-    if (!res.ok && (res.status === 400 || res.status === 422) && effortResolution?.applied && Object.hasOwn(body, 'thinking')) {
+    if (
+      !res.ok &&
+      (res.status === 400 || res.status === 422) &&
+      effortResolution?.applied &&
+      (Object.hasOwn(body, 'thinking') || Object.hasOwn(body, 'output_config'))
+    ) {
       delete body.thinking
+      delete body.output_config
       ;({ res, data, axContext } = await sendRequest())
     }
   } catch (e) {

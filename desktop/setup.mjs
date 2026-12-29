@@ -31,8 +31,27 @@ function proxyUrl(value) {
   return url.href
 }
 
-const PROVIDERS = ['openai', 'proxy', 'deepseek', 'gemini', 'anthropic', 'openrouter', 'nvidia', 'ollama', 'lmstudio', 'codex']
+const PROVIDERS = [
+  'openai',
+  'proxy',
+  'deepseek',
+  'gemini',
+  'anthropic',
+  'kimi',
+  'glm',
+  'doubao',
+  'openrouter',
+  'nvidia',
+  'ollama',
+  'lmstudio',
+  'codex',
+]
 const LOCAL_DEFAULTS = { ollama: 'http://127.0.0.1:11434/v1', lmstudio: 'http://127.0.0.1:1234/v1' }
+const CHAT_PROVIDER_DEFAULTS = {
+  kimi: { baseUrl: 'https://api.moonshot.cn/v1', model: 'kimi-k3.2-flash' },
+  glm: { baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-5.3-flash' },
+  doubao: { baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', model: 'doubao-seed-2-1-lite-260915' },
+}
 
 function connection(input) {
   const provider = input?.provider
@@ -47,8 +66,17 @@ function connection(input) {
     return { provider: 'codex', token: '', model: rawModel, effort, alternate: '', baseUrl: '' }
   }
   const localProvider = provider === 'ollama' || provider === 'lmstudio'
-  const baseUrl = provider === 'proxy' ? proxyUrl(input.baseUrl) : ''
-  const localCustomChat = input.protocol === 'chat' && isLoopbackUrl(baseUrl)
+  const chatPreset = CHAT_PROVIDER_DEFAULTS[provider]
+  const rawCustomBase = typeof input.baseUrl === 'string' ? input.baseUrl.trim() : ''
+  const baseUrl =
+    provider === 'proxy'
+      ? proxyUrl(input.baseUrl)
+      : chatPreset
+        ? rawCustomBase
+          ? proxyUrl(rawCustomBase)
+          : chatPreset.baseUrl
+        : ''
+  const localCustomChat = (input.protocol === 'chat' || Boolean(chatPreset)) && isLoopbackUrl(baseUrl)
   const token = typeof input.token === 'string' ? input.token.trim() : ''
   if (token) {
     if (!/^[\x21-\x7e]{1,4096}$/.test(token)) throw Error('Enter a valid API key.')
@@ -77,8 +105,9 @@ function connection(input) {
     }
     return { provider, token, model, alternate: '', baseUrl: '' }
   }
-  const model = modelId(input.model)
+  const model = modelId(chatPreset && (!input.model || !String(input.model).trim()) ? chatPreset.model : input.model)
   if (provider === 'anthropic') return { provider, token, model, alternate: '', baseUrl: '' }
+  if (chatPreset) return { provider, token, model, protocol: 'chat', baseUrl }
   if (provider === 'nvidia')
     return { provider, token, model, protocol: 'chat', baseUrl: providerHost(provider) + '/v1' }
   if (provider === 'openrouter') {

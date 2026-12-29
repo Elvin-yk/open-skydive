@@ -3,7 +3,13 @@ import { InvalidPlan, summarizeTurn, visualPlanner } from './plan.mjs'
 import { boxAround, buildRoiComparison, changed, createWatch, encode, sample } from './view.mjs'
 import { execute } from './input.mjs'
 import { selectModel } from '../../desktop/config.mjs'
-import { isDeepSeekVisionModel } from '../../desktop/chat-vision.mjs'
+import {
+  isDeepSeekVisionModel,
+  isDoubaoVisionModel,
+  isGlmVisionModel,
+  isKimiVisionModel,
+  usesNormalizedChatCoords,
+} from '../../desktop/chat-vision.mjs'
 import { toPoint } from '../../src/actions.mjs'
 
 function actionProgressed(before, after, batch) {
@@ -36,8 +42,13 @@ export async function runVisualTask({
   if (!rect.width || !rect.height) throw Error('Expected a fixed viewport')
   const plan = visualPlanner({ config, slot, send })
   const modelName = selectModel(config, slot).model
-  const usePixels = slot === 'chat' && Boolean(modelName)
-  const isDeepSeek = slot === 'chat' && isDeepSeekVisionModel(modelName)
+  const usePixels = slot === 'chat' && Boolean(modelName) && !usesNormalizedChatCoords(modelName)
+  const isFastFlash =
+    slot === 'chat' &&
+    (isDeepSeekVisionModel(modelName) ||
+      isKimiVisionModel(modelName) ||
+      isGlmVisionModel(modelName) ||
+      isDoubaoVisionModel(modelName))
   let navigated = false
   const abort = () => {
     navigated = true
@@ -179,7 +190,7 @@ export async function runVisualTask({
           signal,
           temperature,
           onEarlyStep:
-            isDeepSeek && !synchronize
+            isFastFlash && !synchronize
               ? (step0) => {
                   if (
                     step0?.x != null &&
@@ -284,7 +295,7 @@ export async function runVisualTask({
           first,
           capture,
           signal,
-          isDeepSeek ? { padMargin: 42, heartbeatSchedule: [6000, 10000, 16000, 24000] } : undefined,
+          isFastFlash ? { padMargin: 42, heartbeatSchedule: [6000, 10000, 16000, 24000] } : undefined,
         )
         wake = outcome.frame
         if (failedDone) failedDone.region = first.region

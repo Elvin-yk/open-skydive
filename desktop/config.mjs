@@ -40,8 +40,11 @@ function endpoint(base, suffix) {
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
     throw Error('模型地址必须为 HTTP(S) 基础地址')
   }
-  url.pathname =
-    url.pathname.replace(/\/+$/, '').replace(new RegExp(`/v1(?:/${suffix})?$`), '') + '/v1/' + suffix
+  const trimmed = url.pathname.replace(/\/+$/, '')
+  const versionMatch = new RegExp(`/(v\\d+)(?:/${suffix})?$`).exec(trimmed)
+  url.pathname = versionMatch
+    ? trimmed.slice(0, versionMatch.index) + '/' + versionMatch[1] + '/' + suffix
+    : trimmed + '/v1/' + suffix
   return url
 }
 

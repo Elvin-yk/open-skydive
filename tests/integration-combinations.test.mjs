@@ -165,7 +165,7 @@ test('Combo 2: Gemini Vision, loopback local model, and Codex routes obey askPol
   try {
     const cfg = loadConfig(join(dir, 'missing.env'), {
       GEMINI_API_KEY: 'AIzaSyTestKeyForIntegration000000000000',
-      GEMINI_MODEL: 'gemini-2.5-flash',
+      GEMINI_MODEL: 'gemini-helium',
       CHAT_BASE_URL: 'http://127.0.0.1:11434/v1',
       CHAT_MODEL: 'qwen2.5vl:7b',
       SKYDIVE_CODEX_ENABLED: '1',
@@ -174,7 +174,7 @@ test('Combo 2: Gemini Vision, loopback local model, and Codex routes obey askPol
     const geminiAdapter = selectModel(cfg, 'gemini')
     const localAdapter = selectModel(cfg, 'chat')
     const codexAdapter = selectModel(cfg, 'codex')
-    assert.equal(geminiAdapter.model, 'gemini-2.5-flash')
+    assert.equal(geminiAdapter.model, 'gemini-helium')
     assert.equal(localAdapter.chatUrl.origin, 'http://127.0.0.1:11434')
     assert.equal(codexAdapter.codex, true)
 

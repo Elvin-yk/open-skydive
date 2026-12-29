@@ -529,3 +529,73 @@ test('createWatch supports padded safety rings with video flicker masking and qu
   assert.equal(ringOut.reason, 'change')
   assert.ok(tick >= 3)
 })
+
+test('visualPlanner adapts temperature, thinking, and coordinates for Kimi, Doubao, GLM, and Claude 5.6', async () => {
+  const img = 'data:image/jpeg;base64,AA=='
+  const size = { width: 1152, height: 720 }
+
+  // 1. Kimi: omits temperature when 0, caps retry temperature to 0.6, sets thinking.disabled, uses 1152x720 pixels
+  const kimiBodies = []
+  const kimiPlan = visualPlanner({
+    config: { chatUrl: 'http://127.0.0.1:9999/v1/chat/completions', chatKey: '', chatModel: 'kimi-k3.2-flash-official' },
+    slot: 'chat',
+    send: async (_url, init) => {
+      kimiBodies.push(JSON.parse(init.body))
+      return Response.json({ choices: [{ finish_reason: 'stop', message: { content: '{"check":"ok","memory":"m","actions":[{"name":"click","x":864,"y":540}]}' } }] })
+    },
+  })
+  const kimiRes = await kimiPlan({ context: { goal: 'Click', elapsedMs: 100 }, image: img, size, signal: AbortSignal.timeout(5000) })
+  await kimiPlan({ context: { goal: 'Click', elapsedMs: 200 }, image: img, size, temperature: 0.35, signal: AbortSignal.timeout(5000) })
+  assert.equal(Object.hasOwn(kimiBodies[0], 'temperature'), false)
+  assert.equal(kimiBodies[1].temperature, 0.6)
+  assert.deepEqual(kimiBodies[0].thinking, { type: 'disabled' })
+  assert.equal(kimiRes.usePixels, true)
+  assert.deepEqual(kimiRes.steps, [{ name: 'click', x: 750, y: 750 }])
+
+  // 2. Doubao: uses 0..1000 normalized coordinates (usePixels === false) + thinking.disabled
+  let doubaoBody
+  const doubaoPlan = visualPlanner({
+    config: { chatUrl: 'http://127.0.0.1:9999/v1/chat/completions', chatKey: '', chatModel: 'doubao-seed-2-1-lite-260915-3rd' },
+    slot: 'chat',
+    send: async (_url, init) => {
+      doubaoBody = JSON.parse(init.body)
+      return Response.json({ choices: [{ finish_reason: 'stop', message: { content: '{"check":"ok","memory":"m","actions":[{"name":"click","x":750,"y":750}]}' } }] })
+    },
+  })
+  const doubaoRes = await doubaoPlan({ context: { goal: 'Click', elapsedMs: 100 }, image: img, size, signal: AbortSignal.timeout(5000) })
+  assert.deepEqual(doubaoBody.thinking, { type: 'disabled' })
+  assert.equal(doubaoRes.usePixels, false)
+  assert.match(doubaoBody.messages[0].content, /0\.\.1000/)
+  assert.deepEqual(doubaoRes.steps, [{ name: 'click', x: 750, y: 750 }])
+
+  // 3. GLM: uses reasoning_effort 'none' + 1152x720 pixels
+  let glmBody
+  const glmPlan = visualPlanner({
+    config: { chatUrl: 'http://127.0.0.1:9999/v1/chat/completions', chatKey: '', chatModel: 'glm-5.3-flash-3rd' },
+    slot: 'chat',
+    send: async (_url, init) => {
+      glmBody = JSON.parse(init.body)
+      return Response.json({ choices: [{ finish_reason: 'stop', message: { content: '{"check":"ok","memory":"m","actions":[{"name":"click","x":864,"y":540}]}' } }] })
+    },
+  })
+  const glmRes = await glmPlan({ context: { goal: 'Click', elapsedMs: 100 }, image: img, size, signal: AbortSignal.timeout(5000) })
+  assert.equal(glmBody.reasoning_effort, 'none')
+  assert.equal(glmRes.usePixels, true)
+  assert.deepEqual(glmRes.steps, [{ name: 'click', x: 750, y: 750 }])
+
+  // 4. Claude 5.6 via compatible chat gateway: never sends thinking.disabled or reasoning_effort 'none', uses 1152x720 pixels
+  let claudeBody
+  const claudePlan = visualPlanner({
+    config: { chatUrl: 'http://127.0.0.1:9999/v1/chat/completions', chatKey: '', chatModel: 'claude-sonnet-5-6-official' },
+    slot: 'chat',
+    send: async (_url, init) => {
+      claudeBody = JSON.parse(init.body)
+      return Response.json({ choices: [{ finish_reason: 'stop', message: { content: '{"check":"ok","memory":"m","actions":[{"name":"click","x":864,"y":540}]}' } }] })
+    },
+  })
+  const claudeRes = await claudePlan({ context: { goal: 'Click', elapsedMs: 100 }, image: img, size, signal: AbortSignal.timeout(5000) })
+  assert.equal(claudeBody.thinking, undefined)
+  assert.equal(claudeBody.reasoning_effort, undefined)
+  assert.equal(claudeRes.usePixels, true)
+  assert.deepEqual(claudeRes.steps, [{ name: 'click', x: 750, y: 750 }])
+})

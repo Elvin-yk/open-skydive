@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { DEFAULT_GEMINI_MODEL, geminiEndpoint, isGemini25Flash, normalizeGeminiModel, planGemini } from '../desktop/gemini-vision.mjs'
+import { DEFAULT_GEMINI_MODEL, geminiEndpoint, normalizeGeminiModel, planGemini } from '../desktop/gemini-vision.mjs'
 import { Activity } from '../src/activity.mjs'
 import { createAxContext, isModelOutputError, resolveAxBinding } from '../src/actions.mjs'
 
@@ -57,14 +57,14 @@ function liveStream() {
 }
 
 test('Gemini validates model IDs and puts credentials only in x-goog-api-key header', async () => {
-  assert.equal(normalizeGeminiModel('models/gemini-2.5-flash'), 'gemini-2.5-flash')
+  assert.equal(normalizeGeminiModel('models/gemini-helium'), 'gemini-helium')
   assert.equal(
-    geminiEndpoint('gemini-2.5-flash', true).href,
-    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse',
+    geminiEndpoint('gemini-helium', true).href,
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:streamGenerateContent?alt=sse',
   )
   assert.equal(
-    geminiEndpoint('gemini-2.5-flash', false).href,
-    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+    geminiEndpoint('gemini-helium', false).href,
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent',
   )
   let sent = 0
   for (const bad of ['', '   ', '../other', 'gemini?key=x', 'gemini/flash', provider.geminiKey, 'models/' + provider.geminiKey]) {
@@ -373,12 +373,6 @@ test('Gemini falls back once to buffered generateContent when streaming is unsup
 })
 
 test('Gemini sets dynamic-thinking token budgets safely, treats unspecified finishReason as in-progress, and counts thoughtsTokenCount', async () => {
-  assert.equal(isGemini25Flash('gemini-2.5-flash'), true)
-  assert.equal(isGemini25Flash('gemini-2.5-flash-lite'), true)
-  assert.equal(isGemini25Flash('models/gemini-2.5-flash-preview-05-20'), true)
-  assert.equal(isGemini25Flash('gemini-2.5-pro'), false)
-  assert.equal(isGemini25Flash('gemini-2.0-flash'), false)
-
   // Normal planning uses 4096 maxOutputTokens and LOW thinkingLevel on default Gemini Helium.
   let normalBody
   const activity1 = new Activity()
@@ -452,8 +446,6 @@ test('Gemini sets dynamic-thinking token budgets safely, treats unspecified fini
     ['gemini-4-hydrogen', false, { thinkingLevel: 'LOW' }],
     ['gemini-4-neon', true, { thinkingLevel: 'LOW' }],
     ['gemini-4-carbon', false, { thinkingLevel: 'LOW' }],
-    ['gemini-2.5-flash', true, { thinkingBudget: 0 }],
-    ['gemini-2.5-flash', false, undefined],
     ['gemini-2.5-pro', true, undefined],
     ['gemini-2.0-flash', true, undefined],
   ]) {

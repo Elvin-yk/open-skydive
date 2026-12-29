@@ -19,13 +19,8 @@ export function normalizeGeminiModel(value, key) {
   return raw
 }
 
-export function isGemini25Flash(model) {
-  return /^gemini-2\.5-flash(?:-|$)/i.test(String(model || '').trim().replace(/^models\//i, ''))
-}
-
 export function geminiThinkingConfig(model, { minimal = false } = {}) {
   const name = String(model || '').trim().replace(/^models\//i, '')
-  if (isGemini25Flash(name)) return minimal ? { thinkingBudget: 0 } : null
   if (/^gemini-helium(?:-|$)/i.test(name)) return { thinkingLevel: minimal ? 'MINIMAL' : 'LOW' }
   if (/^gemini-4-(?:hydrogen|neon|carbon)(?:-|$)/i.test(name)) return { thinkingLevel: 'LOW' }
   return null

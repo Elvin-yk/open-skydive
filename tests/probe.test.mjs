@@ -322,11 +322,11 @@ test('DeepSeek probes the fixed visual model with a built-in image and never sen
 })
 
 test('Gemini probes the official generateContent endpoint with x-goog-api-key and built-in blue square', async () => {
-  const input = { ...draft, provider: 'gemini', token: 'AIzaMockSecretKey1234', model: 'gemini-2.5-flash' }
+  const input = { ...draft, provider: 'gemini', token: 'AIzaMockSecretKey1234', model: 'gemini-helium' }
   const send = async (url, init) => {
     assert.equal(
       url.href,
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:generateContent',
     )
     assert.doesNotMatch(url.href, /AIzaMockSecretKey1234/)
     assert.equal(init.headers['x-goog-api-key'], input.token)
@@ -336,7 +336,7 @@ test('Gemini probes the official generateContent endpoint with x-goog-api-key an
     const body = JSON.parse(init.body)
     assert.equal(body.generationConfig.responseMimeType, 'application/json')
     assert.equal(body.generationConfig.maxOutputTokens, 2048)
-    assert.deepEqual(body.generationConfig.thinkingConfig, { thinkingBudget: 0 })
+    assert.deepEqual(body.generationConfig.thinkingConfig, { thinkingLevel: 'MINIMAL' })
     assert.equal(body.contents[0].parts[1].inlineData.mimeType, 'image/png')
     assert.match(body.contents[0].parts[1].inlineData.data, /^iVBOR/)
     return Response.json({

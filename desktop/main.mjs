@@ -4582,6 +4582,9 @@ function supportControls() {
       if (data === 'deepseek') await shell.openExternal('https://platform.deepseek.com/api_keys')
       if (data === 'gemini') await shell.openExternal('https://aistudio.google.com/apikey')
       if (data === 'anthropic') await shell.openExternal('https://console.anthropic.com/settings/keys')
+      if (data === 'kimi') await shell.openExternal('https://platform.moonshot.cn/console/api-keys')
+      if (data === 'glm') await shell.openExternal('https://open.bigmodel.cn/usercenter/apikeys')
+      if (data === 'doubao') await shell.openExternal('https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey')
       if (data === 'openrouter') await shell.openExternal('https://openrouter.ai/keys')
       if (data === 'nvidia') await shell.openExternal('https://build.nvidia.com/nvidia/nemotron-3.5-super-vl-120b-a12b')
     },

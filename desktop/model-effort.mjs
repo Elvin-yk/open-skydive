@@ -1,4 +1,11 @@
-import { isDeepSeekVisionModel, isLoopbackUrl, isPrivateNetworkUrl } from './chat-vision.mjs'
+import {
+  isDeepSeekVisionModel,
+  isDoubaoVisionModel,
+  isGlmVisionModel,
+  isKimiVisionModel,
+  isLoopbackUrl,
+  isPrivateNetworkUrl,
+} from './chat-vision.mjs'
 import { geminiThinkingConfig } from './gemini-vision.mjs'
 import { isOllamaCloudModel } from './local-discovery.mjs'
 import { isCodexEffort, OPENAI_MODELS, codexEffortFor } from '../src/openai-models.mjs'
@@ -47,13 +54,6 @@ const DEFAULT_TIMEOUTS_MS = Object.freeze({
   low: 45000,
   medium: 60000,
   high: 90000,
-})
-
-const GEMINI_25_FLASH_BUDGETS = Object.freeze({
-  off: 0,
-  low: 1024,
-  medium: 4096,
-  high: 8192,
 })
 
 const GEMINI_LEVEL_NAMES = Object.freeze({
@@ -156,6 +156,11 @@ function isOpenAiReasoningModel(model) {
 function isAnthropicThinkingModel(model) {
   const name = normalizeModelName(model)
   return /^claude-(?:sonnet-4|opus-4|3-7-sonnet)(?:[-.]|$)/i.test(name)
+}
+
+function isAnthropicAdaptiveModel(model) {
+  const name = normalizeModelName(model)
+  return /^claude-(?:sonnet-5|haiku-5|opus-5|fable-5)(?:[-.]|$)/i.test(name)
 }
 
 function isDeepSeekThinkingCapable(model) {
@@ -268,17 +273,6 @@ export function effortCapabilities({
 
   if (kind === 'gemini') {
     const clean = name.replace(/^models\//i, '')
-    if (/^gemini-2\.5-flash(?:-|$)/i.test(clean)) {
-      return {
-        supported: true,
-        levels: ['off', 'low', 'medium', 'high'],
-        defaultLevel: 'low',
-        wireFormat: 'gemini-thinking-budget',
-        engine: 'gemini',
-        local: false,
-        reason: 'gemini-2.5-flash-budget',
-      }
-    }
     if (/^gemini-helium(?:-|$)/i.test(clean)) {
       return {
         supported: true,
@@ -365,6 +359,18 @@ export function effortCapabilities({
   }
 
   if (kind === 'anthropic') {
+    if (isAnthropicAdaptiveModel(name)) {
+      return {
+        supported: true,
+        levels: ['off', 'low', 'medium', 'high'],
+        defaultLevel: 'off',
+        wireFormat: 'anthropic-adaptive-thinking',
+        engine: 'anthropic',
+        local: false,
+        optionalParams: ['thinking', 'output_config'],
+        reason: 'anthropic-claude-5-adaptive',
+      }
+    }
     if (isAnthropicThinkingModel(name)) {
       return {
         supported: true,
@@ -384,6 +390,45 @@ export function effortCapabilities({
       engine: 'anthropic',
       local: false,
       reason: 'anthropic-model-unconfirmed',
+    }
+  }
+
+  if (kind === 'kimi' || (kind === 'chat' && !local && isKimiVisionModel(name))) {
+    return {
+      supported: true,
+      levels: ['off'],
+      defaultLevel: 'off',
+      wireFormat: 'deepseek-thinking',
+      engine: 'kimi',
+      local: false,
+      optionalParams: ['thinking'],
+      reason: 'kimi-flash-non-thinking',
+    }
+  }
+
+  if (kind === 'doubao' || (kind === 'chat' && !local && isDoubaoVisionModel(name))) {
+    return {
+      supported: true,
+      levels: ['off'],
+      defaultLevel: 'off',
+      wireFormat: 'deepseek-thinking',
+      engine: 'doubao',
+      local: false,
+      optionalParams: ['thinking'],
+      reason: 'doubao-lite-non-thinking',
+    }
+  }
+
+  if (kind === 'glm' || (kind === 'chat' && !local && isGlmVisionModel(name))) {
+    return {
+      supported: true,
+      levels: ['off', 'low', 'medium', 'high'],
+      defaultLevel: 'off',
+      wireFormat: 'openai-reasoning-effort',
+      engine: 'glm',
+      local: false,
+      optionalParams: ['reasoning_effort'],
+      reason: 'glm-flash-reasoning-effort',
     }
   }
 
@@ -419,8 +464,6 @@ export function buildEffortParams(wireFormat, effective) {
   switch (wireFormat) {
     case 'openai-responses':
       return { reasoning: { effort: effective } }
-    case 'gemini-thinking-budget':
-      return { thinkingConfig: { thinkingBudget: GEMINI_25_FLASH_BUDGETS[effective] ?? 1024 } }
     case 'gemini-thinking-level':
       return { thinkingConfig: { thinkingLevel: GEMINI_LEVEL_NAMES[effective] ?? 'LOW' } }
     case 'deepseek-thinking':
@@ -433,6 +476,10 @@ export function buildEffortParams(wireFormat, effective) {
       return effective === 'off'
         ? { thinking: { type: 'disabled' } }
         : { thinking: { type: 'enabled', budget_tokens: ANTHROPIC_THINKING_BUDGETS[effective] ?? 1024 } }
+    case 'anthropic-adaptive-thinking':
+      return effective === 'off'
+        ? {}
+        : { thinking: { type: 'adaptive' }, output_config: { effort: effective } }
     case 'codex-effort':
       return { effort: effective }
     case 'enable-thinking-bool':

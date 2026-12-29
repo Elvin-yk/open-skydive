@@ -1,7 +1,15 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { modelAction, normalizeActionShape } from '../../src/actions.mjs'
 import { selectModel } from '../../desktop/config.mjs'
-import { isDeepSeekVisionModel, planChatVision } from '../../desktop/chat-vision.mjs'
+import {
+  isClaudeVisionModel,
+  isDeepSeekVisionModel,
+  isDoubaoVisionModel,
+  isGlmVisionModel,
+  isKimiVisionModel,
+  planChatVision,
+  usesNormalizedChatCoords,
+} from '../../desktop/chat-vision.mjs'
 import { planGemini } from '../../desktop/gemini-vision.mjs'
 
 export class InvalidPlan extends Error {}
@@ -250,9 +258,15 @@ export function visualPlanner({ config, slot, send }) {
   const infer = { gemini: planGemini, chat: planChatVision }[slot]
   if (!['gemini', 'chat'].includes(slot)) throw Error('Select gemini or chat slot.')
   const provider = selectModel(config, slot)
-  const usePixels = slot === 'chat'
+  const usePixels = slot === 'chat' && !usesNormalizedChatCoords(provider.model)
   const isGemini = slot === 'gemini'
-  const isDeepSeek = slot === 'chat' && isDeepSeekVisionModel(provider.model)
+  const isFastFlash =
+    slot === 'chat' &&
+    (isDeepSeekVisionModel(provider.model) ||
+      isKimiVisionModel(provider.model) ||
+      isGlmVisionModel(provider.model) ||
+      isDoubaoVisionModel(provider.model))
+  const isClaude = slot === 'chat' && isClaudeVisionModel(provider.model)
 
   return async ({
     context,
@@ -267,7 +281,7 @@ export function visualPlanner({ config, slot, send }) {
     temperature = 0,
     onEarlyStep,
   }) => {
-    const useFastStream = isDeepSeek && !checking
+    const useFastStream = isFastFlash && !checking
     const coordRule = usePixels
       ? `Screenshot resolution is ${size.width} x ${size.height} pixels. Express every point (x, y) and region [left, top, right, bottom] in integer pixel coordinates on this ${size.width}x${size.height} image (x in 0..${size.width} from left, y in 0..${size.height} from top).`
       : 'Express every point (x, y) and region [left, top, right, bottom] in integer 0..1000 coordinates relative to the full latest image (0,0 top-left; 1000,1000 bottom-right).'
@@ -331,8 +345,8 @@ export function visualPlanner({ config, slot, send }) {
       reference,
       referenceLabel,
       temperature: checking ? 0 : temperature,
-      // Global fixed reasoning per model: Gemini MINIMAL, DeepSeek thinking disabled, other Chat models reasoning_effort 'low'.
-      reasoningEffort: !isGemini && !isDeepSeek ? 'low' : undefined,
+      // Global fixed reasoning per model family: Gemini MINIMAL, fast Flash models thinking disabled / none, Claude adaptive default, other Chat models 'low'.
+      reasoningEffort: !isGemini && !isFastFlash && !isClaude ? 'low' : undefined,
       maxTokens: isGemini ? 2048 : checking ? 900 : 1500,
       imageDetail: 'high',
       decode(text) {

@@ -11,6 +11,30 @@ export function isDeepSeekVisionModel(model) {
   return Boolean(name) && (isDeepSeekTextModel(name) || /(?:^|\/)deepseek(?:[-_.]|$)/i.test(name))
 }
 
+export function isKimiVisionModel(model) {
+  const name = typeof model === 'string' ? model.trim() : ''
+  return /(?:^|\/)(?:kimi|moonshot)(?:[-_.]|$)/i.test(name)
+}
+
+export function isDoubaoVisionModel(model) {
+  const name = typeof model === 'string' ? model.trim() : ''
+  return /(?:^|\/)doubao(?:[-_.]|$)/i.test(name)
+}
+
+export function isGlmVisionModel(model) {
+  const name = typeof model === 'string' ? model.trim() : ''
+  return /(?:^|\/)glm(?:[-_.]|$)/i.test(name)
+}
+
+export function isClaudeVisionModel(model) {
+  const name = typeof model === 'string' ? model.trim() : ''
+  return /(?:^|\/)claude(?:[-_.]|$)/i.test(name)
+}
+
+export function usesNormalizedChatCoords(model) {
+  return isDoubaoVisionModel(model)
+}
+
 function isPrivateIpv4([a, b, c, d]) {
   if ([a, b, c, d].some((octet) => octet > 255)) return false
   return (
@@ -293,7 +317,12 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   const headers = { 'Content-Type': 'application/json' }
   if (key) headers.Authorization = 'Bearer ' + key
   const deepseek = isDeepSeekVisionModel(model)
-  const shortReview = (task.reviewing || task.verifyingGoal) && deepseek
+  const kimi = isKimiVisionModel(model)
+  const doubao = isDoubaoVisionModel(model)
+  const glm = isGlmVisionModel(model)
+  const claude = isClaudeVisionModel(model)
+  const disableThinking = deepseek || kimi || doubao
+  const shortReview = (task.reviewing || task.verifyingGoal) && disableThinking
   const effortResolution = task.effortResolution ?? null
   const { signal: combined, expiresAt } = planDeadline(
     signal,
@@ -313,20 +342,24 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   }
   const canvasRequest = bounds ? { ...JSON.parse(userText), drawingArea: bounds } : null
   const detail = format?.imageDetail ? { detail: format.imageDetail } : {}
+  const rawTemp = format?.temperature ?? 0
   const baseBody = {
     model,
-    temperature: format?.temperature ?? 0,
+    // Kimi K2.5/K3/K3.2 strictly rejects arbitrary temperatures (e.g. 0 -> HTTP 400); omit temperature so gateway uses valid model default (0.6 when thinking disabled).
+    ...(kimi ? (rawTemp > 0 ? { temperature: 0.6 } : {}) : { temperature: rawTemp }),
     max_tokens: format?.maxTokens ?? (shortReview ? 192 : 1400),
-    ...(shortReview || (format && deepseek)
+    ...(shortReview || (format && disableThinking) || (!format && (kimi || doubao))
       ? { thinking: { type: 'disabled' }, response_format: { type: 'json_object' } }
-      : deepseek
-        ? { reasoning_effort: 'low', response_format: { type: 'json_object' } }
-        : format
-          ? {
-              ...(format.reasoningEffort ? { reasoning_effort: format.reasoningEffort } : {}),
-              response_format: { type: 'json_object' },
-            }
-          : {}),
+      : glm
+        ? { reasoning_effort: 'none', response_format: { type: 'json_object' } }
+        : deepseek
+          ? { reasoning_effort: 'low', response_format: { type: 'json_object' } }
+          : format
+            ? {
+                ...(!claude && format.reasoningEffort ? { reasoning_effort: format.reasoningEffort } : {}),
+                response_format: { type: 'json_object' },
+              }
+            : {}),
     messages: [
       { role: 'system', content: format ? prompt : withScreenshotCoordinates(prompt, task.screenshotSize) },
       ...(format?.turns ?? []).flatMap((turn) => [
@@ -366,10 +399,10 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     ? effortResolution.optionalParams
     : appliedEffortKeys
   const optionalParamsList = [
-    ...(deepseek
-      ? ['thinking', 'reasoning_effort', 'response_format']
+    ...(disableThinking || glm
+      ? ['thinking', 'reasoning_effort', 'response_format', 'temperature']
       : format
-        ? ['reasoning_effort', 'response_format']
+        ? ['reasoning_effort', 'response_format', 'temperature']
         : []),
     ...effortOptional,
   ]
@@ -397,9 +430,13 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     const streamBody = { ...baseBody, max_tokens: maxTokens, stream: format.stream !== false }
     let res = await sendStream(streamBody)
     signal?.throwIfAborted()
-    if (!res.ok && (res.status === 400 || res.status === 422) && Object.hasOwn(streamBody, 'thinking')) {
-      const { thinking: _omit, ...withoutThinking } = streamBody
-      res = await sendStream(withoutThinking)
+    if (
+      !res.ok &&
+      (res.status === 400 || res.status === 422) &&
+      ['thinking', 'reasoning_effort', 'temperature'].some((k) => Object.hasOwn(streamBody, k))
+    ) {
+      const { thinking: _t, reasoning_effort: _r, temperature: _temp, ...fallbackBody } = streamBody
+      res = await sendStream(fallbackBody)
       signal?.throwIfAborted()
     }
     if (!res.ok) throw Error('模型请求失败 (HTTP ' + res.status + ')，请检查模型名称、权限和额度')
