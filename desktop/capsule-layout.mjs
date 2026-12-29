@@ -1027,10 +1027,21 @@ export function createCapsuleShellController({
       mode = targetMode
       return { ok: true, layout: null, state: emitState('wake') }
     }
+    const win = getWindow?.()
+    const currentBounds = win && !win.isDestroyed?.() ? win.getBounds?.() : lastLayout?.bounds
+    const effectiveHeight =
+      contentHeight > 0
+        ? contentHeight
+        : targetMode === 'panel' &&
+            mode !== 'capsule' &&
+            validRect(currentBounds) &&
+            currentBounds.width <= FULL_PANEL_WIDTH + 40
+          ? currentBounds.height
+          : 0
     const controlDisplay = getControlDisplay?.() ?? null
     const layout = layoutManager.computeBounds({
       mode: targetMode,
-      contentHeight,
+      contentHeight: effectiveHeight,
       popoverOpen,
       popoverHeight,
       followWakeCursor: !controlDisplay,
@@ -1095,11 +1106,17 @@ export function createCapsuleShellController({
     if (mode === 'tray' || !isPanelSurfaceActive?.()) return { recovered: false, skipped: true }
     const win = getWindow?.()
     const currentBounds = win && !win.isDestroyed?.() ? win.getBounds?.() : lastLayout?.bounds
+    const effectiveHeight =
+      contentHeight > 0
+        ? contentHeight
+        : mode === 'panel' && validRect(currentBounds) && currentBounds.width <= FULL_PANEL_WIDTH + 40
+          ? currentBounds.height
+          : 0
     const res = layoutManager.reconcileDisplays({
       currentDisplayId: lastLayout?.displayId ?? null,
       currentBounds,
       mode,
-      contentHeight,
+      contentHeight: effectiveHeight,
       popoverOpen,
       popoverHeight,
     })

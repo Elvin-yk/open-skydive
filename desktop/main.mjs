@@ -3801,8 +3801,8 @@ async function arrangeWindow(text, inverse, valid) {
 function makeStudio(surface) {
   standby = false
   const area = screen.getPrimaryDisplay().workArea
-  const width = Math.min(surface === 'models' ? 680 : 1120, area.width)
-  const height = Math.min(780, area.height)
+  const width = Math.min(surface === 'models' ? 760 : 1040, area.width)
+  const height = Math.min(760, area.height)
   win.setAlwaysOnTop(false)
   win.setVisibleOnAllWorkspaces(false)
   applyStudioBounds(
@@ -3813,7 +3813,7 @@ function makeStudio(surface) {
       width,
       height,
     },
-    { width: Math.min(680, width), height: Math.min(620, height) },
+    { width: Math.min(700, width), height: Math.min(620, height) },
   )
 }
 
@@ -3999,6 +3999,7 @@ async function configure(options, notify = true) {
     }
     effectiveSettings = {
       ...effectiveSettings,
+      trial: Boolean(options?.trial),
       autoResumeOnYield: Boolean(options?.autoResumeOnYield),
       effort: typeof options?.effort === 'string' ? options.effort : requestedEffort || 'auto',
       stateObserver: Boolean(options?.stateObserver),
@@ -6051,6 +6052,7 @@ else app.whenReady().then(async () => {
     directory: userDataDir,
     platform: process.platform,
   })
+  const isDockPanelActive = () => Boolean(control && !session.config.trial)
   let capsuleDragWatch
   capsuleShell = createCapsuleShellController({
     layoutManager: capsuleLayout,
@@ -6058,7 +6060,7 @@ else app.whenReady().then(async () => {
     getWindow: () => win,
     getControlDisplay: () => control?.display ?? null,
     isSelecting: () => !!selecting,
-    isPanelSurfaceActive: () => Boolean(control) || standby,
+    isPanelSurfaceActive: isDockPanelActive,
     platform: process.platform,
     onModeChange: (state) => {
       if (state.mode !== 'capsule') capsuleDragWatch?.cancel()
@@ -6139,7 +6141,7 @@ else app.whenReady().then(async () => {
   trayController.registerMenuContributor?.('shell', ({ en }) => [
     {
       id: 'shell:toggleCapsule',
-      enabled: Boolean(control) || standby,
+      enabled: isDockPanelActive(),
       label:
         capsuleShell.getState().mode === 'capsule'
           ? en
@@ -6149,7 +6151,7 @@ else app.whenReady().then(async () => {
             ? 'Narrow to capsule'
             : '收窄为极简胶囊',
       click: () => {
-        if (Boolean(control) || standby) {
+        if (isDockPanelActive()) {
           capsuleShell.toggleCapsuleMode({ reason: 'tray-menu-toggle-capsule' })
         }
       },
@@ -6173,7 +6175,7 @@ else app.whenReady().then(async () => {
   )
   capsuleDragWatch = watchCapsuleDrag(win, {
     x11: process.platform === 'linux' && !isWaylandSession(),
-    isActive: () => (Boolean(control) || standby) && !selecting && capsuleShell?.getState().mode === 'capsule',
+    isActive: () => isDockPanelActive() && !selecting && capsuleShell?.getState().mode === 'capsule',
     primaryDown: readX11PrimaryButton,
     onDragEnd: (bounds) => capsuleShell.handleUserDragEnd(bounds),
   })

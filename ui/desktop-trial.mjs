@@ -149,6 +149,7 @@ export function createDesktopTrial({
   function trialConfig(dryRun) {
     return {
       desktop: true,
+      trial: true,
       mode: 'local',
       dryRun: Boolean(dryRun),
       guide: false,

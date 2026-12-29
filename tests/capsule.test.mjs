@@ -547,6 +547,14 @@ test('narrowing to visible capsule keeps control/mic/bridge alive, while hiding 
   panelActive = true
   guardedShell.expandToPanel({ contentHeight: 144 })
   assert.equal(studioBounds.width, 510)
+  // Once an active panel expands (e.g. Settings or Review card open at 510x420),
+  // wake() and handleDisplayChange() with default contentHeight=0 must preserve 420px.
+  guardedShell.resizeForContent({ contentHeight: 420 })
+  assert.equal(studioBounds.height, 420)
+  guardedShell.wake({ allowListen: false })
+  assert.equal(studioBounds.height, 420)
+  guardedShell.handleDisplayChange()
+  assert.equal(studioBounds.height, 420)
 })
 
 test('deriveCapsuleState covers all 8 states, keeps review & stop priority, and supports zh/en/es localization', () => {
