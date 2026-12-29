@@ -6,6 +6,7 @@ import { devNull } from 'node:os'
 import { join } from 'node:path'
 import { providerHost } from '../src/key-detect.mjs'
 import { isCodexEffort } from '../src/openai-models.mjs'
+import { CLI_PROVIDERS, isCliProvider } from './cli-planner.mjs'
 import { isOllamaCloudModel } from './local-discovery.mjs'
 import { loadConfig } from './config.mjs'
 import { resolveQwenConfig } from './live/config.mjs'
@@ -45,12 +46,26 @@ const PROVIDERS = [
   'ollama',
   'lmstudio',
   'codex',
+  ...CLI_PROVIDERS,
 ]
+export const DEFAULT_LOCAL_MODEL = 'Qwen4-35B-A3B'
 const LOCAL_DEFAULTS = { ollama: 'http://127.0.0.1:11434/v1', lmstudio: 'http://127.0.0.1:1234/v1' }
 const CHAT_PROVIDER_DEFAULTS = {
-  kimi: { baseUrl: 'https://api.moonshot.cn/v1', model: 'kimi-k3.2-flash' },
-  glm: { baseUrl: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-5.3-flash' },
-  doubao: { baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', model: 'doubao-seed-2-1-lite-260915' },
+  kimi: {
+    baseUrl: 'https://api.moonshot.ai/v1',
+    allowedOrigins: ['https://api.moonshot.ai', 'https://api.moonshot.cn'],
+    model: 'kimi-k3.2-flash',
+  },
+  glm: {
+    baseUrl: 'https://api.z.ai/api/paas/v4',
+    allowedOrigins: ['https://api.z.ai', 'https://open.bigmodel.cn'],
+    model: 'glm-5.3-flash',
+  },
+  doubao: {
+    baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+    allowedOrigins: ['https://ark.cn-beijing.volces.com', 'https://ark.ap-southeast.bytepluses.com'],
+    model: 'doubao-seed-2-1-lite-260915',
+  },
 }
 
 function connection(input) {
@@ -65,22 +80,38 @@ function connection(input) {
     if (!isCodexEffort(effort)) throw Error('Choose a valid Codex reasoning level.')
     return { provider: 'codex', token: '', model: rawModel, effort, alternate: '', baseUrl: '' }
   }
+  if (isCliProvider(provider)) {
+    const rawModel = typeof input.model === 'string' ? input.model.trim() : ''
+    if (rawModel && !/^[a-z0-9][a-z0-9._+/:@-]{0,159}$/i.test(rawModel)) {
+      throw Error('Enter a valid model ID.')
+    }
+    const effort = input.effort ?? 'low'
+    if (!['low', 'medium', 'high'].includes(effort)) throw Error('Choose a valid Codex reasoning level.')
+    return { provider, token: '', model: rawModel, effort, alternate: '', baseUrl: '' }
+  }
   const localProvider = provider === 'ollama' || provider === 'lmstudio'
   const chatPreset = CHAT_PROVIDER_DEFAULTS[provider]
   const rawCustomBase = typeof input.baseUrl === 'string' ? input.baseUrl.trim() : ''
-  const baseUrl =
-    provider === 'proxy'
-      ? proxyUrl(input.baseUrl)
-      : chatPreset
-        ? rawCustomBase
-          ? proxyUrl(rawCustomBase)
-          : chatPreset.baseUrl
-        : ''
-  const localCustomChat = (input.protocol === 'chat' || Boolean(chatPreset)) && isLoopbackUrl(baseUrl)
+  let baseUrl = ''
+  if (provider === 'proxy') {
+    baseUrl = proxyUrl(input.baseUrl)
+  } else if (chatPreset) {
+    if (rawCustomBase) {
+      const checked = proxyUrl(rawCustomBase)
+      const origin = new URL(checked).origin
+      if (!chatPreset.allowedOrigins.includes(origin) && !isLoopbackUrl(checked)) throw Error(invalidUrl)
+      baseUrl = checked
+    } else {
+      baseUrl = chatPreset.baseUrl
+    }
+  }
+  const localCustomKeyless =
+    ((provider === 'proxy' && (input.protocol === 'chat' || input.protocol === 'anthropic')) || Boolean(chatPreset)) &&
+    isLoopbackUrl(baseUrl)
   const token = typeof input.token === 'string' ? input.token.trim() : ''
   if (token) {
     if (!/^[\x21-\x7e]{1,4096}$/.test(token)) throw Error('Enter a valid API key.')
-  } else if (!localProvider && !localCustomChat) {
+  } else if (!localProvider && !localCustomKeyless) {
     throw Error('Enter a valid API key.')
   }
   if (provider === 'deepseek') return { provider, token }
@@ -120,8 +151,8 @@ function connection(input) {
     return { provider, token, model, alternate: '', baseUrl: url }
   }
   const protocol = provider === 'proxy' ? input.protocol ?? 'responses' : null
-  if (provider === 'proxy' && !['responses', 'chat'].includes(protocol)) throw Error('Choose an API protocol.')
-  if (protocol === 'chat') return { provider, token, model, protocol, baseUrl }
+  if (provider === 'proxy' && !['responses', 'chat', 'anthropic'].includes(protocol)) throw Error('Choose an API protocol.')
+  if (protocol === 'chat' || protocol === 'anthropic') return { provider, token, model, protocol, baseUrl }
   const alternate =
     input.alternate == null || (typeof input.alternate === 'string' && !input.alternate.trim())
       ? ''
@@ -151,11 +182,20 @@ export function draftConfig(input, base = {}) {
       SKYDIVE_CODEX_EFFORT: effort,
       ...(model ? { SKYDIVE_CODEX_MODEL: model } : {}),
     })
+  if (isCliProvider(provider))
+    return loadConfig(devNull, {
+      ...local,
+      SKYDIVE_CLI_PROVIDER: provider,
+      SKYDIVE_CLI_EFFORT: effort,
+      ...(model ? { SKYDIVE_CLI_MODEL: model } : {}),
+    })
   if (provider === 'deepseek') return loadConfig(devNull, { ...local, DEEPSEEK_API_KEY: token })
   if (provider === 'gemini')
     return loadConfig(devNull, { ...local, GEMINI_API_KEY: token, GEMINI_MODEL: model })
   if (provider === 'anthropic')
     return loadConfig(devNull, { ...local, ANTHROPIC_API_KEY: token, ANTHROPIC_MODEL: model })
+  if (protocol === 'anthropic')
+    return loadConfig(devNull, { ...local, ANTHROPIC_BASE_URL: baseUrl, ANTHROPIC_API_KEY: token, ANTHROPIC_MODEL: model })
   if (protocol === 'chat' || provider === 'openrouter' || provider === 'ollama' || provider === 'lmstudio')
     return loadConfig(devNull, { ...local, CHAT_BASE_URL: baseUrl, CHAT_MODEL: model, CHAT_API_KEY: token })
   return loadConfig(devNull, {
@@ -217,6 +257,11 @@ function connectionStore({ safeStorage, directory, base, platform = process.plat
     source,
     unreadable,
     ...(config?.codexEnabled && { codexModel: config.codexModel, codexEffort: config.codexEffort }),
+    ...(config?.cliProvider && {
+      cliProvider: config.cliProvider,
+      cliModel: config.cliModel,
+      cliEffort: config.cliEffort,
+    }),
   })
 
   function restore(explicit) {

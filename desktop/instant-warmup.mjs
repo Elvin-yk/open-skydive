@@ -24,7 +24,7 @@ export function isLocalLoopbackEndpoint(url, model = '') {
 export function resolveSelectedModelEndpoint(config, settings) {
   if (!config || !settings || settings.mode !== 'vision') return null
   const slot = settings.modelSlot
-  if (!slot || slot === 'codex') return null
+  if (!slot || slot === 'codex' || slot.endsWith('-cli')) return null
   let provider
   try {
     provider = selectModel(config, slot)
@@ -36,7 +36,7 @@ export function resolveSelectedModelEndpoint(config, settings) {
   else if (slot === 'chat') url = provider.chatUrl
   else if (slot === 'valen') url = provider.valenUrl
   else if (slot === 'deepseek') url = new URL('https://api.deepseek.com/chat/completions')
-  else if (slot === 'anthropic') url = new URL('https://api.anthropic.com/v1/messages')
+  else if (slot === 'anthropic') url = provider.anthropicUrl || new URL('https://api.anthropic.com/v1/messages')
   else if (slot === 'gemini') url = new URL('https://generativelanguage.googleapis.com/v1beta/models')
   if (!url) return null
   const parsed = url instanceof URL ? url : URL.parse(String(url))

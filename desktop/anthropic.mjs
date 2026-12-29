@@ -1,4 +1,5 @@
 import { parseResult } from '../src/actions.mjs'
+import { isLoopbackUrl } from './chat-vision.mjs'
 import { plannerInstructions, requestText } from './vision.mjs'
 import { planDeadline, requestPlan, StreamError } from './action-stream.mjs'
 
@@ -11,11 +12,13 @@ function splitImage(image) {
   return { media_type: m[1], data: m[2] }
 }
 
-// Native Anthropic Messages API vision planner.
+// Native Anthropic Messages API vision planner (official & third-party compatible gateways).
 export async function planAnthropic(provider, task, image, signal, send = fetch) {
   signal?.throwIfAborted()
-  const key = provider?.anthropicKey?.trim()
-  if (!key) throw Error('未配置 Anthropic API 密钥')
+  const targetUrl = provider?.anthropicUrl ? new URL(provider.anthropicUrl) : new URL(ANTHROPIC_URL)
+  const customOrigin = targetUrl.origin !== 'https://api.anthropic.com'
+  const key = provider?.anthropicKey?.trim() || ''
+  if (!key && !(customOrigin && isLoopbackUrl(targetUrl))) throw Error('未配置 Anthropic API 密钥')
   const { media_type, data: imgData } = splitImage(image)
   const effortResolution = task.effortResolution ?? null
   const effortParams =
@@ -45,14 +48,15 @@ export async function planAnthropic(provider, task, image, signal, send = fetch)
   )
   let res, data, axContext
   const sendRequest = async () => {
+    const headers = {
+      'Content-Type': 'application/json',
+      ...(key ? { 'x-api-key': key, ...(customOrigin ? { Authorization: 'Bearer ' + key } : {}) } : {}),
+      'anthropic-version': '2023-06-01',
+    }
     const request = (options) =>
-      send(ANTHROPIC_URL, {
+      send(customOrigin ? targetUrl : ANTHROPIC_URL, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': key,
-          'anthropic-version': '2023-06-01',
-        },
+        headers,
         body: JSON.stringify({ ...body, ...options }),
         redirect: 'error',
         signal: combined,

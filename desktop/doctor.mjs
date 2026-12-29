@@ -194,11 +194,13 @@ function checkModels(config) {
   const ready = []
   if (config?.deepseekKey) ready.push('DeepSeek Vision')
   if (config?.geminiKey) ready.push(`Gemini (${config.geminiModel || DEFAULT_GEMINI_MODEL})`)
-  if (config?.anthropicKey) ready.push(`Anthropic (${config.anthropicModel || 'claude-sonnet-5-6'})`)
+  if (config?.anthropicKey || (config?.customAnthropic && config?.anthropicUrl && isLoopbackUrl(config.anthropicUrl)))
+    ready.push(`Anthropic (${config.anthropicModel || 'claude-sonnet-5-6'})`)
   if (config?.chatUrl && (config.chatKey || isLoopbackUrl(config.chatUrl) || isPrivateNetworkUrl(config.chatUrl)))
     ready.push(`Chat (${config.chatModel || 'local'} @ ${config.chatUrl.origin})`)
   if (config?.token) ready.push(`Responses (${config.model})`)
   if (config?.codexEnabled) ready.push(`Codex (${config.codexModel || 'default'})`)
+  if (config?.cliProvider) ready.push(`${config.cliProvider} (${config.cliModel || 'default'})`)
   if (config?.valenUrl) ready.push(`Valen (${config.valenModel || 'valen-2b'})`)
   return {
     id: 'models',

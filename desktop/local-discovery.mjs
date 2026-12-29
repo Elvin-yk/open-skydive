@@ -31,12 +31,14 @@ const MODEL_ID_PATTERN = /^[a-z0-9][a-z0-9._+/:@-]{0,159}$/i
 
 const VISION_NAME_PATTERNS = [
   /(?:^|[-_/:.])qwen(?:2\.5|3)?[-_.]?vl(?:$|[-_/:.0-9a-z])/i,
+  /(?:^|[-_/:.])qwen[-_.]?(?:3\.5|4)(?:$|[-_/:.0-9a-z])/i,
   /(?:^|[-_/:.])(?:vl|vision|llava|bakllava|moondream|pixtral|internvl|minicpm[-_.]?v|glm[-_.]?4v|kimi[-_.]?vl|deepseek[-_.]?vl|mllama|multimodal|omni)(?:$|[-_/:.0-9a-z])/i,
   /(?:^|[-_/:.])gemma[-_.]?3(?:$|[-_/:.0-9a-z])/i,
   /(?:^|[-_/:.])llama[-_.]?4(?:$|[-_/:.0-9a-z])/i,
   /(?:^|[-_/:.])mistral[-_.]?small[-_.]?3\.1/i,
 ]
 const PREFERRED_VISION_PATTERNS = [
+  /qwen[-_.]?(?:3\.5|4)/i,
   /qwen(?:2\.5|3)?[-_.]?vl/i,
   /gemma[-_.]?3/i,
   /minicpm[-_.]?v/i,

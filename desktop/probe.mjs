@@ -4,6 +4,7 @@ import { draftConfig, qwenDraft } from './setup.mjs'
 import { liveOptions } from './live/index.mjs'
 import { selectModel } from './config.mjs'
 import { ANTHROPIC_URL } from './anthropic.mjs'
+import { isCliProvider, probeCli } from './cli-planner.mjs'
 import {
   isDeepSeekVisionModel,
   isDoubaoVisionModel,
@@ -84,10 +85,10 @@ async function geminiFailure(res) {
   return failure(res.status, true)
 }
 
-async function checkConnection(config, signal, send, { openai, gemini, customChat, customResponses, localChat }) {
+async function checkConnection(config, signal, send, { openai, gemini, customChat, customResponses, customAnthropic, localChat }) {
   const deepseek = !!config.deepseekKey
   const isGemini = Boolean(gemini || config.geminiKey)
-  const anthropic = !!config.anthropicKey
+  const anthropic = Boolean(customAnthropic || config.anthropicKey)
   const chatApi = !!config.chatUrl
   const visionChat = customChat || localChat
   const { model, textOnly } = deepseek
@@ -100,13 +101,13 @@ async function checkConnection(config, signal, send, { openai, gemini, customCha
           ? selectModel(config, 'chat')
           : config
   const responsesVision = openai || customResponses
-  const chat = !responsesVision && !isGemini && (deepseek || chatApi || textOnly)
+  const chat = !responsesVision && !isGemini && !anthropic && (deepseek || chatApi || textOnly)
   const endpoint = deepseek
     ? new URL('https://api.deepseek.com/chat/completions')
     : isGemini
       ? geminiEndpoint(model, false)
       : anthropic
-        ? new URL(ANTHROPIC_URL)
+        ? new URL(config.anthropicUrl || ANTHROPIC_URL)
         : chatApi
           ? new URL(config.chatUrl)
           : new URL(config.responses)
@@ -192,6 +193,20 @@ async function checkConnection(config, signal, send, { openai, gemini, customCha
         },
       ],
     }
+  } else if (customAnthropic) {
+    body = {
+      model,
+      max_tokens: 512,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: imagePrompt },
+            { type: 'image', source: { type: 'base64', media_type: 'image/png', data: testImageData } },
+          ],
+        },
+      ],
+    }
   } else if (anthropic) {
     body = { model, max_tokens: 1024, messages: [{ role: 'user', content: prompt }] }
   } else if (chat) {
@@ -208,7 +223,12 @@ async function checkConnection(config, signal, send, { openai, gemini, customCha
   if (isGemini) {
     headers['x-goog-api-key'] = config.geminiKey
   } else if (anthropic) {
-    headers['x-api-key'] = config.anthropicKey
+    if (config.anthropicKey) {
+      headers['x-api-key'] = config.anthropicKey
+      if (customAnthropic && endpoint.origin !== 'https://api.anthropic.com') {
+        headers.Authorization = 'Bearer ' + config.anthropicKey
+      }
+    }
     headers['anthropic-version'] = '2023-06-01'
   } else {
     const bearer = config.deepseekKey || config.chatKey || config.token
@@ -243,12 +263,22 @@ async function checkConnection(config, signal, send, { openai, gemini, customCha
   if (!res.ok) {
     if (isGemini) return await geminiFailure(res)
     await res.body?.cancel()
-    return failure(res.status, responsesVision || deepseek || visionChat)
+    return failure(res.status, responsesVision || deepseek || visionChat || customAnthropic)
   }
   // A custom endpoint may serve a login page or an unbounded stream.
   const result = await readBoundedJson(res.body)
   if (!result) return 'invalid'
   const nonempty = (value) => typeof value === 'string' && value.trim().length > 0
+  if (customAnthropic) {
+    const text = Array.isArray(result?.content)
+      ? result.content
+          .filter((b) => b?.type === 'text' && typeof b.text === 'string')
+          .map((b) => b.text)
+          .join('')
+      : ''
+    if (!nonempty(text)) return 'invalid'
+    return imageResult(text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''))
+  }
   if (responsesVision) {
     if (result?.status !== 'completed' || !Array.isArray(result.output)) return 'invalid'
     const text = result.output
@@ -345,7 +375,7 @@ export async function probeQwenConnection(input, current, { send = https.get, ti
 }
 
 // Validate the draft without accessing a saved connection, desktop, history, or microphone.
-export async function probeConnection(input, { send = fetch, timeout, codex } = {}) {
+export async function probeConnection(input, { send = fetch, timeout, codex, cli } = {}) {
   const config = draftConfig(input)
   if (input.provider === 'codex') {
     return await probeCodex({
@@ -356,21 +386,39 @@ export async function probeConnection(input, { send = fetch, timeout, codex } = 
       ...codex,
     })
   }
+  if (isCliProvider(input.provider)) {
+    return await probeCli({
+      provider: input.provider,
+      model: config.cliModel,
+      effort: config.cliEffort,
+      image: testImage,
+      timeout: timeout ?? 35000,
+      ...cli,
+    })
+  }
   const openai = input.provider === 'openai'
   const gemini = input.provider === 'gemini'
   const localChat = input.provider === 'ollama' || input.provider === 'lmstudio'
+  const customAnthropic = input.provider === 'proxy' && input.protocol === 'anthropic'
   const customChat =
     ['nvidia', 'kimi', 'glm', 'doubao'].includes(input.provider) ||
     (input.provider === 'proxy' && input.protocol === 'chat')
-  const customResponses = input.provider === 'proxy' && !customChat && !config.textOnly
+  const customResponses = input.provider === 'proxy' && !customChat && !customAnthropic && !config.textOnly
   const controller = new AbortController()
   const { signal } = controller
   const timer = setTimeout(
     () => controller.abort(),
-    timeout ?? (openai || gemini || customChat || customResponses || localChat ? 30000 : 12000),
+    timeout ?? (openai || gemini || customChat || customResponses || customAnthropic || localChat ? 30000 : 12000),
   )
   try {
-    return await checkConnection(config, signal, send, { openai, gemini, customChat, customResponses, localChat })
+    return await checkConnection(config, signal, send, {
+      openai,
+      gemini,
+      customChat,
+      customResponses,
+      customAnthropic,
+      localChat,
+    })
   } catch {
     if (signal.aborted) return 'timeout'
     return 'network'

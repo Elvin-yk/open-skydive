@@ -62,6 +62,7 @@ const sources = {
     'capture.mjs',
     'window-share.mjs',
     'chat-vision.mjs',
+    'cli-planner.mjs',
     'codex-bootstrap.mjs',
     'codex-planner.mjs',
     'config.mjs',

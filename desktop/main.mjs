@@ -94,6 +94,7 @@ import { createQwenSetup, createSetup } from './setup.mjs'
 import { probeConnection, probeQwenConnection } from './probe.mjs'
 import { createCodexBootstrapController } from './codex-bootstrap.mjs'
 import { handoffToCodex, cancelCodexLogin, closeCodexRuntime, readCodexStatus, setCodexUserDataDir, startCodexLogin } from './codex-planner.mjs'
+import { cancelCliLogin, closeCliRuntime, readCliStatus, startCliLogin } from './cli-planner.mjs'
 import { discoverLocalModels } from './local-discovery.mjs'
 import { fittingTiers, guideLocalModel, sampleToolbar } from './local-guide.mjs'
 import { SpeechPool } from './speech-pool.mjs'
@@ -3520,6 +3521,7 @@ function dispose({ keepSpeech = false } = {}) {
   followUpRouter?.cancel?.('dispose', { pauseIfActive: false })
   if (!preserveStored) session.forget()
   closeCodexRuntime()
+  closeCliRuntime()
   controlNumbers.invalidate('scope_changed')
   closeAxCollector()
   control?.close()
@@ -4668,6 +4670,7 @@ function modelsControls() {
         verifiedLocal !== localProbeId(data)) throw Error('Test this local model with an image before saving.')
     verifiedLocal = null
     closeCodexRuntime()
+    closeCliRuntime()
     if (op === 'saveConnection') setup.save(data)
     else if (op === 'unlockConnection') setup.unlock()
     else setup.clear()
@@ -4756,6 +4759,20 @@ function modelsControls() {
     },
     codexCancelLogin() {
       return cancelCodexLogin()
+    },
+    async cliStatus(data) {
+      const cliProvider = typeof data === 'string' ? data : data?.provider
+      return await readCliStatus(cliProvider)
+    },
+    async cliLogin(data) {
+      if (control || selecting) throw Error('请先退出桌面控制')
+      const cliProvider = typeof data === 'string' ? data : data?.provider
+      return await startCliLogin(cliProvider, {
+        onAuthUrl: (url) => shell.openExternal(url),
+      })
+    },
+    cliCancelLogin() {
+      return cancelCliLogin()
     },
     testConnection: testProvider,
     testQwenConnection: testProvider,
@@ -6474,6 +6491,7 @@ app.on('will-quit', (event) => {
   inputVerifier?.dispose()
   codexBootstrap?.cancel()
   closeCodexRuntime()
+  closeCliRuntime()
   trayController?.destroy()
   void globalPttController?.dispose()
   shortcutManager?.unregisterAll()

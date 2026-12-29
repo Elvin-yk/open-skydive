@@ -2,7 +2,8 @@ import { resolveQwenConfig, publicQwenConfig } from './live/config.mjs'
 import { parseEnv } from 'node:util'
 import { readFileSync } from 'node:fs'
 import { DEFAULT_VALEN_MODEL, DEFAULT_VALEN_URL } from './valen-decision.mjs'
-import { DEFAULT_ANTHROPIC_MODEL } from './anthropic.mjs'
+import { ANTHROPIC_URL, DEFAULT_ANTHROPIC_MODEL } from './anthropic.mjs'
+import { CLI_SPECS, isCliProvider } from './cli-planner.mjs'
 import { DEFAULT_GEMINI_LIVE_MODEL, GEMINI_LIVE_ORIGIN } from './live/providers/gemini.mjs'
 import {
   DEFAULT_OPENAI_REALTIME_MODEL,
@@ -44,7 +45,9 @@ function endpoint(base, suffix) {
   const versionMatch = new RegExp(`/(v\\d+)(?:/${suffix})?$`).exec(trimmed)
   url.pathname = versionMatch
     ? trimmed.slice(0, versionMatch.index) + '/' + versionMatch[1] + '/' + suffix
-    : trimmed + '/v1/' + suffix
+    : trimmed.endsWith('/' + suffix)
+      ? trimmed
+      : trimmed + '/v1/' + suffix
   return url
 }
 
@@ -102,6 +105,10 @@ export function loadConfig(file, env = process.env) {
     ? endpoint(opts.VALEN_API_URL?.trim() || DEFAULT_VALEN_URL, 'decisions')
     : null
   const valenModel = opts.VALEN_MODEL?.trim() || DEFAULT_VALEN_MODEL
+  const customAnthropic = Boolean(opts.ANTHROPIC_BASE_URL?.trim())
+  const anthropicUrl = customAnthropic
+    ? endpoint(opts.ANTHROPIC_BASE_URL.trim(), 'messages')
+    : new URL(ANTHROPIC_URL)
   const anthropicKey = opts.ANTHROPIC_API_KEY?.trim() || ''
   const anthropicModel = opts.ANTHROPIC_MODEL?.trim() || DEFAULT_ANTHROPIC_MODEL
   let geminiKey = opts.GEMINI_API_KEY?.trim() || ''
@@ -133,6 +140,10 @@ export function loadConfig(file, env = process.env) {
   const codexEnabled = opts.SKYDIVE_CODEX_ENABLED === '1'
   const codexModel = opts.SKYDIVE_CODEX_MODEL?.trim() || ''
   const codexEffort = opts.SKYDIVE_CODEX_EFFORT?.trim() || 'low'
+  const rawCliProvider = opts.SKYDIVE_CLI_PROVIDER?.trim() || ''
+  const cliProvider = isCliProvider(rawCliProvider) ? rawCliProvider : ''
+  const cliModel = opts.SKYDIVE_CLI_MODEL?.trim() || ''
+  const cliEffort = opts.SKYDIVE_CLI_EFFORT?.trim() || 'low'
   const inferredProvider =
     explicitProvider ||
     (proxy
@@ -143,13 +154,13 @@ export function loadConfig(file, env = process.env) {
           ? 'deepseek'
           : geminiKey
             ? 'gemini'
-            : anthropicKey
+            : anthropicKey || customAnthropic
               ? 'anthropic'
               : chatBase
                 ? 'chat'
                 : codexEnabled
                   ? 'codex'
-                  : '')
+                  : cliProvider || '')
   return {
     provider: inferredProvider,
     explicitOpenAiKey,
@@ -165,6 +176,8 @@ export function loadConfig(file, env = process.env) {
     geminiLiveModel,
     ...resolveQwenConfig(opts),
     geminiModel,
+    customAnthropic,
+    anthropicUrl,
     anthropicKey,
     anthropicModel,
     chatUrl,
@@ -173,6 +186,9 @@ export function loadConfig(file, env = process.env) {
     codexEnabled,
     codexModel,
     codexEffort,
+    cliProvider,
+    cliModel,
+    cliEffort,
     valenUrl,
     valenModel,
     valenKey: opts.VALEN_API_KEY?.trim() || '',
@@ -208,6 +224,9 @@ export function hasExplicitOpenAiKey(config) {
 const chatReady = (config) =>
   Boolean(config.chatUrl && (config.chatKey || isLoopbackUrl(config.chatUrl) || isPrivateNetworkUrl(config.chatUrl)))
 
+const anthropicReady = (config) =>
+  Boolean(config.anthropicKey || (config.customAnthropic && config.anthropicUrl && isLoopbackUrl(config.anthropicUrl)))
+
 // Choose a configured image model for the launch form. An available public
 // endpoint alone is not consent to share a screenshot.
 export function defaultVisionSlot(config) {
@@ -215,9 +234,10 @@ export function defaultVisionSlot(config) {
   if (config.token && !config.textOnly) return 'primary'
   if (config.token && config.alternate && !config.alternate.textOnly) return 'alternate'
   if (config.geminiKey) return 'gemini'
-  if (config.anthropicKey) return 'anthropic'
+  if (anthropicReady(config)) return 'anthropic'
   if (chatReady(config)) return 'chat'
   if (config.codexEnabled) return 'codex'
+  if (config.cliProvider) return config.cliProvider
   return null
 }
 
@@ -242,11 +262,12 @@ export function selectModel(config, slot = 'primary') {
       textOnly: false,
       geminiKey: config.geminiKey,
     }
-  if (slot === 'anthropic' && config.anthropicKey)
+  if (slot === 'anthropic' && anthropicReady(config))
     return {
       model: config.anthropicModel || DEFAULT_ANTHROPIC_MODEL,
       textOnly: false,
-      anthropicKey: config.anthropicKey,
+      anthropicKey: config.anthropicKey || '',
+      ...(config.customAnthropic && config.anthropicUrl ? { anthropicUrl: config.anthropicUrl } : {}),
     }
   if (slot === 'chat' && chatReady(config))
     return {
@@ -267,6 +288,14 @@ export function selectModel(config, slot = 'primary') {
       textOnly: false,
       codex: true,
       effort: config.codexEffort || 'low',
+    }
+  if (isCliProvider(slot) && config.cliProvider === slot)
+    return {
+      model: config.cliModel || CLI_SPECS[slot].defaultModel,
+      requestedModel: config.cliModel || '',
+      textOnly: false,
+      cliProvider: slot,
+      effort: config.cliEffort || 'low',
     }
   throw Error('所选模型未配置，请检查设置')
 }
@@ -302,8 +331,12 @@ export function modelMenu(config) {
         endpoint: OPENAI_REALTIME_ORIGIN,
       },
     }),
-    ...(config.anthropicKey && {
-      anthropic: { ...describe(selectModel(config, 'anthropic')), endpoint: 'https://api.anthropic.com' },
+    ...(anthropicReady(config) && {
+      anthropic: {
+        ...describe(selectModel(config, 'anthropic')),
+        endpoint: config.anthropicUrl?.origin || 'https://api.anthropic.com',
+        ...(config.customAnthropic && isLoopbackUrl(config.anthropicUrl) && { local: true }),
+      },
     }),
     ...(chatReady(config) && {
       chat: {
@@ -318,6 +351,12 @@ export function modelMenu(config) {
     }),
     ...(config.codexEnabled && {
       codex: { ...describe(selectModel(config, 'codex')), endpoint: 'Codex CLI (local)' },
+    }),
+    ...(config.cliProvider && {
+      [config.cliProvider]: {
+        ...describe(selectModel(config, config.cliProvider)),
+        endpoint: CLI_SPECS[config.cliProvider].endpointLabel,
+      },
     }),
     endpoint: config.responses.origin,
   }
