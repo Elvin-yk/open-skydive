@@ -14,7 +14,6 @@
       <button id="quit" title="退出"></button><button id="minimize" title="最小化"></button><button id="maximize" title="缩放"></button>
     </div>
     <div class="brand"><i data-icon="logo"></i>Open Skydive</div>
-    <button id="home" hidden>返回首页</button>
     <div class="right">
       <button id="updateBadge" class="outline" hidden></button>
       <select id="language" aria-label="语言">
@@ -23,19 +22,11 @@
         <option value="pt" lang="pt-BR">Português</option>
         <option value="zh" lang="zh-CN">中文</option>
       </select>
-      <button id="launchSettings" hidden><i data-icon="tune"></i>更多设置</button>
-      <button id="connection"><span class="dot"></span><span id="model">本地模式</span><span id="connectLabel" hidden>连接模型</span></button>
-      <button class="outline" id="computer"><i data-icon="display"></i>控制电脑</button>
+      <button id="workflowsBtn" type="button" class="headerActionBtn"><i data-icon="list"></i><span>工作流</span></button>
+      <button id="launchSettings" type="button" class="headerActionBtn" hidden><i data-icon="tune"></i><span>设置</span></button>
     </div>
   </header>
   <section id="launch" aria-label="启动引导" hidden>
-    <div id="launchArt" aria-hidden="true">
-      <canvas id="launchLandscape"></canvas>
-      <div class="launchCaption">
-        <div><i data-icon="ridge"></i> THE ALPINE JOURNAL</div>
-        <strong>Above it all</strong>
-      </div>
-    </div>
     <div class="launchPane">
     <div class="launchContent">
       <nav id="wizardSteps" class="wizardSteps" aria-label="启动向导步骤">
@@ -54,7 +45,7 @@
       <button id="launchBack" hidden><i data-icon="back"></i>返回上一步</button>
       <section id="welcome">
         <h1 id="launchTitle">系统权限</h1>
-        <p class="lead" id="wizPermLead">桌面控制需开启辅助功能与屏幕录制；仅用键盘输入可跳过麦克风。</p>
+        <p class="lead" id="wizPermLead">开启辅助功能与屏幕录制以操作桌面；麦克风仅用于本机语音输入。</p>
         <div class="wizPermList" role="list">
           <div class="wizPermCard" role="listitem" id="wizPermCardAcc">
             <div class="wizPermInfo">
@@ -82,9 +73,9 @@
             <div class="wizPermInfo">
               <div class="wizPermTitleRow">
                 <strong>麦克风</strong>
-                <span class="wizBadgeOpt">可选</span>
+                <span class="wizBadgeOpt" id="wizMicOptBadge">可选</span>
               </div>
-              <small id="wizMicDesc">用于本机离线语音输入，纯打字可直接跳过</small>
+              <small id="wizMicDesc">本机离线语音转写，不上传原始音频</small>
               <button id="wizMicRepair" type="button" class="setupLink wizRepairLink" hidden>覆盖更新后仍无效？重置并重新授权</button>
             </div>
             <button id="wizMicBtn" type="button" class="outline wizPermAction">允许</button>
@@ -93,15 +84,13 @@
         <p id="wizPermNotice" class="launchNote" role="status" hidden></p>
         <div class="wizFooter between">
           <div class="wizFooterLeft">
-            <button id="launchPractice" type="button" class="setupLink">免权限进入离线练习场 →</button>
-            <button id="welcomeTrial" type="button" class="setupLink">免密钥桌面预演</button>
+            <button id="welcomeTrial" type="button" class="ghostNavBtn">免密钥桌面预演</button>
           </div>
           <div class="wizFooterRight">
             <button id="wizRecheckPerm" type="button" class="outline">重新检查</button>
             <button id="welcomeDesktop" type="button" class="solid">下一步：连接模型</button>
           </div>
         </div>
-        <button id="launchDemo" type="button" hidden>一键体验</button>
         <button id="welcomeVoice" type="button" hidden>设置语音</button>
         <button id="welcomeSetupJourney" type="button" hidden>分步引导与诊断</button>
       </section>
@@ -161,7 +150,7 @@
             <button id="trialOpenScreen" type="button" class="outline" hidden>打开屏幕录制设置</button>
             <button id="trialRecheckPerm" type="button" class="outline">重新检测并重试</button>
             <button id="trialContinueDryRun" type="button" class="outline">继续预演模式</button>
-            <button id="trialToPractice" type="button" class="outline">回到离线练习画布</button>
+            <button id="trialToPractice" type="button" class="outline">返回启动向导</button>
           </div>
         </div>
         <div id="trialUnsupportedHelp" class="trialHelp" hidden>
@@ -232,18 +221,20 @@
           </div>
         </div>
         <div class="wizFooter between">
-          <button id="voiceDesktop" type="button" class="setupLink">继续连接模型</button>
-          <button id="voiceTry" type="button" class="solid">去练习场试一试<i data-icon="next"></i></button>
+          <button id="voiceDesktop" type="button" class="ghostNavBtn">← 返回连接模型</button>
+          <button id="voiceTry" type="button" class="solid">完成语音检测</button>
         </div>
       </section>
       <section id="launchDesktop" hidden>
-        <h1>连接真实桌面</h1>
-        <p id="modelIntro" class="lead">按你的使用方式选一条连接路径。语音包可稍后安装。</p>
-        <div id="launchSummary" class="launchSummary" role="status" hidden></div>
-        <div id="launchAuthSwitch" class="authModeTabs" role="group" aria-label="模型连接方式">
-          <button id="launchApiKey" type="button" class="authModeTab" aria-pressed="true">API 密钥 / 本机推理</button>
-          <button id="launchCodex" type="button" class="authModeTab" aria-pressed="false">CLI 账号免密登录</button>
+        <div class="step2HeaderRow">
+          <h1 id="launchDesktopTitle">连接模型</h1>
+          <div id="launchAuthSwitch" class="authModeTabs" role="group" aria-label="模型连接方式">
+            <button id="launchApiKey" type="button" class="authModeTab" aria-pressed="true">API 密钥 / 本机推理</button>
+            <button id="launchCodex" type="button" class="authModeTab" aria-pressed="false">CLI 账号免密登录</button>
+          </div>
         </div>
+        <div id="launchSummary" class="launchSummary" hidden></div>
+        <p id="launchUnreadableNotice" class="launchNote unreadableNotice" role="alert" hidden>此前保存的加密连接无法读取，请重新配置模型密钥。</p>
         <div id="launchCliSection" hidden>
           <div class="cliCardsGrid" role="group" aria-label="本机 CLI 订阅工具">
             <button id="launchCliCodex" type="button" class="outline providerCard2" data-cli-provider="codex" aria-pressed="true">
@@ -376,9 +367,9 @@
             <div class="apiBaseHeader">
               <label for="launchBaseUrl">API Base</label>
               <div id="launchProtocolBar" class="inlineProtoBar" role="group" aria-label="API 协议" hidden>
-                <button type="button" class="protoPill" data-proto="chat" aria-pressed="true">Chat Completions (OpenAI)</button>
-                <button type="button" class="protoPill" data-proto="responses" aria-pressed="false">Responses API (OpenAI)</button>
-                <button type="button" class="protoPill" data-proto="anthropic" aria-pressed="false">Messages API (Anthropic)</button>
+                <button type="button" class="protoPill" data-proto="chat" aria-pressed="true">Chat Completions</button>
+                <button type="button" class="protoPill" data-proto="responses" aria-pressed="false">Responses API</button>
+                <button type="button" class="protoPill" data-proto="anthropic" aria-pressed="false">Anthropic Messages</button>
               </div>
               <div id="launchRegionBar" class="inlineProtoBar" hidden></div>
               <span id="launchProtocolBadge" class="protoReadonlyBadge"></span>
@@ -407,10 +398,12 @@
             <p id="launchKeyHint" class="launchNote" hidden></p>
           </div>
           <div class="connFooterBar">
-            <label id="rememberRow" class="launchCheck"><input type="checkbox" id="launchPersist" checked autocomplete="off">记住配置（推荐）</label>
+            <div class="connFooterLeft">
+              <label id="rememberRow" class="launchCheck"><input type="checkbox" id="launchPersist" checked autocomplete="off">记住配置（推荐）</label>
+            </div>
             <div class="connFooterBtns">
               <button id="launchTest" type="button" class="outline" aria-describedby="launchTestNote" disabled>测试连接</button>
-              <button id="launchSaveApiKey" type="button" class="solid" disabled>保存并应用</button>
+              <button id="launchSaveApiKey" type="button" class="solid" disabled>保存并下一步</button>
             </div>
           </div>
           <p id="launchTestNote" class="launchNote">测试只发送内置图片和固定短文本，可能产生 API 费用。兼容性测试通过只表示能处理测试请求。</p>
@@ -418,22 +411,29 @@
         </div>
         <div id="launchFallbackRow" class="between launchFallbackRow" hidden>
           <div class="row">
-            <button id="wizBackToStep1" type="button" class="setupLink">← 上一步</button>
-            <button id="wizSkipModel" type="button" class="setupLink">跳过（仅用本地指令）</button>
-            <button id="launchFallbackTrial" type="button" class="setupLink" hidden>返回免密钥试用</button>
-            <button id="launchReselectIntent" type="button" class="setupLink" hidden>重新选择</button>
+            <button id="wizBackToStep1" type="button" class="ghostNavBtn">← 上一步</button>
+            <button id="launchFallbackTrial" type="button" class="ghostNavBtn" hidden>返回免密钥试用</button>
+            <button id="launchReselectIntent" type="button" class="ghostNavBtn" hidden>重新选择</button>
           </div>
-          <button id="launchCancelSwitch" type="button" class="setupLink" hidden>保留原连接</button>
+          <div class="row">
+            <button id="wizSkipModel" type="button" class="ghostNavBtn">跳过（仅用本地指令）</button>
+            <button id="launchCancelSwitch" type="button" class="ghostNavBtn" hidden>保留原连接</button>
+          </div>
         </div>
-        <div id="launchConnected" class="launchConnectedBar between" hidden>
-          <div class="row">
-            <strong id="launchModel"></strong>
-            <span id="launchReady" class="statusPill" data-policy="smart">已就绪</span>
+        <div id="launchConnected" class="launchConnectedCard" hidden>
+          <div class="between launchConnectedHead">
+            <div class="row launchConnectedTitle">
+              <span id="launchConnDot" class="dot"></span>
+              <strong id="launchModel"></strong>
+              <span id="launchReady" class="statusPill" data-policy="smart">已就绪</span>
+              <span id="launchLockedBadge" class="statusPill lockedPill" hidden>钥匙串保护</span>
+            </div>
+            <div class="row launchConnectedActions">
+              <button id="launchSwitchConnection" type="button" class="outline compactBtn" hidden>更换模型</button>
+              <button id="launchUnlock" type="button" class="solid" hidden>解锁已保存的连接</button>
+            </div>
           </div>
-          <div class="row">
-            <button id="launchSwitchConnection" type="button" class="outline compactBtn" hidden>更换模型</button>
-            <button id="launchUnlock" class="outline compactBtn" hidden>解锁已保存的连接</button>
-          </div>
+          <p id="launchLockedHint" class="launchNote lockedCardHint" hidden>密钥已加密保存在系统钥匙串中。点击「解锁已保存的连接」即可加载使用，也可直接更换其他模型。</p>
         </div>
         <div id="launchPermissions" class="launchNote"></div>
         <div id="launchScopeGrid" class="scopeGrid2">
@@ -474,8 +474,14 @@
         <p id="launchDisclosure" class="compactDisclosure"></p>
         <input id="quickCommand" type="text" placeholder="输入第一条桌面指令（可选）" aria-label="桌面指令" maxlength="2500" autocomplete="off" hidden>
         <div class="wizFooter between" id="launchScopeFooter">
-          <button id="wizStep2ToStep3" type="button" class="outline">快捷键与离线语音 →</button>
-          <button id="launchStart" class="solid" aria-describedby="launchDisclosure"><i data-icon="display"></i><span id="launchStartLabel">开启桌面控制</span></button>
+          <div class="wizFooterLeft">
+            <button id="wizReadyBackToStep1" type="button" class="ghostNavBtn">← 系统权限</button>
+          </div>
+          <div class="wizFooterRight">
+            <button id="wizLockedSkipModel" type="button" class="ghostNavBtn" hidden>跳过（仅用本地指令）</button>
+            <button id="wizStep2ToStep3" type="button" class="outline">快捷键与离线语音 →</button>
+            <button id="launchStart" class="solid" aria-describedby="launchDisclosure"><i data-icon="display"></i><span id="launchStartLabel">开启桌面控制</span></button>
+          </div>
         </div>
       </section>
       <section id="wizardStep3" hidden>
@@ -535,11 +541,10 @@
         </div>
         <div class="wizFooter between">
           <div class="wizFooterLeft">
-            <button id="wizBackToStep2" type="button" class="setupLink">← 上一步</button>
+            <button id="wizBackToStep2" type="button" class="ghostNavBtn">← 上一步</button>
             <label class="launchCheck"><input type="checkbox" id="wizAutoCapsule" autocomplete="off">开启后收窄为极简胶囊</label>
           </div>
           <div class="wizFooterRight">
-            <button id="wizFinishPractice" type="button" class="outline">进入练习场</button>
             <button id="wizFinishDesktop" type="button" class="solid"><i data-icon="display"></i>完成并开启悬浮栏</button>
           </div>
         </div>
@@ -547,56 +552,6 @@
       <p id="launchError" role="alert" hidden></p>
     </div>
     </div>
-  </section>
-  <section class="studio practice">
-    <div class="intro">
-      <div class="pgIntroLeft">
-        <div class="pgTitleRow">
-          <h1>交互练习场</h1>
-          <div id="playgroundTabs" class="pgTabs" role="tablist" aria-label="练习场景">
-            <button type="button" role="tab" id="pgTabPoster" class="pgTab" data-pg-scene="poster" aria-selected="true">海报</button>
-            <button type="button" role="tab" id="pgTabMusic" class="pgTab" data-pg-scene="music" aria-selected="false">编曲</button>
-            <button type="button" role="tab" id="pgTabSeats" class="pgTab" data-pg-scene="seats" aria-selected="false">选座</button>
-          </div>
-        </div>
-        <p id="hint">一键换配色、改标题、圈出收藏。离线练习，无需 API 密钥。</p>
-      </div>
-      <div class="row intro-actions">
-        <div id="sceneExamples" class="sceneExamples" role="group" aria-label="场景示例指令"></div>
-        <button id="openIsolatedPractice" type="button" class="outline" hidden>隔离练习</button>
-        <button id="clear" title="清除标注" hidden><i data-icon="eraser"></i>清除标注</button>
-        <button id="runDemo" class="solid" aria-describedby="hint" hidden><i data-icon="play"></i>运行示例</button>
-      </div>
-    </div>
-    <section id="stage" aria-label="可编辑的海报">
-      <div id="scene">
-        <div class="poster" data-theme="sea">
-          <canvas id="art"></canvas>
-          <div class="copy">
-            <div class="eyebrow"><i data-icon="ridge"></i> THE ALPINE JOURNAL</div>
-            <input id="title" data-target="title" maxlength="28" spellcheck="false" autocomplete="off" aria-label="海报标题" value="Above it all">
-            <div class="edition"><span></span> 46°31′ N &nbsp; 12°03′ E</div>
-          </div>
-          <div class="folio">N° 01</div>
-        </div>
-        <div id="tools">
-          <div data-target="swatches" class="swatches">
-            <span>配色</span>
-            <button data-target="sea" aria-pressed="true"><b></b>海蓝</button>
-            <button data-target="dusk" aria-pressed="false"><b></b>日落</button>
-            <button data-target="forest" aria-pressed="false"><b></b>松林</button>
-          </div>
-          <div class="row">
-            <button data-target="reset" id="reset" title="还原"><i data-icon="reset"></i><span>还原</span></button>
-            <span class="divider"></span>
-            <button data-target="star" id="star" title="收藏" aria-pressed="false"><i data-icon="star"></i><span>收藏</span></button>
-          </div>
-        </div>
-        <div id="ink" data-dismissible></div>
-        <div id="cursor" hidden><i data-icon="pointer"></i></div>
-      </div>
-    </section>
-    <section id="playgroundStudioHost" class="pgStudioHost" hidden aria-label="交互练习场景"></section>
   </section>
   <div id="dock">
     <div id="drawerBackdrop" class="drawerBackdrop" hidden></div>
@@ -612,8 +567,7 @@
         <button type="button" role="tab" id="tabExtensions" data-settings-tab="extensions" aria-selected="false" aria-controls="settingsPanelExtensions">扩展</button>
       </nav>
       <section id="settingsPanelGeneral" class="settingsGroup" role="tabpanel" aria-labelledby="tabGeneral" data-settings-panel="general">
-      <div class="setting"><label for="target">操作范围</label>
-        <select id="target"><option value="lab">练习画布</option><option value="desktop">桌面屏幕</option></select></div>
+      <input type="hidden" id="target" value="desktop">
       <div class="setting" id="displayBox" hidden><label for="display">目标显示器</label>
         <select id="display"></select></div>
       <div class="setting" id="regionBox" hidden><span id="regionLabel">整个主屏</span>
@@ -709,7 +663,7 @@
           <p id="incrementalNote"></p>
           <div id="continuousBox" hidden>
             <label class="setting" for="continuous">逐句执行<input type="checkbox" id="continuous" autocomplete="off" aria-describedby="continuousNote"></label>
-            <p id="continuousNote">用“然后”“接着”或“then”分隔步骤。你还在说时，应用可以先执行明确的画布操作、屏幕标注和滚动指令。桌面点击仍需你确认。已执行的操作不会自动撤销。</p>
+            <p id="continuousNote">用“然后”“接着”或“then”分隔步骤。你还在说时，应用可以先执行明确的屏幕标注和滚动指令。桌面点击仍需你确认。已执行的操作不会自动撤销。</p>
             <div id="prelocateBox" hidden>
               <label class="setting" for="prelocate">提前定位屏幕控件<input type="checkbox" id="prelocate" autocomplete="off" aria-describedby="prelocateNote"></label>
               <p id="prelocateNote">打开麦克风时，即使还没说话，也会将所选范围的一张截图发给同一模型，可能产生 API 费用。控件位置在本机缓存约 30 秒。实际点击仍需你确认。</p>
@@ -1173,7 +1127,7 @@
         <h3 id="wfEditorTitle">保存工作流预览</h3>
         <p id="wfEditorWarning" class="wfWarning" role="status" hidden></p>
         <label class="wfField" for="wfName">工作流名称
-          <input id="wfName" maxlength="80" autocomplete="off" spellcheck="false" placeholder="例如：更新海报标题">
+          <input id="wfName" maxlength="80" autocomplete="off" spellcheck="false" placeholder="例如：整理今日会议纪要">
         </label>
         <label class="wfField" for="wfDesc">说明（可选）
           <input id="wfDesc" maxlength="240" autocomplete="off" placeholder="简短描述工作流用途">
@@ -1339,25 +1293,6 @@
     </div>
     <div id="ideas" hidden></div>
   </div>
-  <footer class="studio">
-    <span id="help">在画布上移动鼠标可接管</span>
-    <div class="row shortcuts">
-      <button id="setupVoice" hidden><i data-icon="mic"></i>设置语音</button>
-      <button id="guideDesktop" hidden><i data-icon="circle"></i>试试桌面标注</button>
-      <details id="studioToolsMenu" class="toolsMenu toolsMenuUp">
-        <summary class="toolsTrigger" aria-label="工具菜单">工具 ▾</summary>
-        <div class="toolsPopover">
-          <button id="qaToggleBtn" type="button">⚡ 快捷动作</button>
-          <button id="studioGuideBtn" type="button" title="只教下一步与读屏建议">只教我</button>
-          <button id="studioCapsuleBtn" type="button" title="收窄为胶囊">胶囊模式</button>
-          <button id="studioDocsBtn" type="button" title="本地文档工具（Office / PDF）" hidden>文档预览</button>
-          <button id="studioCalendarBtn" type="button" title="日历草稿预览" hidden>日历预览</button>
-        </div>
-      </details>
-      <button id="workflowsBtn" type="button"><i data-icon="list"></i>工作流</button>
-      <button id="more" type="button"><i data-icon="tune"></i>设置</button>
-    </div>
-  </footer>
   <div id="companionRoot"></div>
 </main>
 <script type="module" src="./app.mjs"></script>

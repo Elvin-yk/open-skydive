@@ -886,7 +886,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert(await $('launchMirrorRetry').isHidden())
   await page.goto(url + '&fresh')
   await page.waitForSelector('body[data-ready=yes]')
-  assert(await $('launchPractice').isVisible())
+  assert(await $('welcome').isVisible())
   assert(await $('launchKey').isHidden())
   await screenshot('launch')
   await page.setViewportSize({ width: 390, height: 844 })
@@ -1201,10 +1201,8 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert(await $('launchStart').isVisible())
   assert(!(await $('launchPrelocate').isChecked()))
   await openPractice(page)
-  await $('computer').click()
-  await $('leave').click()
-  assert(await $('computer').isVisible())
-  await $('home').click()
+  await $('config').click()
+  await $('reopenLaunch').click()
   assert(await $('launch').isVisible())
   await page.goto(url)
   await openPractice(page)
@@ -1250,16 +1248,16 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert(await $('fastVoice').isHidden())
   for (const mode of ['vision', 'alternate', 'deepseek', 'chat', 'vision']) {
     await $('mode').selectOption(mode)
-    const native = ['deepseek', 'chat'].includes(mode)
+    const visionMode = ['deepseek', 'chat'].includes(mode)
     assert(await $('incremental').isVisible())
     assert(await $('fastVoice').isHidden())
-    assert.equal(await $('incremental').isChecked(), native)
-    assert.equal(await $('continuous').isChecked(), native)
-    assert.equal(await $('brain').isVisible(), native)
+    assert.equal(await $('incremental').isChecked(), visionMode)
+    assert.equal(await $('continuous').isChecked(), visionMode)
+    assert.equal(await $('brain').isVisible(), visionMode)
     const note = await $('incrementalNote').innerText()
-    if (!native) assert.match(note, lang === 'en' ? /approval/ : /审批/)
+    if (!visionMode) assert.match(note, lang === 'en' ? /approval/ : /审批/)
     assert.match(note, /charges|额外计费/)
-    assert.match(note, native ? /screenshot|截图/ : /canvas|画布/)
+    assert.match(note, visionMode ? /screenshot|截图/ : /OCR/)
     await $('incremental').check()
   }
   await $('speed').selectOption('fast')
@@ -1269,32 +1267,16 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await $('verifyGoal').uncheck()
   assert.equal(await $('incremental').isChecked(), false)
   await $('incremental').check()
-  await $('target').selectOption('desktop')
-  await $('config').click()
-  if (!(await $('advanced').evaluate((el) => el.open))) {
-    await $('advanced').locator('summary').click()
-  }
-  assert.equal(await $('incremental').isChecked(), false)
-  assert.match(await $('incrementalNote').innerText(), /OCR/)
-  await $('incremental').check()
   await $('crop').click()
   assert.equal(await $('incremental').isChecked(), false)
-  await $('target').selectOption('lab')
-  await $('config').click()
-  if (!(await $('advanced').evaluate((el) => el.open))) {
-    await $('advanced').locator('summary').click()
-  }
   await $('incremental').check()
   await $('closeSettings').click()
   assert(await page.evaluate(() => window.applied.incremental && !window.applied.verifyGoal))
 
   const mark = { name: 'mark', x: 300, y: 400, width: 100, height: 40, shape: 'circle', color: 'blue' }
   const hint = { ...mark, preview: true }
-  const previews = page.locator('#ink .preview')
-  const annotations = page.locator('#ink .annotation:not(.preview)')
   await emit('request', { op: 'perform', id: 1, value: { action: mark } })
   await emit('voicePreview', hint)
-  assert.equal(await previews.count(), 0)
   await $('mic').click()
   await page.waitForSelector('#mic[aria-pressed="true"]')
   // The mic opens before the recognizer finishes loading. Stay busy until it reports ready.
@@ -1337,13 +1319,11 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.equal(await $('prompt').getAttribute('placeholder'), staticPlaceholder)
   await emit('transcript', { text: 'click Save', final: true })
   assert(await $('voiceStage').isHidden())
-  assert.equal(await previews.count(), 0)
   assert.equal(await $('voiceTranscript').innerText(), listening)
   await emit('voiceStage', 'planning')
   await emit('voicePreview', hint)
   await emit('transcript', { text: '请再说一遍，或输入完整指令', final: true, hint: true })
   assert(await $('voiceStage').isHidden())
-  assert.equal(await previews.count(), 0)
   assert.equal(await $('voiceTranscript').innerText(), retryHint)
   assert.equal(await $('voiceTranscript').getAttribute('data-kind'), 'hint')
   assert.equal(await $('prompt').getAttribute('placeholder'), staticPlaceholder)
@@ -1369,10 +1349,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await emit('voicePreview', mark)
   await emit('voicePreview', hint)
   await emit('voicePreview', { ...hint, x: 360 })
-  assert.equal(await previews.count(), 1)
   await emit('voicePreview', { name: 'clearPreview' })
-  assert.equal(await previews.count(), 0)
-  assert.equal(await annotations.count(), 1)
   await $('prompt').fill('draft')
   assert.equal(await $('prompt').getAttribute('data-has-draft'), 'true')
   await emit('transcript', { text: 'click Sunset', final: false })
@@ -1391,20 +1368,17 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert(await $('voiceStage').isHidden())
   assert(await $('review').isVisible())
   assert.equal(await $('why').textContent(), 'Confirm?')
-  assert.equal(await previews.count(), 0)
   await emit('state', { phase: 'idle' })
   await emit('voicePreview', hint)
   await emit('endMic')
-  assert.equal(await previews.count(), 0)
-  assert.equal(await annotations.count(), 1)
   const config = await page.evaluate(() => window.applied)
   await page.setViewportSize({ width: 510, height: 720 })
   for (const override of [{ desktop: true, modelSlot: 'deepseek' }, { incremental: false }]) {
     await emit('configured', { ...config, ...override })
+    if (!override.desktop) await openPractice(page)
     await $('mic').click()
     await page.waitForSelector('#mic[aria-pressed="true"]')
     await emit('voicePreview', hint)
-    assert.equal(await previews.count(), 0)
     if (override.desktop) {
       const height = () => $('dock').evaluate((node) => node.offsetHeight)
       const idle = await height()
@@ -1534,7 +1508,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
       localStorage.setItem('skydive_workflows_v1', JSON.stringify({ version: 1, workflows: [workflow] }))
     })
     const prompt = demo.locator('#prompt')
-    await prompt.fill('wait 1200; use forest')
+    await prompt.fill('wait 1200; scroll down')
     await prompt.press('Enter')
     await demo.waitForSelector('#feedback[data-phase="running"]')
     const question = lang === 'en' ? 'Can you run workflow Test?' : '能不能运行工作流 Test？'
@@ -1565,7 +1539,8 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await $('mode').selectOption('deepseek')
   assert(await $('continuous').isChecked())
   assert(await $('prelocate').isHidden())
-  await $('target').selectOption('desktop')
+  await $('closeSettings').click()
+  await emit('configured', { desktop: true, mode: 'vision', modelSlot: 'deepseek', speed: 'fast', incremental: true, continuous: true, quick: true, guide: false })
   await $('config').click()
   if (!(await $('advanced').evaluate((el) => el.open))) {
     await $('advanced').locator('summary').click()
@@ -2115,20 +2090,13 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert(await $('stopTts').isHidden())
   assert.equal(await page.evaluate(() => window.ttsStops), 2)
 
-  // Entering Moon Beat Studio or clicking Home while TTS is speaking immediately stops playback.
+  // Reopening the startup wizard while TTS is speaking immediately stops playback.
   await emit('ttsState', { available: true, enabled: true, headphones: true, speaking: true })
   assert(await $('stopTts').isVisible())
-  await $('pgTabMusic').click()
+  await $('config').click()
+  await $('reopenLaunch').click()
   assert(await $('stopTts').isHidden())
   assert.equal(await page.evaluate(() => window.ttsStops), 3)
-  await $('pgTabPoster').click()
-  await $('playgroundStudioHost').waitFor({ state: 'hidden', timeout: 2000 })
-
-  await emit('ttsState', { available: true, enabled: true, headphones: true, speaking: true })
-  assert(await $('stopTts').isVisible())
-  await $('home').click()
-  assert(await $('stopTts').isHidden())
-  assert.equal(await page.evaluate(() => window.ttsStops), 4)
   await openPractice(page)
 
   // Reset speech preferences so localStorage stays clean.
@@ -2170,7 +2138,8 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.equal(await page.evaluate(() => window.liveStarts[0].consent), true)
   assert.equal(await $('liveScreenToggle').isDisabled(), true)
   // Enter desktop control in local mode first -> cloud Live screen share MUST stay disabled!
-  await $('target').selectOption('desktop')
+  await $('closeSettings').click()
+  await emit('configured', { desktop: true, mode: 'local', speed: 'normal', guide: false })
   await page.waitForSelector('body.desktop')
   await $('config').click()
   if (!(await $('liveBox').evaluate((el) => el.open))) {
@@ -2457,7 +2426,8 @@ export async function checkIncrementalUI(browser, origin, lang) {
   // live control-bar policy & audio indicators, and reliable in-panel PTT.
   await page.goto(url + '&shortcut-conflict&no-login-item')
   await page.waitForSelector('body[data-ready=yes]')
-  await $('welcomeDesktop').click()
+  if (await $('welcomeDesktop').isVisible()) await $('welcomeDesktop').click()
+  assert(await $('launchDesktop').isVisible())
   assert(await $('launchSummary').isVisible())
   assert.match(await $('launchSummary').innerText(), lang === 'en' ? /shortcut conflict/i : /快捷键.*冲突/)
   await $('launchSwitchConnection').click()
@@ -2750,6 +2720,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
 
   // Saved workflows UI: preview-before-save with {{param}} & sensitive warning, voice param prompt, disambiguation, and import guard.
   await emit('configured', { ...config, desktop: false, mode: 'local', guide: false })
+  await openPractice(page)
   await page.evaluate(() => {
     window.mockWorkflows = []
     window.workflowRuns = []
@@ -3029,22 +3000,12 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await emit('globalPttState', { state: 'idle', reason: 'committed' })
   await page.evaluate(() => localStorage.removeItem('voiceInputMode'))
 
-  // Global PTT arriving while inside Moon Beat Studio cancels immediately with screen-unavailable.
-  await page.evaluate(() => {
-    window.globalPttEvents = []
-  })
-  await emit('configured', { ...config, desktop: false, mode: 'local' })
-  await $('pgTabMusic').click()
-  await emit('globalPttStart', { pttId: 'global-ptt-studio', sampleRate: 16000 })
-  assert.equal(await page.evaluate(() => window.globalPttEvents.at(-1)?.reason), 'screen-unavailable')
-  await $('pgTabPoster').click()
-  await $('playgroundStudioHost').waitFor({ state: 'hidden' })
-
   // Global PTT arriving while on Launch screen cancels immediately with screen-unavailable.
+  await emit('configured', { ...config, desktop: false, mode: 'local' })
+  assert(await $('launch').isVisible())
   await page.evaluate(() => {
     window.globalPttEvents = []
   })
-  await $('home').click()
   await emit('globalPttStart', { pttId: 'global-ptt-launch', sampleRate: 16000 })
   assert.equal(await page.evaluate(() => window.globalPttEvents.at(-1)?.reason), 'screen-unavailable')
   await openPractice(page)
@@ -3199,7 +3160,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   }
   page.on('request', onTrialRequest)
   try {
-    // 1. Fresh install Welcome shows #welcomeTrial alongside practice and desktop setup.
+    // 1. Fresh install Welcome shows #welcomeTrial alongside desktop setup.
     await page.goto(url + '&fresh')
     await page.waitForSelector('body[data-ready=yes]')
     assert(await $('welcomeTrial').isVisible())
@@ -3207,7 +3168,6 @@ export async function checkIncrementalUI(browser, origin, lang) {
       await $('welcomeTrial').innerText(),
       lang === 'en' ? 'Keyless desktop dry-run' : '免密钥桌面预演',
     )
-    assert(await $('launchPractice').isVisible())
     assert(await $('welcomeDesktop').isVisible())
 
     // 2. Configured user standby lands directly on floating bar, and #reopenLaunch in settings reopens Welcome.

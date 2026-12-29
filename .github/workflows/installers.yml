@@ -22,7 +22,6 @@ on:
       - docs/licenses/**
       - tools/windows.nsi
       - tools/check-desktop.mjs
-      - tools/check-moon.mjs
       - tools/launch-practice.mjs
       - assets/icon.icns
       - assets/icon.ico
@@ -97,7 +96,6 @@ jobs:
             test ! -e "/opt/open-skydive/resources/voice/${model}/test_wavs"
           fi
           SKYDIVE_TEST_SANDBOX=1 SKYDIVE_TEST_EXECUTABLE=/usr/bin/open-skydive xvfb-run -a npm run test:desktop
-          SKYDIVE_TEST_SANDBOX=1 SKYDIVE_TEST_EXECUTABLE=/usr/bin/open-skydive xvfb-run -a npm run test:moon
           tar -xzf out/open-skydive-linux-x64.tar.gz -C "$RUNNER_TEMP"
           portable="$RUNNER_TEMP/open-skydive-linux-x64"
           test "$(stat -c '%a' "$portable/chrome-sandbox")" = 755
@@ -247,8 +245,6 @@ jobs:
           $env:SKYDIVE_TEST_SANDBOX = '1'
           npm run test:desktop
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm run test:moon
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $result = Start-Process (Join-Path $app 'Uninstall.exe') -ArgumentList '/S' -Wait -PassThru
           if ($result.ExitCode -ne 0 -or (Test-Path $env:SKYDIVE_TEST_EXECUTABLE)) { throw 'Uninstall failed' }
 
@@ -270,13 +266,13 @@ jobs:
           files=$(git diff --name-only --no-renames HEAD^1 HEAD -- \
             .github/workflows/installers.yml 'package*.json' Casks scripts/install.sh \
             tools/{build-installers,notarize-mac,package-desktop,release-manifest,stage-app}.mjs \
-            tools/{check-desktop,check-moon,launch-practice,voice-download,voice-install}.mjs \
+            tools/{check-desktop,launch-practice,voice-download,voice-install}.mjs \
             tools/licenses docs/licenses assets/icon.{icns,png} \
             'desktop/*mac*' 'desktop/*darwin*' desktop/{ax,ax-worker,control,global-ptt,native-route,tts}.mjs \
             desktop/{codex-bootstrap,doctor,speech,speech-packs,speech-worker}.mjs src/shortcuts.mjs \
             desktop/{bridge,main,setup,single-instance,tray,updater,window-policy}.mjs \
             desktop/{overlay,picker,preload}.cjs ui/{index,overlay,select}.html \
-            ui/{app,launch,mac-start,moon-art,overlay,select}.mjs)
+            ui/{app,launch,mac-start,overlay,select}.mjs)
           if [[ -n "$files" ]]; then echo 'needed=true' >> "$GITHUB_OUTPUT"; fi
 
   mac:
@@ -379,7 +375,6 @@ jobs:
           export SKYDIVE_TEST_EXECUTABLE="$RUNNER_TEMP/Open Skydive.app/Contents/MacOS/Electron"
           export SKYDIVE_TEST_SANDBOX=1
           npm run test:desktop
-          npm run test:moon
           sudo installer -pkg out/*.pkg -target /
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             spctl --assess --type execute --verbose=2 "/Applications/Open Skydive.app"

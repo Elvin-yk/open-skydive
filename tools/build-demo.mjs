@@ -1,4 +1,3 @@
-import { fieldGuide } from './field-guide.mjs'
 import { build } from 'esbuild'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -38,11 +37,3 @@ if (html.includes('AUTH_TOKEN') || html.includes('OPENAI_API_KEY'))
 await mkdir('out', { recursive: true })
 await writeFile('out/open-skydive.html', html)
 console.log('Wrote out/open-skydive.html (' + Buffer.byteLength(html) + ' bytes)')
-
-// Only the two field guides are checked into docs/.
-if (process.argv.includes('--docs')) {
-  for (const zh of [false, true]) {
-    const name = zh ? 'field-guide-zh' : 'field-guide'
-    await writeFile('docs/' + name + '.html', await fieldGuide(zh))
-  }
-}

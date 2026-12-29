@@ -39,10 +39,8 @@ jobs:
           node -e "require('electron')"
           sudo install -o root -g root -m 4755 /opt/google/chrome/chrome-sandbox node_modules/electron/dist/chrome-sandbox
           SKYDIVE_TEST_SANDBOX=1 xvfb-run -a npm test
-      - name: Build the offline canvas and verify both field guides
-        run: |
-          npm run build:demo -- --docs
-          git diff --exit-code -- docs/field-guide.html docs/field-guide-zh.html
+      - name: Build the standalone browser bundle
+        run: npm run build:demo
       - name: Exercise both languages on desktop and mobile layouts
         run: PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome)" npm run test:ui
 

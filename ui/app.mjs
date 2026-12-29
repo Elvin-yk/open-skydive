@@ -1,20 +1,17 @@
 import { installTaskMemory } from './task-memory.mjs'
 import { createRehearsalButton } from './workflow-rehearsal.mjs'
 import { mountWorkflowLibrary, workflowResults } from './workflow-library.mjs'
-import { installStudio, studioPlan } from './studio.mjs'
 import { computeComposerState, pausedCheckpointNotice } from './composer-status.mjs'
 import { codexEffortFor, DEFAULT_OPENAI_MODEL, OPENAI_MODELS } from '../src/openai-models.mjs'
 import { inspectApiKey, isLoopbackUrl, providerHost, requiresProviderConfirmation } from '../src/key-detect.mjs'
 import { installImportReview } from './import-review.mjs'
 import { assertImportCurrent, requireReviewedImport } from '../src/workflow-import.mjs'
-import { downloadPoster } from './poster-file.mjs'
 import { en, lang, pick, t, localize, connectionMessage, probeMessage } from './language.mjs'
 import { visibleOnly } from '../src/actions.mjs'
 import { sanitizeLivePaused } from '../src/live-paused.mjs'
 import { defaults, openPractice, Session } from '../src/session.mjs'
 import {
   assertWorkflowScope,
-  canvasStateChanged,
   exportWorkflowJson,
   extractWorkflowDraft,
   findWorkflowByNameOrId,
@@ -30,8 +27,6 @@ import { isSafeVerifiedSourceUrl } from '../src/background-browser.mjs'
 import { showReport } from './activity.mjs'
 import { installExportParts } from './export-parts.mjs'
 import { icons } from './icons.mjs'
-import { ink } from './ink.mjs'
-import { anchors, bounds, canvasControls, perform, setupLab, cancelLab } from './lab.mjs'
 import {
   API_PROVIDER_SPECS,
   askPolicyNote,
@@ -43,6 +38,7 @@ import {
   codexPrepareErrorMessage,
   confirmCodexLogin,
   createLaunch,
+  describeActiveModel,
   displayShortName,
   dualDisclosure,
   formatCodexAssetMeta,
@@ -59,7 +55,9 @@ import {
   rewriteProxyEndpointSuffix,
   saveAskPolicy,
   syncDisplayOptions,
+  syncSavedConnectionMeta,
 } from './launch.mjs'
+import { readSavedConnectionMeta } from './mac-start.mjs'
 import { LiveAudioPlayer } from './live-audio.mjs'
 import { openMic, endMic, listMicrophones, watchMicrophones, mountMicStatus } from './media.mjs'
 import { createPttController } from './ptt.mjs'
@@ -103,7 +101,6 @@ const $ = (id) => document.getElementById(id)
 const field = $('prompt')
 const revisionPrefix = pick('Revise: ', '改口：', 'Modificar: ')
 const native = window.sky
-const practiceHint = $('hint').textContent
 let caps = {},
   onSettingsCodexProgress = null,
   cfg = { ...defaults },
@@ -195,7 +192,8 @@ let acting,
   mcpBridgeBusy = false,
   shellMode = 'panel',
   keepingSettingsDrawerOpen = false,
-  activePlaygroundScene = 'poster',
+  pendingDrawerConfigures = 0,
+  inFlightDrawerTokens = [],
   qaBarVisible = false,
   lastRenderedState = { phase: 'idle' },
   lastPreferencesSnapshot = null,
@@ -254,12 +252,11 @@ const local = native
   ? null
   : new Session(
       {
-        anchors,
-        perform,
-        cancel: cancelLab,
+        anchors: () => ({}),
+        perform: async () => {},
+        cancel: () => {},
         exit: () => {
           endListening()
-          $('ink').replaceChildren()
           field.blur()
         },
       },
@@ -285,8 +282,7 @@ function writeLocalWorkflows(list) {
   return store.workflows
 }
 function resolveLocalCanvasStep(step) {
-  const before = canvasControls()
-  return { ...resolveCanvasWorkflowStep(step, before), meta: { before } }
+  return { ...resolveCanvasWorkflowStep(step, {}), meta: {} }
 }
 function triggerLocalWorkflow(idOrName, { params = {}, voice = false, source = 'ui' } = {}) {
   const list = readLocalWorkflows()
@@ -307,9 +303,7 @@ function triggerLocalWorkflow(idOrName, { params = {}, voice = false, source = '
       goal: `运行工作流：${wf.name}`,
       steps,
       resolveStep: resolveLocalCanvasStep,
-      verifyStep: (step, action, index, { meta }) => ({
-        ok: !step.expectedEffect || visibleOnly.has(action.name) || canvasStateChanged(meta.before, canvasControls()),
-      }),
+      verifyStep: () => ({ ok: true }),
     },
     { voice },
   )
@@ -387,7 +381,6 @@ async function call(op, data) {
       break
     case 'stop':
       local.stop()
-      $('ink').replaceChildren()
       break
     case 'escape':
       local.escape()
@@ -402,7 +395,6 @@ async function call(op, data) {
 
 function closeToolsMenus() {
   if ($('panelToolsMenu')) $('panelToolsMenu').open = false
-  if ($('studioToolsMenu')) $('studioToolsMenu').open = false
 }
 
 // Enforce strict single-overlay mutual exclusion above #compose.
@@ -432,88 +424,15 @@ function syncExtensionVisibility() {
   } catch {}
   if ($('enableDocToolsEntry')) $('enableDocToolsEntry').checked = docOn
   if ($('enableCalendarEntry')) $('enableCalendarEntry').checked = calOn
-  for (const id of ['studioDocsBtn', 'deskDocTools']) {
-    if ($(id)) $(id).hidden = !docOn
-  }
-  for (const id of ['studioCalendarBtn', 'deskCalendar']) {
-    if ($(id)) $(id).hidden = !calOn
-  }
-}
-
-function selectPlaygroundScene(nextScene) {
-  const valid = ['poster', 'music', 'seats'].includes(nextScene) ? nextScene : 'poster'
-  activePlaygroundScene = valid
-  const tabWrap = $('playgroundTabs')
-  if (tabWrap) {
-    for (const btn of tabWrap.querySelectorAll('[data-pg-scene]')) {
-      btn.setAttribute('aria-selected', String(btn.dataset.pgScene === valid))
-    }
-  }
-  if ($('stage')) $('stage').hidden = valid !== 'poster'
-  if (valid === 'poster') {
-    studio.close()
-  } else {
-    studio.open(valid)
-  }
-  renderSceneExamples()
-  refresh()
-}
-
-function renderSceneExamples() {
-  const box = $('sceneExamples')
-  if (!box) return
-  const posterTheme = document.querySelector('.poster')?.dataset?.theme
-  const list =
-    activePlaygroundScene === 'poster'
-      ? [
-          t('把配色换成' + (posterTheme === 'dusk' ? '松林' : '日落')),
-          t('把标题改成 Cloud Nine'),
-          t('圈出收藏按钮'),
-        ]
-      : studio.examples(activePlaygroundScene)
-  box.replaceChildren(
-    ...list.map((promptText) => {
-      const btn = document.createElement('button')
-      btn.type = 'button'
-      btn.className = 'sceneExampleChip'
-      btn.dataset.prompt = promptText
-      btn.textContent = promptText
-      btn.onclick = () => void submit(btn.dataset.prompt || btn.textContent)
-      return btn
-    }),
-  )
+  if ($('deskDocTools')) $('deskDocTools').hidden = !docOn
+  if ($('deskCalendar')) $('deskCalendar').hidden = !calOn
 }
 
 function refresh() {
   const active = ['running', 'thinking', 'paused', 'review'].includes(phase)
-  const demo = cfg.mode === 'local' && !cfg.desktop && !cfg.guide
-  studio.enable(demo && !active)
-  $('runDemo').hidden = !demo || activePlaygroundScene !== 'poster'
-  $('runDemo').disabled = active || micOn
-  $('connectLabel').hidden = !native || cfg.mode !== 'local'
-  $('guideDesktop').hidden = true
-  $('setupVoice').hidden = true
   if ($('deskConnectAiBtn')) {
     $('deskConnectAiBtn').hidden = !cfg.desktop || cfg.mode !== 'local'
   }
-  const sceneHint =
-    activePlaygroundScene === 'music'
-      ? pick('Toggle tracks or type commands like “Add drums” below.', '可点击轨道开关，或在下方输入“加一点架子鼓”“打开电音模式”。', 'Activa pistas o escribe comandos como «Añadir batería» abajo.')
-      : activePlaygroundScene === 'seats'
-        ? pick('Click seats or type “Two seats near the front” below.', '可点选座位，或在下方输入“选两个连座，越靠前越好”。', 'Elige asientos o escribe «Dos asientos cerca del frente» abajo.')
-        : practiceHint
-  $('hint').textContent = t(
-    demo
-      ? sceneHint
-      : cfg.guide
-        ? '只标注已开启。试试“圈出收藏按钮”。'
-        : cfg.incremental && caps.voice
-          ? cfg.continuous
-            ? '试说“点击日落，然后点击收藏”。说后半句时，第一步就可以执行。'
-            : '试说“点击日落”。蓝圈表示预览，说完才执行。'
-          : '在这里试用语音或文字指令，操作仅作用于这张海报。',
-  )
-  $('home').disabled = active || micOn || $('mic').disabled
   $('pause').hidden = !(cfg.desktop || walkthroughState?.active) || !['running', 'thinking'].includes(phase) || currentKind === 'background-browser'
   $('stop').hidden = !active
   $('revise').disabled = field.value.length + revisionPrefix.length > field.maxLength
@@ -1248,7 +1167,6 @@ function configure(settings) {
   const wasDesktop = cfg.desktop
   const leaving = cfg.desktop && !settings.desktop
   cfg = settings
-  if (cfg.desktop && studio?.active) studio.close()
   refreshSessionMemoryUi()
   clearVoiceHints()
   clearAxDockReservation()
@@ -1256,7 +1174,7 @@ function configure(settings) {
   const choice = modeChoice(cfg)
   const model = visionProfile(choice)
   if (native) $('mic').hidden = choice === 'qwen-live'
-  $('model').textContent = choice === 'qwen-live' ? 'Qwen Live' : model?.model || t('本地模式')
+  const activeModelLabel = choice === 'qwen-live' ? 'Qwen Live' : model?.model || t('本地模式')
   $('panelBrain').hidden = !model || model.textOnly
   $('panelBrain').textContent = t(cfg.brain === 'dual' ? '双脑' : '单脑')
   const canPanelPolicy = cfg.desktop && !!model && !model.textOnly && !cfg.guide
@@ -1270,12 +1188,11 @@ function configure(settings) {
     $('panelPolicy').title = askPolicyNote($('panelPolicy').value, { dual: cfg.brain === 'dual' })
   }
   if (native && model && !model.textOnly) localStorage.setItem('brain', cfg.brain || 'single')
-  $('model').title = $('model').textContent
   const screenName = displayShortName(caps.displays, cfg.displayId ?? cfg.region?.displayId ?? null)
   const isLocalDesktop = cfg.desktop && cfg.mode === 'local'
   $('scope').textContent =
     (cfg.region ? screenName + ' · ' + t('工作区') + ' ' + cfg.region.width + '×' + cfg.region.height : screenName) +
-    (isLocalDesktop ? '' : '  ·  ' + $('model').textContent) +
+    (isLocalDesktop ? '' : '  ·  ' + activeModelLabel) +
     (cfg.axTree ? '  ·  AX' : cfg.localAx ? pick('  ·  Local AX', '  ·  本地 AX', '  ·  AX local') : '') +
     (cfg.dryRun ? pick('  ·  Dry-run', '  ·  预演', '  ·  Previsualización') : '') +
     (cfg.guide ? pick('  ·  Guide only', '  ·  仅标注', '  ·  Solo guía') : '')
@@ -1292,7 +1209,6 @@ function configure(settings) {
   if (wasDesktop !== cfg.desktop) {
     $('prompt').value = ''
   }
-  $('ink').replaceChildren()
   if (!keepDrawer || wasDesktop !== cfg.desktop) {
     closeSettings()
     closeWorkflowsPanel()
@@ -1305,14 +1221,14 @@ function configure(settings) {
   const inTrial = Boolean(launch?.isTrialActive?.())
   if (inTrial && cfg.desktop) requestAnimationFrame(fitLaunchPanel)
   if (!inTrial && (cfg.desktop || leaving)) {
-    launch?.show(leaving && desktopFromLaunch, 'desktop')
+    launch?.show(!cfg.desktop, 'desktop')
   }
   if (!inTrial && cfg.desktop && (cfg.axTree || cfg.localAx)) reserveAxDock()
   if ($('launch').hidden && !settingsOpen && !workflowsOpen) field.focus({ preventScroll: true })
 }
 
 function notice() {
-  const desktop = $('target').value === 'desktop'
+  const desktop = Boolean(native)
   const mode = $('mode').value
   const model = visionProfile(mode)
   selectedDisplayId = syncDisplayOptions($('display'), caps.displays, selectedDisplayId)
@@ -1323,11 +1239,9 @@ function notice() {
   }
   $('askPolicy').disabled = missingDisplay
   const screenName = displayShortName(caps.displays, selectedDisplayId)
-  const area = desktop
-    ? region
-      ? pick(`the selection on ${screenName}`, `${screenName}所选区域`)
-      : pick(`Full ${screenName}`, `整个${screenName}`)
-    : t('练习画布')
+  const area = region
+    ? pick(`the selection on ${screenName}`, `${screenName}所选区域`)
+    : pick(`Full ${screenName}`, `整个${screenName}`)
   const liveOnly = mode === 'qwen-live'
   $('quickBox').hidden = !desktop || liveOnly
   $('voiceBox').hidden = !native
@@ -2142,23 +2056,6 @@ async function submit(value) {
   closeSettings()
   if (workflowsOpen) closeWorkflowsPanel()
   closeToolsMenus()
-  if (!cfg.desktop && cfg.mode === 'local' && !cfg.guide) {
-    const detected = studioPlan(activePlaygroundScene === 'poster' ? 'music' : activePlaygroundScene, value)
-    if (activePlaygroundScene !== 'poster' || (detected && (detected.scene === 'music' || detected.scene === 'seats'))) {
-      const targetScene = detected?.scene === 'music' || detected?.scene === 'seats' ? detected.scene : activePlaygroundScene
-      if (targetScene !== 'poster') {
-        if (activePlaygroundScene !== targetScene) selectPlaygroundScene(targetScene)
-        const ok = studio.submit(value)
-        refresh()
-        render({
-          phase: ok ? 'done' : 'error',
-          text: studio.statusText || (ok ? t('已更新练习场景') : t('未识别该场景指令')),
-        })
-        return
-      }
-      selectPlaygroundScene('poster')
-    }
-  }
   refresh()
   if (shrunk) await syncDesktopLayout()
   const toLive = liveState.ready && liveState.provider === 'qwen' && liveState.inputMode !== 'microphone'
@@ -2179,11 +2076,10 @@ function clearVoiceHints() {
     liveTranscriptEl.textContent = ''
     liveTranscriptEl.dataset.kind = ''
   }
-  ink($('ink'), { name: 'clearPreview' })
 }
 
 function acceptsVoiceHints() {
-  return micOn && cfg.incremental === true && !settingsOpen && phase !== 'review' && !studio.active
+  return micOn && cfg.incremental === true && !settingsOpen && phase !== 'review'
 }
 
 function endListening({ keepRetryHint = false } = {}) {
@@ -2219,9 +2115,8 @@ function openSpeechSetup() {
 
 const pttController = createPttController({
   async onStart(pttId) {
-    if (settingsOpen || !$('launch').hidden || !native || studio.active || globalPttState !== 'idle') return false
+    if (settingsOpen || !$('launch').hidden || !native || globalPttState !== 'idle') return false
     if (!caps.voice) {
-      if (studio.active) studio.close()
       openSpeechSetup()
       return false
     }
@@ -2230,7 +2125,7 @@ const pttController = createPttController({
     try {
       const rate = await call('mic', { ptt: true, pttId })
       if (pttController.activeId() !== pttId) return false
-      if (!rate || settingsOpen || studio.active) {
+      if (!rate || settingsOpen) {
         await call('mic', { action: 'cancel', pttId, reason: 'start-aborted' }).catch(() => {})
         return false
       }
@@ -2246,7 +2141,7 @@ const pttController = createPttController({
         },
       })
       if (pttController.activeId() !== pttId) return false
-      if (!opened || settingsOpen || studio.active) {
+      if (!opened || settingsOpen) {
         endMic()
         await call('mic', { action: 'cancel', pttId, reason: 'open-aborted' }).catch(() => {})
         return false
@@ -2260,8 +2155,7 @@ const pttController = createPttController({
       endMic()
       await call('mic', { action: 'cancel', pttId, reason: 'start-error' }).catch(() => {})
       const message = e.name === 'NotAllowedError' ? '请允许使用麦克风并重试' : e.message
-      if (studio.active) studio.status(t(message))
-      else report(message)
+      report(message)
       return false
     }
   },
@@ -2289,25 +2183,22 @@ const pttController = createPttController({
 
 async function listen() {
   if (settingsOpen || !$('launch').hidden || $('mic').disabled || globalPttState !== 'idle') return
-  if (!native) return report('浏览器练习页只接收文字。桌面版支持本地中英语音输入。')
+  if (!native) return report('当前仅桌面应用支持本地语音输入。')
   if (micOn) return call('mic', { action: 'mute' })
   if (!caps.voice) {
-    if (studio.active) studio.close()
     return openSpeechSetup()
   }
   $('mic').disabled = true
-  $('home').disabled = true
   try {
-    const inStudio = studio.active
     voiceReady = false
-    const rate = await call('mic', inStudio ? 'studio' : true)
-    if (settingsOpen || studio.active !== inStudio) return call('mic', false)
+    const rate = await call('mic', true)
+    if (settingsOpen) return call('mic', false)
     if (
       rate &&
       (await openMic(rate, {
         deviceId: micDeviceId,
         readinessTimeoutMs: 4000,
-        autoReconnect: !inStudio ? { maxAttempts: 3, retryDelayMs: 300, fallbackToDefault: true } : false,
+        autoReconnect: { maxAttempts: 3, retryDelayMs: 300, fallbackToDefault: true },
         onFallback() {
           micDeviceId = ''
           saveMicDeviceId('')
@@ -2321,20 +2212,18 @@ async function listen() {
         onStateChange: (h) => updateMicStatusUi({ ...h, continuous: Boolean(cfg.continuous) }),
       }))
     ) {
-      if (settingsOpen || studio.active !== inStudio) {
+      if (settingsOpen) {
         endMic()
         return call('mic', false)
       }
       micOn = true
       refreshMicDevices()
-      if (inStudio) studio.status(t(voiceReady ? '正在聆听…' : '正在准备语音…'))
       refresh()
     }
   } catch (e) {
     await call('mic', false)
     const message = e.name === 'NotAllowedError' ? '请允许使用麦克风并重试' : e.message
-    if (studio.active) studio.status(t(message))
-    else report(message)
+    report(message)
   } finally {
     $('mic').disabled = false
     refresh()
@@ -2343,24 +2232,13 @@ async function listen() {
 
 async function reply({ id, op, value }) {
   try {
-    let result
-    if (op === 'bounds') {
-      if (value?.hideInk) {
-        $('ink').style.visibility = 'hidden'
-        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-      }
-      result = bounds()
-    }
-    else if (op === 'selectionPaint') {
+    let result = null
+    if (op === 'selectionPaint') {
       await syncDesktopLayout()
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       result = document.visibilityState === 'visible' && $('selectionAnswer').offsetHeight > 0
-    }
-    else if (op === 'controls') result = canvasControls()
-    else if (op === 'stopLiveAudio') result = liveAudio.stopPlayback(value)
-    else if (op === 'perform') {
-      acting = new AbortController()
-      await perform(value.action, value, acting.signal)
+    } else if (op === 'stopLiveAudio') {
+      result = liveAudio.stopPlayback(value)
     }
     native.reply(id, result)
   } catch (e) {
@@ -2402,14 +2280,11 @@ function event(op, data) {
       configure(data)
       break
     case 'error':
-      if (studio.active) studio.status(t(data))
-      else {
-        report(data)
-        if (!$('launch').hidden) {
-          $('launchError').textContent = t(data)
-          $('launchError').hidden = false
-          $('launchError').scrollIntoView({ block: 'nearest' })
-        }
+      report(data)
+      if (!$('launch').hidden) {
+        $('launchError').textContent = t(data)
+        $('launchError').hidden = false
+        $('launchError').scrollIntoView({ block: 'nearest' })
       }
       break
     case 'request':
@@ -2418,7 +2293,6 @@ function event(op, data) {
     case 'cancel':
       clearVoiceHints()
       acting?.abort()
-      cancelLab()
       break
     case 'endMic':
       activeGlobalPttId = null
@@ -2429,7 +2303,7 @@ function event(op, data) {
       const pttId = data?.pttId
       const sampleRate = data?.sampleRate
       if (!native || !pttId || !sampleRate) break
-      if (settingsOpen || !$('launch').hidden || studio.active) {
+      if (settingsOpen || !$('launch').hidden) {
         void call('globalPttEvent', { action: 'cancel', pttId, reason: 'screen-unavailable' }).catch(() => {})
         break
       }
@@ -2523,17 +2397,12 @@ function event(op, data) {
       break
     case 'voiceReady':
       voiceReady = true
-      if (studio.active && micOn) studio.status(t('正在聆听…'))
       refresh()
       break
     case 'voiceTest':
       launch?.phraseTranscript(data)
       break
     case 'studioTranscript':
-      if (studio.active && micOn) {
-        if (data.final) studio.submit(data.text)
-        else studio.status(data.text)
-      }
       break
     case 'transcript':
       if (data.final) clearVoiceHints()
@@ -2564,27 +2433,10 @@ function event(op, data) {
       $('voiceStage').textContent = t(stage) || ''
       break
     }
-    case 'walkthroughMark': {
-      if (!cfg.desktop && data && ['mark', 'arrow', 'draw', 'clear'].includes(data.name)) {
-        $('ink').style.visibility = ''
-        ink($('ink'), data)
-      }
+    case 'walkthroughMark':
+    case 'restoreInk':
+    case 'voicePreview':
       break
-    }
-    case 'restoreInk': {
-      $('ink').style.visibility = ''
-      break
-    }
-    case 'voicePreview': {
-      const layer = $('ink')
-      if (data?.name === 'clearPreview') ink(layer, data)
-      else if (!cfg.desktop && acceptsVoiceHints() && data?.name === 'mark' && data.preview === true) {
-        ink(layer, { name: 'clearPreview' })
-        // ink evicts the oldest annotation at capacity. A preview must never do that.
-        if (layer.childElementCount < 32) ink(layer, data)
-      }
-      break
-    }
     case 'voiceToggle':
       // A tray reveal can request listening automatically. It never authorizes desktop control.
       if (globalPttState === 'starting' || globalPttState === 'holding') {
@@ -2592,7 +2444,6 @@ function event(op, data) {
         break
       }
       if (pttController.isActive()) return pttController.cancel('voice-hotkey')
-      if (data?.fromTray && !$('launch').hidden && !cfg.desktop && !settingsOpen) $('launchPractice').click()
       if (native && $('launch').hidden && !$('mic').disabled) {
         if (settingsOpen) closeSettings()
         listen()
@@ -2861,19 +2712,6 @@ if (native) {
   $('sessionMemoryClear').onclick = () => changeSessionMemory({ action: 'clear' })
   $('sessionMemoryRestore').onclick = () => changeSessionMemory({ action: 'restore' })
 }
-const studio = installStudio({
-  host: $('playgroundStudioHost'),
-  onChange() {
-    if (native && ttsState.speaking) call('stopTts').catch(() => {})
-  },
-})
-if ($('studioExport')) $('studioExport').onclick = () => downloadPoster(studio.poster)
-if ($('playgroundTabs')) {
-  for (const btn of $('playgroundTabs').querySelectorAll('[data-pg-scene]')) {
-    btn.onclick = () => selectPlaygroundScene(btn.dataset.pgScene)
-  }
-}
-renderSceneExamples()
 // Native boot may close the workflow panel as it restores desktop mode.
 const resetImportReview = installImportReview({
   area: $('wfJsonArea'),
@@ -2967,7 +2805,6 @@ if (native) {
   if (caps.modelEffort) modelEffortUi?.update?.(caps.modelEffort)
   disposeMicWatch = watchMicrophones(() => void refreshMicDevices())
   void refreshUpdateSources()
-  refreshHelpHints()
   refreshShortcuts()
   new ResizeObserver(() => {
     if (cfg.desktop && $('launch').hidden) {
@@ -2986,7 +2823,6 @@ if (native) {
   }).observe($('dock'))
   new ResizeObserver(fitLaunchPanel).observe(document.querySelector('.launchContent'))
 } else {
-  $('computer').hidden = true
   $('mic').hidden = true
   $('target').disabled = true
   workflows = readLocalWorkflows()
@@ -3032,13 +2868,11 @@ document.addEventListener('keydown', (e) => {
       call('stopTts').catch(() => {})
     }
   }
-  // Let the Moon Beat dialog handle its own Escape, Return and mic controls.
   if (
     (!$('launch').hidden && !settingsOpen && !workflowsOpen) ||
     e.defaultPrevented ||
     e.repeat ||
-    e.isComposing ||
-    studio.active
+    e.isComposing
   )
     return
   const inPrompt = document.activeElement === field || document.activeElement === document.body
@@ -3305,11 +3139,14 @@ function refreshModels() {
   }
   const { source, canPersist, unreadable } = caps.connection
   $('unlockConnection').hidden = source !== 'locked'
+  const savedLockedMeta = source === 'locked' ? readSavedConnectionMeta() : null
   $('modelStatus').textContent =
     source === 'locked'
-      ? en
-        ? 'Locked'
-        : '已锁定'
+      ? savedLockedMeta?.label
+        ? `${savedLockedMeta.label} (${en ? 'Locked' : '待解锁'})`
+        : en
+          ? 'Locked'
+          : '已锁定'
       : unreadable
         ? en
           ? 'Key unavailable'
@@ -3813,22 +3650,7 @@ function setRecordingSlot(slot) {
   }
 }
 
-function refreshHelpHints() {
-  if (!native) return
-  const platform = caps.platform || 'darwin'
-  const formatKey = (key) => formatAccelerator(key, platform) || key.replaceAll('+', ' + ')
-  const st = currentShortcutsState()
-  const hints = []
-  if (caps.hotkey) hints.push(formatKey(caps.hotkey) + (en ? ' to toggle' : ' 唤出/收起'))
-  if (st.globalPttEnabled && st.registered.globalPtt) {
-    hints.push(formatKey(st.registered.globalPtt) + (en ? ' global PTT' : ' 全局按住说话'))
-  }
-  if (caps.voiceHotkey) {
-    hints.push(formatKey(caps.voiceHotkey) + (en ? ' to speak' : ' 一键语音'))
-  }
-  hints.push(en ? 'Double Esc to exit' : '双按 Esc 退出')
-  $('help').textContent = hints.join('   ·   ')
-}
+function refreshHelpHints() {}
 
 function refreshPointing(st = currentShortcutsState()) {
   const box = $('pointAndSpeakBox')
@@ -4042,26 +3864,12 @@ if (native) {
         }
       }
     },
-    async practice(demo) {
-      try {
-        if (caps.macOnboarding) {
-          await call('macSurface', 'studio')
-          await new Promise(requestAnimationFrame)
-        }
-        const points = anchors()
-        if (points) await call('anchors', points)
-        field.focus({ preventScroll: true })
-        if (demo) $('runDemo').click()
-      } catch (error) {
-        report(error)
-      }
+    async practice() {
+      field.focus({ preventScroll: true })
     },
   })
-  $('home').onclick = async () => {
-    if (settingsOpen) closeSettings()
-    if (native && ttsState.speaking) call('stopTts').catch(() => {})
-    if (cfg.mode !== 'local' || cfg.guide || cfg.dryRun) await call('configure', { ...defaults })
-    launch.show(true)
+  globalThis.__openDockForTest = () => {
+    launch?.show(false)
   }
   if ($('reopenLaunch')) {
     $('reopenLaunch').onclick = async () => {
@@ -4079,8 +3887,9 @@ if (native) {
 export { openKeylessTrial }
 refreshModels()
 if (native) {
+  syncSavedConnectionMeta(caps)
   if (caps.macOnboarding && !caps.settings.desktop) await launch.startMac(true)
-  else launch.show(!caps.settings.desktop, caps.standby ? 'compact' : 'welcome')
+  else launch.show(!caps.settings.desktop, caps.standby ? 'compact' : caps.defaultVisionSlot || caps.connection?.source === 'locked' ? 'desktop' : 'welcome')
   if (caps.settings.mode !== 'local' || caps.settings.desktop) configure(caps.settings)
   $('openaiModel').prepend(
     ...OPENAI_MODELS.map((id) => new Option(id === DEFAULT_OPENAI_MODEL ? id + ' · ' + t('推荐') : id, id)),
@@ -4952,6 +4761,7 @@ if (native) {
         op !== 'saveConnection'
           ? await call(op)
           : await call('saveConnection', { ...draft(), persist: $('persist').checked })
+      syncSavedConnectionMeta(caps)
       $('providerForm').reset()
       $('provider').onchange()
       refreshModels()
@@ -5224,7 +5034,6 @@ if (native) {
     $('liveBox').open = true
     $('liveBox').scrollIntoView({ block: 'center' })
   }
-  $('setupVoice').onclick = openSpeechSetup
   $('micDevice').onchange = () => {
     micDeviceId = $('micDevice').value
     saveMicDeviceId(micDeviceId)
@@ -5494,21 +5303,11 @@ if (native) {
   $('launchMirrorRetry').onclick = $('mirrorRetry').onclick = () => installVoice('mirrors')
   if (caps.voiceDownload != null || caps.voiceImporting) void installVoice('watch')
 }
-setupLab(
-  () => {
-    if (['running', 'thinking'].includes(phase) && !walkthroughState?.active) call('pause')
-  },
-  (a) => {
-    if (native && a) call('anchors', a)
-  },
-)
 $('compose').onsubmit = (e) => {
   e.preventDefault()
   submit(field.value)
 }
 field.oninput = refresh
-let pendingDrawerConfigures = 0
-const inFlightDrawerTokens = []
 
 async function applySettingsNow({ closeDrawer = false } = {}) {
   if ($('target').value === 'desktop' && selectedDisplayId === '') return
@@ -5688,42 +5487,7 @@ $('guide').onchange = () => {
   if ($('askPolicy').value === 'turbo') $('askPolicy').value = preferredAskPolicy()
   noticeAndApply()
 }
-for (const id of ['config', 'more']) $(id).onclick = () => showSettings()
-$('connection').onclick = () => {
-  if (!native || cfg.desktop) return showSettings()
-  if (!settingsOpen) showSettings()
-  ensureSettingsTabFor($('modelHelp'))
-  $('modelHelp').open = true
-  const control = $('unlockConnection').hidden ? $('provider') : $('unlockConnection')
-  control.focus()
-  $('modelHelp').scrollIntoView({ block: 'nearest' })
-}
-$('guideDesktop').onclick = () => {
-  if (!native || cfg.desktop) return
-  if (!settingsOpen) showSettings(true)
-  ensureSettingsTabFor($('guide'))
-  $('target').value = 'desktop'
-  $('mode').value = 'local'
-  $('guide').checked = true
-  $('localOcr').checked = false
-  $('modelHelp').open = false
-  $('advanced').open = true
-  noticeAndApply({ closeDrawer: true })
-}
-$('runDemo').onclick = () => {
-  if ($('runDemo').hidden || $('runDemo').disabled || cfg.desktop || cfg.mode !== 'local') return
-  closeSettings()
-  const sunset = document.querySelector('.poster').dataset.theme !== 'dusk'
-  const theme = t(sunset ? '把配色换成日落' : '把配色换成森林')
-  const title = t(sunset ? '把标题改成 Golden Hour' : '把标题改成 Pine Trails')
-  const prompt = [theme, title, t('圈出收藏按钮')].join(pick(' then ', '，然后', ' y luego '))
-  // Use the ordinary local planner and practice cursor. Leave any draft in the input intact.
-  call('submit', prompt).catch(report)
-}
-$('computer').onclick = () => {
-  showSettings(true)
-  void applySettingsNow({ closeDrawer: true })
-}
+if ($('config')) $('config').onclick = () => showSettings()
 $('crop').onclick = async () => {
   $('crop').disabled = true
   try {
@@ -5813,10 +5577,7 @@ if ($('drawerBackdrop')) {
   }
 }
 if (!native && $('reopenLaunch')) {
-  $('reopenLaunch').onclick = () => {
-    closeSettings()
-    $('runDemo').click()
-  }
+  $('reopenLaunch').onclick = () => closeSettings()
 }
 $('wfCancelEdit').onclick = () => {
   editingWorkflow = null
@@ -6035,14 +5796,14 @@ $('leave').onclick = () => call('exit')
 for (const id of ['quit', 'minimize', 'maximize']) $(id).onclick = () => call(id)
 document.addEventListener('pointerdown', (e) => {
   if (
-    ($('panelToolsMenu')?.open || $('studioToolsMenu')?.open) &&
+    $('panelToolsMenu')?.open &&
     !e.target.closest('.toolsMenu')
   ) {
     closeToolsMenus()
   }
   if (
     settingsOpen &&
-    !e.target.closest('#settings,#config,#connection,#computer,#more,#launchSettings,#panelBrain,#panelLive,#updateBadge,#welcomeSetupJourney,#managePrefsBtn,#deskConnectAiBtn')
+    !e.target.closest('#settings,#config,#more,#launchSettings,#panelBrain,#panelLive,#updateBadge,#welcomeSetupJourney,#managePrefsBtn,#deskConnectAiBtn')
   )
     closeSettings()
   if (
@@ -6153,11 +5914,6 @@ function setShellMode(mode, { fromHost = false } = {}) {
   capsuleShellUi?.setPreferences?.({ mode: next })
   progressBubble?.setCompact?.(next === 'capsule')
   oneShotGuideUi?.update?.({ compact: next === 'capsule' })
-  if ($('studioCapsuleBtn')) {
-    $('studioCapsuleBtn').textContent = next === 'capsule'
-      ? pick('Full panel', '展开面板', 'Panel completo')
-      : t('胶囊模式')
-  }
   if (!fromHost && native) {
     call('capsuleMode', next).catch(report)
   }
@@ -6270,7 +6026,6 @@ function refreshIsolatedWorkflow(data) {
   const box = $('isolatedWorkflowBox')
   const note = $('isolatedWorkflowNote')
   if (!box || !note) return
-  $('openIsolatedPractice').hidden = !native || !data?.supported
   if (!native || !data?.supported) {
     box.hidden = true
     return
@@ -6705,7 +6460,7 @@ function bindCapsule() {
     )
     bindPttEvents(capsuleShellUi.elements.micBtn, () => !liveState.ready && liveState.state !== 'connecting')
   }
-  for (const id of ['narrowCapsule', 'studioCapsuleBtn', 'settingsCapsuleToggle']) {
+  for (const id of ['narrowCapsule', 'settingsCapsuleToggle']) {
     if ($(id)) {
       $(id).onclick = () => {
         if (id === 'settingsCapsuleToggle' && settingsOpen) closeSettings()
@@ -7049,7 +6804,7 @@ function bindOneShotGuide() {
       onDismiss: dismissGuide,
     })
   }
-  for (const id of ['oneShotToggle', 'studioGuideBtn']) {
+  for (const id of ['oneShotToggle']) {
     if ($(id)) {
       $(id).onclick = () => {
         const slot = $('oneShotGuideSlot')
@@ -7110,7 +6865,7 @@ function bindDocumentTools() {
       },
     })
   }
-  for (const id of ['openDocToolsDialogBtn', 'deskDocTools', 'studioDocsBtn']) {
+  for (const id of ['openDocToolsDialogBtn', 'deskDocTools']) {
     if ($(id)) $(id).onclick = () => {
       closeToolsMenus()
       openDocumentTools()
@@ -7128,7 +6883,7 @@ function bindDocumentTools() {
 }
 
 function bindCalendar() {
-  for (const id of ['openCalendarPreviewBtn', 'deskCalendar', 'studioCalendarBtn']) {
+  for (const id of ['openCalendarPreviewBtn', 'deskCalendar']) {
     if ($(id)) $(id).onclick = () => {
       closeToolsMenus()
       openCalendarDraftPreview()
@@ -7156,12 +6911,13 @@ function bindBackgroundControls() {
       }
     }
   }
-  $('openIsolatedPractice').onclick = () => openSettingsAt('extensions', $('isolatedActionLimit'))
   for (const [id, workflow] of [['startIsolatedAgenda', 'agenda'], ['startIsolatedQuotes', 'quotes']]) {
-    $(id).onclick = () => {
-      const actionLimit = Number($('isolatedActionLimit').value)
-      closeSettings()
-      if (native) call('isolatedWorkflow', { action: 'start', workflow, actionLimit }).catch(report)
+    if ($(id)) {
+      $(id).onclick = () => {
+        const actionLimit = Number($('isolatedActionLimit').value)
+        closeSettings()
+        if (native) call('isolatedWorkflow', { action: 'start', workflow, actionLimit }).catch(report)
+      }
     }
   }
 }

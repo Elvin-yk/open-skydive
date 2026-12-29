@@ -1,14 +1,66 @@
 import { en, lang, pick, t, connectionMessage, probeMessage } from './language.mjs'
 import { createDesktopTrial } from './desktop-trial.mjs'
-import { createMacStart, isOnboardingDone, markOnboardingDone } from './mac-start.mjs'
+import {
+  clearSavedConnectionMeta,
+  createMacStart,
+  isOnboardingDone,
+  markOnboardingDone,
+  markPermCheckedOnce,
+  readSavedConnectionMeta,
+  writeSavedConnectionMeta,
+} from './mac-start.mjs'
 import { formatAccelerator } from '../src/shortcuts.mjs'
 import { defaults } from '../src/session.mjs'
 import { phraseMatch, testPhraseFor } from '../src/voice-test.mjs'
 import { codexEffortFor, DEFAULT_OPENAI_MODEL, OPENAI_MODELS } from '../src/openai-models.mjs'
 import { inspectApiKey, isLoopbackUrl, providerHost, requiresProviderConfirmation } from '../src/key-detect.mjs'
 import { migrateAskPolicy } from '../src/safety-floor.mjs'
-import { paint } from './art.mjs'
 import { openMic, endMic } from './media.mjs'
+
+export function describeActiveModel(capsSnapshot) {
+  const slot = capsSnapshot?.defaultVisionSlot
+  if (!slot) return ''
+  const model = slot === 'primary' ? capsSnapshot : capsSnapshot?.[slot]
+  if (!model) return ''
+  if (slot === 'deepseek') return 'DeepSeek · ' + (model.model || 'deepseek-flash')
+  if (slot === 'gemini') return 'Google · ' + model.model
+  if (slot === 'anthropic') return 'Anthropic · ' + model.model
+  if (slot === 'codex') {
+    return model.model && model.model !== 'codex' ? 'Codex CLI · ' + model.model : 'Codex CLI'
+  }
+  if (CLI_PROVIDER_SPECS[slot]) {
+    return CLI_PROVIDER_SPECS[slot].label + (model.model ? ' · ' + model.model : '')
+  }
+  const ep = String((['primary', 'alternate'].includes(slot) ? capsSnapshot.endpoint : model.endpoint) || '')
+  let vendor = ''
+  if (/api\.openai\.com/i.test(ep)) vendor = 'OpenAI'
+  else if (/moonshot\./i.test(ep)) vendor = 'Moonshot'
+  else if (/z\.ai|bigmodel\.cn/i.test(ep)) vendor = 'Z.ai'
+  else if (/volces\.com|bytepluses\.com/i.test(ep)) vendor = 'ByteDance'
+  else if (/openrouter\.ai/i.test(ep)) vendor = 'OpenRouter'
+  else if (/nvidia\.com/i.test(ep)) vendor = 'NVIDIA'
+  else if (/:11434\b/.test(ep)) vendor = 'Ollama'
+  else if (/:1234\b/.test(ep)) vendor = 'LM Studio'
+  else if (model.local) vendor = pick('Local', '本机', 'Local')
+  else if (ep) {
+    try {
+      vendor = new URL(ep).host
+    } catch {
+      vendor = ep
+    }
+  }
+  return vendor && model.model ? `${vendor} · ${model.model}` : model.model || vendor
+}
+
+export function syncSavedConnectionMeta(capsSnapshot) {
+  const src = capsSnapshot?.connection?.source
+  if (src === 'saved') {
+    const label = describeActiveModel(capsSnapshot)
+    if (label) writeSavedConnectionMeta({ label })
+  } else if (src === 'default' && !capsSnapshot?.connection?.hasSaved) {
+    clearSavedConnectionMeta()
+  }
+}
 
 let activeTrialOpener = null
 
@@ -565,7 +617,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     selectedDisplayId = null,
     launchRegion = null
 
-  const mac = createMacStart({ call, show, getCaps: () => caps, listen, practice })
+  const mac = createMacStart({ call, show, getCaps: () => caps })
   const trial = createDesktopTrial({
     call,
     getCaps: () => caps,
@@ -573,10 +625,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     syncDisplays: syncDisplayOptions,
     displayName: displayShortName,
     onConnectModel: () => show(true, 'desktop'),
-    onOpenPractice: () => {
-      show(false)
-      practice(false)
-    },
+    onOpenPractice: () => show(true, 'welcome'),
     onEndTrial: () => show(true, 'welcome'),
   })
 
@@ -765,17 +814,23 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     }
   }
 
-  function renderWizardPermRow(kind, allowed, { btnId, repairId, canReauthorize, optional = false }) {
+  function renderWizardPermRow(kind, allowed, { btnId, repairId, badgeId, canReauthorize, optional = false }) {
     const btn = $(btnId)
     const repair = $(repairId)
+    const badge = badgeId ? $(badgeId) : null
     if (!btn) return
+    if (badge) badge.hidden = Boolean(allowed)
     if (allowed) {
       btn.textContent = pick('✓ Ready', '✓ 已授权', '✓ Listo')
       btn.disabled = true
       btn.dataset.ready = 'yes'
+      btn.classList.remove('solid')
+      btn.classList.add('outline')
     } else {
       btn.disabled = false
       btn.dataset.ready = 'no'
+      btn.classList.toggle('solid', !optional)
+      btn.classList.toggle('outline', optional)
       btn.textContent = triedPerm.has(kind)
         ? pick('Open Settings', '打开设置', 'Abrir ajustes')
         : optional
@@ -796,15 +851,15 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     if (caps.platform !== 'darwin') {
       const wayland = Boolean(caps.linuxSession?.wayland)
       const waylandBlocked = wayland && !caps.linuxSession?.canRequestStop && !caps.linuxSession?.emergencyStop
-      renderWizardPermRow('accessibility', !waylandBlocked, { btnId: 'wizAccBtn', repairId: 'wizAccRepair', canReauthorize: false })
-      renderWizardPermRow('screen', !(wayland && caps.linuxSession?.portalDisabled), { btnId: 'wizScreenBtn', repairId: 'wizScreenRepair', canReauthorize: false })
-      renderWizardPermRow('microphone', true, { btnId: 'wizMicBtn', repairId: 'wizMicRepair', canReauthorize: false, optional: true })
+      renderWizardPermRow('accessibility', !waylandBlocked, { btnId: 'wizAccBtn', repairId: 'wizAccRepair', badgeId: 'wizAccReqBadge', canReauthorize: false })
+      renderWizardPermRow('screen', !(wayland && caps.linuxSession?.portalDisabled), { btnId: 'wizScreenBtn', repairId: 'wizScreenRepair', badgeId: 'wizScreenReqBadge', canReauthorize: false })
+      renderWizardPermRow('microphone', true, { btnId: 'wizMicBtn', repairId: 'wizMicRepair', badgeId: 'wizMicOptBadge', canReauthorize: false, optional: true })
       if ($('wizRecheckPerm')) $('wizRecheckPerm').hidden = true
       box.textContent =
         caps.platform === 'linux'
           ? wayland
             ? caps.linuxSession.portalDisabled
-              ? t('Wayland Portal 已通过 SKYDIVE_WAYLAND_PORTAL=0 关闭。请取消该环境变量或切换至 X11 会话；练习画布仍可用。')
+              ? t('Wayland Portal 已通过 SKYDIVE_WAYLAND_PORTAL=0 关闭。请取消该环境变量或切换至 X11 会话。')
               : caps.linuxSession.canRequestStop
                 ? pick(
                     'Wayland: confirm the system stop shortcut and select the same monitor in the portal dialog.',
@@ -819,7 +874,6 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       box.hidden = !box.textContent
       return
     }
-    if ($('wizRecheckPerm')) $('wizRecheckPerm').hidden = false
     const current = caps
     const access = await call('permissions')
     if (request !== permissionRequest || current !== caps || !access) return
@@ -829,19 +883,25 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       if (!$('settings').hidden) refreshSettings()
     }
     if (access.microphone === 'denied') triedPerm.add('microphone')
+    const reqGranted = Boolean(access.accessibility && access.screen)
+    if (reqGranted) markPermCheckedOnce()
+    if ($('wizRecheckPerm')) $('wizRecheckPerm').hidden = reqGranted
     renderWizardPermRow('accessibility', Boolean(access.accessibility), {
       btnId: 'wizAccBtn',
       repairId: 'wizAccRepair',
+      badgeId: 'wizAccReqBadge',
       canReauthorize: Boolean(access.canReauthorize),
     })
     renderWizardPermRow('screen', Boolean(access.screen), {
       btnId: 'wizScreenBtn',
       repairId: 'wizScreenRepair',
+      badgeId: 'wizScreenReqBadge',
       canReauthorize: Boolean(access.canReauthorize),
     })
     renderWizardPermRow('microphone', access.microphone === 'granted', {
       btnId: 'wizMicBtn',
       repairId: 'wizMicRepair',
+      badgeId: 'wizMicOptBadge',
       canReauthorize: Boolean(access.canReauthorize),
       optional: true,
     })
@@ -934,10 +994,6 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     $('launchError').hidden = true
     $('launchOptions').open = !compact && brain === 'dual'
     resetTest()
-    if (!compact && name && !$('launchLandscape').dataset.drawn) {
-      paint($('launchLandscape'), 'sea')
-      $('launchLandscape').dataset.drawn = 'yes'
-    }
     $('launch').scrollTop = document.querySelector('.launchPane').scrollTop = 0
     if (name === 'trial') trial.enter(trialOptions)
     if (name) {
@@ -955,12 +1011,18 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
   }
   $('welcomeTrial').onclick = () => step('trial')
   $('welcomeVoice').onclick = () => step('voice')
-  $('welcomeDesktop').onclick = $('voiceDesktop').onclick = () => step('desktop')
+  $('welcomeDesktop').onclick = () => {
+    markPermCheckedOnce()
+    step('desktop')
+  }
+  $('voiceDesktop').onclick = () => step('desktop')
   if ($('wizStepTab1')) $('wizStepTab1').onclick = () => step('welcome')
   if ($('wizStepTab2')) $('wizStepTab2').onclick = () => step('desktop')
   if ($('wizStepTab3')) $('wizStepTab3').onclick = () => step('shortcuts')
   if ($('wizBackToStep1')) $('wizBackToStep1').onclick = () => step('welcome')
+  if ($('wizReadyBackToStep1')) $('wizReadyBackToStep1').onclick = () => step('welcome')
   if ($('wizSkipModel')) $('wizSkipModel').onclick = () => step('shortcuts')
+  if ($('wizLockedSkipModel')) $('wizLockedSkipModel').onclick = () => step('shortcuts')
   if ($('wizStep2ToStep3')) $('wizStep2ToStep3').onclick = () => step('shortcuts')
   if ($('wizBackToStep2')) $('wizBackToStep2').onclick = () => step('desktop')
   if ($('wizOpenFullVoice')) $('wizOpenFullVoice').onclick = () => step('voice')
@@ -1658,14 +1720,16 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     update()
     try {
       const wasSwitching = switching
+      const persist = !$('launchCodexRememberRow').hidden && $('launchCodexPersist').checked
       const next = await call('saveConnection', {
         ...codexDraft(),
-        persist: !$('launchCodexRememberRow').hidden && $('launchCodexPersist').checked,
+        persist,
       })
+      syncSavedConnectionMeta(next)
       switching = false
       codexLoginConfirmed = false
       connected(next)
-      if (!wasSwitching && !isOnboardingDone()) step('shortcuts')
+      if (!wasSwitching) step('shortcuts')
     } catch (e) {
       $('launchError').textContent = connectionMessage(e.message)
       $('launchError').hidden = false
@@ -1872,13 +1936,15 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     update()
     try {
       const wasSwitching = switching
+      const persist = !$('launchGenericCliRememberRow').hidden && $('launchGenericCliPersist').checked
       const next = await call('saveConnection', {
         ...genericCliDraft(),
-        persist: !$('launchGenericCliRememberRow').hidden && $('launchGenericCliPersist').checked,
+        persist,
       })
+      syncSavedConnectionMeta(next)
       switching = false
       connected(next)
-      if (!wasSwitching && !isOnboardingDone()) step('shortcuts')
+      if (!wasSwitching) step('shortcuts')
     } catch (e) {
       $('launchError').textContent = connectionMessage(e.message)
       $('launchError').hidden = false
@@ -1942,13 +2008,34 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     const slot = caps.defaultVisionSlot
     const { source, unreadable, canPersist } = caps.connection
     const locked = source === 'locked'
-    const needsKey = !slot && source === 'default' && !unreadable
+    const needsKey = !slot && (source === 'default' || unreadable)
     const ready = !!slot && !locked && !unreadable
     const editing = !compact && (needsKey || switching)
     const cliMode = editing && intent === 'cli'
     const keyMode = editing && intent !== 'cli'
     const spec = currentSpec()
 
+    if ($('launchUnreadableNotice')) $('launchUnreadableNotice').hidden = !unreadable || !editing
+    const summary = $('launchSummary')
+    if (summary) {
+      const conflicts = caps?.shortcutConflicts || {}
+      const hasConflict = Boolean(
+        conflicts.toggle || conflicts.voice || conflicts.globalPtt || conflicts.emergencyStop,
+      )
+      summary.hidden = !hasConflict || compact
+      if (hasConflict) {
+        const chip = document.createElement('span')
+        chip.className = 'summaryChip'
+        chip.dataset.tone = 'warn'
+        chip.textContent = t('全局快捷键存在冲突，请使用面板或托盘操作。')
+        summary.replaceChildren(chip)
+      } else {
+        summary.replaceChildren()
+      }
+    }
+    if ($('launchDesktopTitle')) {
+      $('launchDesktopTitle').textContent = !editing && ready ? t('桌面控制就绪') : t('连接模型')
+    }
     $('launchAuthSwitch').hidden = !editing
     $('launchCliSection').hidden = !cliMode
     $('launchCredentials').hidden = !keyMode
@@ -1957,17 +2044,19 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     renderApiBase(keyMode)
     renderModels(keyMode)
 
-    $('modelIntro').hidden = !editing
     const choosingModel = editing
     const showScopeFooter = !editing && ready
-    if ($('launchScopeFooter')) $('launchScopeFooter').hidden = !showScopeFooter
-    if ($('wizStep2ToStep3')) $('wizStep2ToStep3').hidden = compact || !showScopeFooter
+    const showLockedNav = !editing && locked && !compact
+    if ($('launchScopeFooter')) $('launchScopeFooter').hidden = !(showScopeFooter || showLockedNav)
+    if ($('wizReadyBackToStep1')) $('wizReadyBackToStep1').hidden = compact || !(showScopeFooter || showLockedNav)
+    if ($('wizLockedSkipModel')) $('wizLockedSkipModel').hidden = !showLockedNav
+    if ($('wizStep2ToStep3')) $('wizStep2ToStep3').hidden = compact || !(showScopeFooter || showLockedNav)
     if ($('launchScopeGrid')) $('launchScopeGrid').hidden = !showScopeFooter
     $('launchStart').hidden = !showScopeFooter
     $('launchDesktop').classList.toggle('connecting', choosingModel)
     $('launchOptions').hidden = !showScopeFooter
-    $('quickCommand').hidden = !compact || !ready
-    const saveBtnLabel = isOnboardingDone() ? t('保存并应用') : t('保存并下一步')
+    $('quickCommand').hidden = !ready
+    const saveBtnLabel = switching ? t('保存并应用') : t('保存并下一步')
     $('launchSaveApiKey').textContent = saveBtnLabel
     $('launchCodexApply').textContent = saveBtnLabel
     $('launchGenericCliApply').textContent = saveBtnLabel
@@ -2037,69 +2126,25 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     if ($('wizBackToStep1')) $('wizBackToStep1').hidden = Boolean(switching)
     if ($('wizSkipModel')) $('wizSkipModel').hidden = Boolean(switching)
     $('launchConnected').hidden = needsKey || editing
+    $('launchConnected').dataset.locked = locked ? 'yes' : 'no'
     $('launchReady').hidden = !ready
+    if ($('launchConnDot')) $('launchConnDot').hidden = !ready
+    if ($('launchLockedBadge')) $('launchLockedBadge').hidden = !locked
+    if ($('launchLockedHint')) $('launchLockedHint').hidden = !locked || compact
     $('launchSwitchConnection').hidden = needsKey || compact || switching
     $('launchUnlock').hidden = !locked
 
     const model = slot === 'primary' ? caps : caps[slot]
-    const summary = $('launchSummary')
-    if (summary) {
-      const chips = []
-      if (!compact) {
-        chips.push({
-          text: caps.voice ? t('离线语音已就绪') : t('未安装离线语音'),
-          tone: caps.voice ? 'ok' : 'muted',
-        })
-        const pttMode = (() => {
-          try {
-            return localStorage.getItem('voiceInputMode') === 'ptt'
-          } catch {
-            return false
-          }
-        })()
-        chips.push({
-          text: t(pttMode ? '按住说话模式' : '切换收音模式'),
-          tone: 'muted',
-        })
-        if (caps.tray?.trayEnabled) {
-          chips.push({ text: t('托盘常驻已开启'), tone: 'ok' })
-        }
-        if (caps.shortcutConflicts?.toggle || caps.shortcutConflicts?.voice) {
-          chips.push({ text: t('全局快捷键存在冲突，请使用面板或托盘操作。'), tone: 'warn' })
-        }
-      }
-      summary.replaceChildren(
-        ...chips.map(({ text, tone }) => {
-          const span = document.createElement('span')
-          span.className = 'summaryChip'
-          span.dataset.tone = tone
-          span.textContent = text
-          return span
-        }),
-      )
-      summary.hidden = chips.length === 0
-    }
     const localPlanner = ready && slot === 'chat' && !!model?.local
     $('brainHint').textContent =
       brain === 'dual'
         ? dualDisclosure(caps?.fastDecider, localPlanner)
         : t('一个视觉模型直接定位目标，响应更快。')
+    const savedMeta = locked ? readSavedConnectionMeta() : null
     $('launchModel').textContent = locked
-      ? t('连接已锁定')
+      ? savedMeta?.label || t('已保存的模型连接')
       : ready
-        ? slot === 'deepseek'
-          ? t('DeepSeek 视觉')
-          : slot === 'gemini'
-            ? 'Gemini · ' + model.model
-            : slot === 'codex'
-              ? model.model && model.model !== 'codex'
-                ? 'Codex · ' + model.model
-                : 'Codex'
-              : CLI_PROVIDER_SPECS[slot]
-                ? CLI_PROVIDER_SPECS[slot].label + ' · ' + model.model
-                : localPlanner
-                  ? pick('Local · ', '本地 · ', 'Local · ') + model.model
-                  : model.model
+        ? describeActiveModel(caps) || model?.model || ''
         : t('请选择视觉模型')
     const endpoint = ['primary', 'alternate'].includes(slot) ? caps.endpoint : model?.endpoint
     const recipient = needsKey
@@ -2263,12 +2308,11 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       'launchPrelocate',
       'launchAskPolicy',
       'launchSettings',
-      'launchPractice',
       'launchBack',
       'quickCommand',
       'language',
     ])
-      $(id).disabled = busy
+      if ($(id)) $(id).disabled = busy
     $('launchGuide').disabled = busy || Boolean(guideRequired)
     $('launchLocalScan').disabled = busy || localScanning
     $('launchAx').disabled = busy || !canAx
@@ -2363,7 +2407,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     waylandPointerRequested = false
     document.body.classList.toggle('starting', visible)
     $('launchSettings').hidden = $('launch').hidden = !visible
-    $('home').hidden = visible
+    if ($('workflowsBtn')) $('workflowsBtn').hidden = !visible && Boolean(getCfg?.()?.desktop)
     intent = 'apikey'
     cliProvider = 'codex'
     proxyProtocol = 'chat'
@@ -2408,10 +2452,11 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       }
       const wasSwitching = switching
       const next = await call('saveConnection', { ...payload, persist })
+      syncSavedConnectionMeta(next)
       clearSecrets()
       switching = false
       connected(next)
-      if (!wasSwitching && !isOnboardingDone()) {
+      if (!wasSwitching) {
         step('shortcuts')
       }
     } catch (e) {
@@ -2431,12 +2476,13 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     const axTree = !$('launchAxRow').hidden && !$('launchAx').disabled && $('launchAx').checked
     const selectedPolicy =
       !guide && !$('launchAskPolicyRow').hidden ? $('launchAskPolicy').value : 'always'
-    const command = compact && !unlock && $('quickCommand').value.trim()
+    const command = !unlock && $('quickCommand').value.trim()
     $('launchError').hidden = true
     update()
     try {
       if (unlock) {
         const next = await call('unlockConnection')
+        syncSavedConnectionMeta(next)
         clearSecrets()
         switching = false
         $('launchGuide').checked = false
@@ -2624,17 +2670,8 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     $('launchKey').focus()
   }
   $('launchFallbackTrial').onclick = openTrial
-  $('launchDemo').onclick = $('voiceTry').onclick = $('launchPractice').onclick = (event) => {
-    markOnboardingDone()
-    show(false)
-    practice(event.currentTarget === $('launchDemo'))
-  }
-  if ($('wizFinishPractice')) {
-    $('wizFinishPractice').onclick = () => {
-      markOnboardingDone()
-      show(false)
-      practice(false)
-    }
+  if ($('voiceTry')) {
+    $('voiceTry').onclick = () => step('shortcuts')
   }
   if ($('wizFinishDesktop')) {
     $('wizFinishDesktop').onclick = async () => {

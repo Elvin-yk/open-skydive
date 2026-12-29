@@ -5,7 +5,6 @@
 // For the Chinese edition, set SKYDIVE_DEMO_LANG=zh.
 // The document is local. Chromium's native Find, X11 keyboard events,
 // the control bar, the review prompts and the annotation are real.
-import { fieldGuide } from './field-guide.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -45,7 +44,11 @@ const event = (value) => {
   console.log(row)
 }
 
-const guide = await fieldGuide(zh)
+const guide = `<!doctype html><meta charset="utf-8"><title>Field Guide</title>
+<style>body{margin:0;font:16px/1.6 system-ui,sans-serif}section{min-height:920px;padding:48px}</style>
+<section id="sea"><h1>${zh ? '海岸线' : 'Sea Level'}</h1></section>
+<section id="forest"><h1>${zh ? '松林径' : 'Pine Trails'}</h1></section>
+<section id="dusk"><h1>${zh ? '日落山脊' : 'Sunset Ridge'}</h1><dl><dt>Golden Hour</dt><dd>17:40</dd></dl></section>`
 
 async function stop() {
   if (!capture) return
@@ -129,10 +132,11 @@ try {
     x('windowfocus', '--sync', bar)
   }
   focus()
-  await $('computer').click()
+  await $('config').click()
   await $('mode').selectOption('local')
   await $('localOcr').check()
-  await $('apply').click()
+  await $('closeSettings').click()
+  await panel.evaluate(() => window.sky.call('configure', { desktop: true, mode: 'local', localOcr: true, speed: 'normal' }))
   await panel.waitForSelector('body.desktop')
   await idle(420)
   x('windowfocus', '--sync', chrome)
@@ -213,7 +217,7 @@ try {
     null,
     { timeout: 4000 },
   )
-  event('Verified native Find reached ' + slides[2][2])
+  event('Verified native Find reached Sunset Ridge')
   await idle(1400)
   await submit(zh ? '圈出“17:40”' : 'circle "17:40"')
   await verify('done')

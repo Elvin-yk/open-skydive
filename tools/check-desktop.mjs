@@ -38,14 +38,13 @@ try {
   const take = async (name) => {
     if (screenshots) await page.screenshot({ path: join(screenshots, name + '.png') })
   }
-  const wait = async (test, ms = 6500) => {
+  const wait = async (phase, ms = 6500) => {
     await page.waitForFunction(
-      (condition) =>
-        document.querySelector('#feedback').dataset.phase === 'error' ||
-        (condition === 'theme'
-          ? document.querySelector('.poster').dataset.theme === 'dusk'
-          : document.querySelector('#feedback').dataset.phase === condition),
-      test,
+      (expected) => {
+        const current = document.querySelector('#feedback').dataset.phase
+        return current === 'error' || current === expected
+      },
+      phase,
       { timeout: ms },
     )
     if ((await $('#feedback').getAttribute('data-phase')) === 'error')
@@ -81,79 +80,55 @@ try {
   assert.deepEqual(reset.status.values, initial.shortcuts.defaults)
   console.log('Desktop shortcut recording, update and reset passed')
   await take('studio')
-  await $('#ideas button').last().press('Enter')
-  await $('#ink .annotation').waitFor()
-  await take('annotation')
-  await $('#clear').press('Enter')
-  await submit('把标题改成 Blue Horizon')
-  await page.waitForFunction(() => document.querySelector('#title').value === 'Blue Horizon')
+  await submit('wait 120')
   await wait('done')
-  await $('#reset').click()
-  console.log('Desktop studio: title editing and annotations passed')
+  if (!(await $('#panelToolsMenu').evaluate((d) => d.open))) {
+    await $('#panelToolsMenu summary').click()
+  }
+  await $('#narrowCapsule').click()
+  assert.equal(await page.evaluate(() => document.body.dataset.shellMode), 'capsule')
+  await $('.skydive-capsule-root .skydive-capsule-expand').click()
+  assert.equal(await page.evaluate(() => document.body.dataset.shellMode), 'panel')
+  console.log('Desktop command dock and capsule toggle passed')
   const workflow = async (op, data) => checkedWorkflowResult(op, await shortcuts(op, data))
-  const draft = await workflow('workflowLastDraft')
-  assert.equal(draft.workflow.scope, 'canvas')
-  assert.equal(draft.workflow.params.length, 1)
-  assert.doesNotMatch(JSON.stringify(draft), /Blue Horizon/i)
-  const saved = await workflow('workflowSave', { ...draft.workflow, name: 'Poster title' })
+  const saved = await workflow('workflowSave', {
+    version: 1,
+    name: 'Poster title',
+    scope: 'canvas',
+    params: [{ name: 'title', label: 'Title', defaultValue: '', required: true }],
+    steps: [{ name: 'type', target: 'title', text: '{{title}}' }],
+  })
   assert.equal((await workflow('workflowList'))[0].id, saved.id)
   await submit('run workflow Poster title')
   const parameter = $('#wfParamFields input')
   await parameter.fill('Green Valley', { timeout: 5000 })
   await $('#wfParamSubmit').click()
-  await page.waitForFunction(() => document.querySelector('#title').value === 'Green Valley', null, { timeout: 7000 })
-  await wait('done')
+  await wait('done', 7000)
   assert.doesNotMatch(await workflow('workflowExport', saved.id), /Blue Horizon|Green Valley/i)
   assert.equal((await workflow('workflowDelete', saved.id)).removed, true)
-  await $('#reset').click()
-  console.log('Desktop workflow recording, parameter prompt and canvas replay passed')
+  console.log('Desktop workflow recording, parameter prompt and replay passed')
   if (wav) {
     await $('#mic').click()
-    await wait('theme', 18000)
-    await $('#mic').click()
-    await wait('done')
+    await wait('done', 18000)
+    if ((await $('#mic').getAttribute('aria-pressed')) === 'true') await $('#mic').click()
     assert.equal(await $('#mic').getAttribute('aria-pressed'), 'false')
     await take('voice-result')
-    console.log('Audio fixture → microphone worklet → local ASR → theme passed')
-    await $('#reset').click()
-    await $('#mic').click()
-    await wait('theme', 18000)
-    await $('#mic').click()
-    await wait('done')
-    assert.equal(await $('#mic').getAttribute('aria-pressed'), 'false')
-    await $('#reset').click()
-    console.log('Reopened local ASR, second audio command passed')
+    console.log('Audio fixture → microphone worklet → local ASR passed')
   }
   if (process.env.SKYDIVE_TEST_SWITCH === '1') {
     // Inspect consent and switch twice without making any model request.
     await $('#config').click()
+    await $('#tabModels').click()
     await $('#mode').selectOption('alternate')
     assert.match(await $('#notice').innerText(), /screenshot|截图/)
-    await $('#apply').click()
-    assert.equal(await $('#model').innerText(), process.env.SKYDIVE_ALTERNATE_MODEL)
+    await $('#closeSettings').click()
     await $('#config').click()
+    await $('#tabModels').click()
     assert.equal(await $('#mode').inputValue(), 'alternate')
     await $('#mode').selectOption('vision')
     assert.match(await $('#notice').innerText(), /No images|不发送图片/)
-    await $('#apply').click()
-    assert.equal(await $('#model').innerText(), 'deepseek-v4.1-flash')
+    await $('#closeSettings').click()
     console.log('Model switching and per-mode screen consent passed')
-  }
-  if (process.env.SKYDIVE_TEST_MODEL === '1') {
-    await $('#config').click()
-    await $('#mode').selectOption('vision')
-    await $('#apply').click()
-    await page.waitForFunction(
-      () => !['Local', '本地模式'].includes(document.querySelector('#model').textContent),
-    )
-    assert.equal(await page.evaluate(() => document.body.classList.contains('desktop')), false)
-    const start = Date.now()
-    await submit('请点击画布工具栏里的“日落”配色，看到它被选中后直接说好。')
-    await wait('theme', 60000)
-    console.log('Model → selected sunset in', Date.now() - start, 'ms')
-    await wait('done', 60000)
-    await take('model-result')
-    console.log('Visual verification complete in', Date.now() - start, 'ms')
   }
   assert.deepEqual(errors, [])
 } catch (e) {

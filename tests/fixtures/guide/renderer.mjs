@@ -37,7 +37,7 @@ export async function guideRenderer({ locale = 'en', osLocale = locale, native =
   }
   const { lang, en, pick, t } = language
   const doc = createMockDocument()
-  for (const id of ['oneShotGuideSlot', 'oneShotToggle', 'studioGuideBtn', 'selectionPreview', 'prompt']) {
+  for (const id of ['oneShotGuideSlot', 'oneShotToggle', 'selectionPreview', 'prompt']) {
     const node = doc.createElement('div')
     node.id = id
     node.hidden = true
@@ -85,7 +85,7 @@ export async function guideRenderer({ locale = 'en', osLocale = locale, native =
     lang, slot, guide, ui, requests, calls, fx, deliver, find,
     call: (payload) => call('oneShotGuide', payload),
     button: (name) => find((node) => node.dataset.osgAction === name),
-    toggle: () => $('studioGuideBtn').onclick(),
+    toggle: () => $('oneShotToggle').onclick(),
     escape: () => handleEscape($, native, call, { preventDefault() {} }),
     tray: () => trayItems(guide, lang, lang),
     async settle() { await pending; deliver() },

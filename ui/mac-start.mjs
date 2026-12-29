@@ -1,8 +1,9 @@
-// Unified cross-platform 3-step startup wizard router shim.
-// Retires the separate 5-page macOS intro and standalone local mini-bar (#macIntro / #macBar / #macTools)
-// so macOS, Windows, and Linux share one 3-step wizard and one desktop floating control bar.
+// Unified cross-platform 3-step startup console router and non-sensitive saved
+// connection metadata helpers (actual credentials remain sealed in Keychain).
 
 export const ONBOARDING_DONE_KEY = 'skydive.onboarding.v5'
+export const PERM_CHECKED_KEY = 'skydive.permCheckedOnce'
+export const SAVED_CONN_META_KEY = 'skydive.savedConnectionMeta'
 
 export function isOnboardingDone(storage = globalThis.localStorage) {
   try {
@@ -15,18 +16,69 @@ export function isOnboardingDone(storage = globalThis.localStorage) {
 export function markOnboardingDone(storage = globalThis.localStorage) {
   try {
     storage?.setItem?.(ONBOARDING_DONE_KEY, 'done')
+    storage?.setItem?.(PERM_CHECKED_KEY, 'done')
   } catch {}
 }
 
-export function createMacStart({ call, show, getCaps }) {
+export function hasPermCheckedOnce(storage = globalThis.localStorage) {
+  try {
+    return storage?.getItem?.(PERM_CHECKED_KEY) === 'done' || isOnboardingDone(storage)
+  } catch {
+    return false
+  }
+}
+
+export function markPermCheckedOnce(storage = globalThis.localStorage) {
+  try {
+    storage?.setItem?.(PERM_CHECKED_KEY, 'done')
+  } catch {}
+}
+
+export function readSavedConnectionMeta(storage = globalThis.localStorage) {
+  try {
+    const raw = storage?.getItem?.(SAVED_CONN_META_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object') return null
+    const provider = typeof parsed.provider === 'string' ? parsed.provider.slice(0, 48) : ''
+    const model = typeof parsed.model === 'string' ? parsed.model.slice(0, 160) : ''
+    const label = typeof parsed.label === 'string' ? parsed.label.slice(0, 200) : ''
+    if (!label && !model && !provider) return null
+    return { provider, model, label }
+  } catch {
+    return null
+  }
+}
+
+export function writeSavedConnectionMeta(meta, storage = globalThis.localStorage) {
+  try {
+    if (!meta || typeof meta !== 'object') return
+    const provider = typeof meta.provider === 'string' ? meta.provider.trim().slice(0, 48) : ''
+    const model = typeof meta.model === 'string' ? meta.model.trim().slice(0, 160) : ''
+    const label = typeof meta.label === 'string' ? meta.label.trim().slice(0, 200) : ''
+    if (!label && !model && !provider) return
+    storage?.setItem?.(SAVED_CONN_META_KEY, JSON.stringify({ provider, model, label }))
+  } catch {}
+}
+
+export function clearSavedConnectionMeta(storage = globalThis.localStorage) {
+  try {
+    storage?.removeItem?.(SAVED_CONN_META_KEY)
+  } catch {}
+}
+
+export function createMacStart({ call, show }) {
   async function start(boot = false) {
     await call('macSurface', 'studio').catch(() => {})
-    if (boot && isOnboardingDone()) {
+    if (boot) {
       const access = await call('permissions').catch(() => null)
-      const missingPerm = access && (!access.accessibility || !access.screen)
-      if (!missingPerm) {
-        if (getCaps()?.defaultVisionSlot) show(true, 'desktop')
-        else show(false)
+      const missingPerm = !access || !access.accessibility || !access.screen
+      if (missingPerm) {
+        show(true, 'welcome')
+        return
+      }
+      if (hasPermCheckedOnce()) {
+        show(true, 'desktop')
         return
       }
     }

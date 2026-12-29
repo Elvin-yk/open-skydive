@@ -118,7 +118,7 @@ try {
   }
   if ((await boot()).standby) await $('launchBack').click()
   if (!mac) {
-    assert(await $('launchPractice').isVisible())
+    assert(await $('welcome').isVisible())
     assert(await $('launchKey').isHidden())
     await $('welcomeDesktop').click()
   }
@@ -270,29 +270,23 @@ try {
     assert.equal(await $('apiKey').getAttribute('type'), 'password')
     await $('closeSettings').click()
   }
-  await $('wizStepTab1').click()
   // Keep the real pointer stationary. A simulated mouse can snap back to
   // the OS pointer and correctly trigger takeover mid-command on macOS.
   await p.bringToFront()
   const before = await boot()
-  await $('launchDemo').evaluate((button) => button.click())
-  await p.waitForFunction(() => document.querySelector('#feedback').dataset.phase === 'done').catch(async (error) => {
-    throw Error('The offline demo did not finish: ' + await $('status').textContent(), { cause: error })
-  })
-  assert.equal(await $('title').inputValue(), 'Golden Hour')
-  assert.equal(await $('ink').locator('ellipse').count(), 1)
-  if (!(await $('studioToolsMenu').evaluate((d) => d.open))) {
-    await $('studioToolsMenu').locator('summary').click()
+  await p.evaluate(() => window.__openDockForTest())
+  if (!(await $('panelToolsMenu').evaluate((d) => d.open))) {
+    await $('panelToolsMenu').locator('summary').click()
   }
-  await $('studioGuideBtn').click()
+  await $('oneShotToggle').click()
   await p.locator('[data-osg-action="suggestWindow"]').evaluate((button) => button.click())
   assert.equal(await p.locator('[data-suggestion-id]').count(), 2)
   await p.locator('[data-osg-action="stop"]').click()
   assert(await $('oneShotGuideSlot').isHidden())
-  if (!(await $('studioToolsMenu').evaluate((d) => d.open))) {
-    await $('studioToolsMenu').locator('summary').click()
+  if (!(await $('panelToolsMenu').evaluate((d) => d.open))) {
+    await $('panelToolsMenu').locator('summary').click()
   }
-  await $('qaToggleBtn').click()
+  await $('deskQaBtn').click()
   await $('qaCapsuleMount').locator('[data-quick-action-id="starter-weekly-report"]').evaluate((button) => button.click())
   const fields = p.locator('#qaFillCardMount [data-qa-field]')
   await fields.first().waitFor({ state: 'attached' })
@@ -314,9 +308,6 @@ try {
     }
     await $('closeSettings').click()
   }
-  await $('connection').click()
-  assert.equal(await $('modelHelp').evaluate((node) => node.open), true)
-  await $('closeSettings').click()
   assert.equal(before.connection.source, 'default')
   await $('config').click()
   await $('tabModels').click()
@@ -386,7 +377,7 @@ try {
   assert.equal(await $('apiKey').inputValue(), '')
   assert(!(await readdir(profile)).includes('connection.json'))
   assert((await $('notice').innerText()).includes('example.invalid'))
-  await p.waitForFunction(() => document.querySelector('#model').innerText === 'example-vision')
+  await p.waitForFunction(() => document.querySelector('#mode').selectedOptions[0]?.textContent.includes('example-vision'))
   if (!(await $('modelHelp').evaluate((node) => node.open))) {
     await $('modelHelp').locator('summary').click()
   }
@@ -482,7 +473,7 @@ try {
     assert(await $('continuous').isChecked())
     await $('tabModels').click()
     await $('brain').selectOption('dual')
-    await p.waitForFunction(() => document.getElementById('model').textContent === 'deepseek-flash')
+    await p.waitForFunction(() => document.getElementById('mode').selectedOptions[0]?.textContent.includes('deepseek-flash'))
     const settings = (await boot()).settings
     assert.equal(settings.modelSlot, 'deepseek')
     assert.equal(settings.brain, 'dual')
@@ -654,8 +645,8 @@ try {
     await $('clearConnection').click()
     await p.waitForFunction(() => document.querySelector('#mode').value === 'local')
   }
-  await $('closeSettings').click()
-  await $('home').click()
+  await $('tabGeneral').click()
+  await $('reopenLaunch').click()
   await $('welcomeDesktop').click()
   // Test inline Custom Endpoint panel: changing endpoint clears key immediately, and Settings opens proxy.
   await $('launchCustom').click()

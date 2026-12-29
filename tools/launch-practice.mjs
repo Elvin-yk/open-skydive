@@ -1,14 +1,10 @@
-// Keep test launches in the practice canvas until the caller explicitly
-// configures a disposable desktop. Language changes can reload the renderer.
+// Switch headless test harnesses from the startup console to the command dock
+// without starting real OS screen capture.
 export async function openPractice(page) {
   await page.waitForSelector('body[data-ready=yes]')
-  if (await page.locator('body.standby').count()) await page.locator('#launchBack').click()
-  if (await page.locator('#launch').isVisible()) {
-    const direct = page.locator('#launchPractice:visible, #wizFinishPractice:visible').first()
-    if (!(await direct.isVisible()) && (await page.locator('#wizStepTab1').isVisible())) {
-      await page.locator('#wizStepTab1').click()
-    }
-    if (await direct.isVisible()) await direct.click()
-  }
+  await page.evaluate(async () => {
+    await window.sky?.call?.('openPractice')
+    window.__openDockForTest?.()
+  })
   await page.locator('#prompt').waitFor({ state: 'visible' })
 }

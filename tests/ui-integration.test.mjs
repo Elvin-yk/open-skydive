@@ -160,35 +160,26 @@ test(
       await page.waitForSelector('body[data-ready=yes]', { timeout: 5000 })
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
 
-      const openStudioTool = async (p, selector) => {
-        const menu = p.locator('#studioToolsMenu')
+      const openPanelTool = async (p, selector) => {
+        const menu = p.locator('#panelToolsMenu')
         if (!(await menu.evaluate((d) => d.open))) await menu.locator('summary').click()
         await p.locator(selector).click()
       }
 
-      // Unified interactive playground tabs (Poster / Music / Seats) + bilingual beat switches
-      await page.locator('#pgTabMusic').click()
-      assert.equal(await page.locator('#playgroundStudioHost').isVisible(), true)
-      assert.ok((await page.locator('#playgroundStudioHost').innerText()).includes('Drums 架子鼓'))
-      await page.locator('#pgTabSeats').click()
-      assert.equal(await page.locator('#playgroundStudioHost [data-seat="A4"]').isVisible(), true)
-      await page.locator('#pgTabPoster').click()
-      assert.equal(await page.locator('#stage').isVisible(), true)
+      // Legacy playground elements are completely absent
+      assert.equal(await page.locator('#launchArt').count(), 0)
+      assert.equal(await page.locator('.practice').count(), 0)
+      assert.equal(await page.locator('#pgTabPoster').count(), 0)
 
-      // Right slide-over Settings drawer + backdrop + reopen wizard trigger (launches offline demo in standalone)
+      // Right slide-over Settings drawer + backdrop + reopen wizard trigger
       await page.locator('#config').click()
       assert.equal(await page.locator('#settings').isVisible(), true)
       assert.equal(await page.locator('#drawerBackdrop').isVisible(), true)
       await page.locator('#reopenLaunch').click()
       assert.equal(await page.locator('#settings').isHidden(), true)
-      await page.waitForFunction(() => document.querySelector('#feedback').dataset.phase === 'done', null, {
-        timeout: 4000,
-      })
-      assert.ok(await page.locator('#ink > *').count())
-      assert.equal(await page.locator('#title').inputValue(), 'Golden Hour')
 
       // Toggle full panel <-> capsule (and verify external feedback/qa tail stay hidden in capsule mode)
-      await openStudioTool(page, '#studioCapsuleBtn')
+      await openPanelTool(page, '#narrowCapsule')
       assert.equal(await page.evaluate(() => document.body.dataset.shellMode), 'capsule')
       assert.equal(await page.locator('#panel').isHidden(), true)
       assert.equal(await page.locator('#feedback').isHidden(), true)
@@ -200,7 +191,7 @@ test(
       assert.equal(await page.locator('#panel').isVisible(), true)
 
       // Quick Actions fill-in card via Tools menu (starter action with slot or manager)
-      await openStudioTool(page, '#qaToggleBtn')
+      await openPanelTool(page, '#deskQaBtn')
       const qaChipCount = await page.locator('#qaCapsuleMount .qaChip').count()
       assert.ok(qaChipCount >= 1, 'Expected pinned quick action chips + manage chip')
       await page.locator('#qaCapsuleMount .qaChip').first().click()
@@ -262,7 +253,7 @@ test(
 
       // Opening a settings drawer from the keyboard should put focus on its summary.
       if (await page.locator('#qaCapsuleMount').isHidden()) {
-        await openStudioTool(page, '#qaToggleBtn')
+        await openPanelTool(page, '#deskQaBtn')
       }
       const manage = page.locator('#qaCapsuleMount [data-qa-manage]')
       await manage.focus()
@@ -273,8 +264,8 @@ test(
       assert.equal(await manage.evaluate(el => el === document.activeElement), true)
 
       // Experimental extensions (Document Tools & Calendar) are hidden by default until enabled in Settings -> Extensions
-      assert.equal(await page.locator('#studioDocsBtn').getAttribute('hidden'), '')
-      assert.equal(await page.locator('#studioCalendarBtn').getAttribute('hidden'), '')
+      assert.equal(await page.locator('#deskDocTools').getAttribute('hidden'), '')
+      assert.equal(await page.locator('#deskCalendar').getAttribute('hidden'), '')
       await page.locator('#config').click()
       await page.locator('#tabExtensions').click()
       await page.locator('#documentToolsDrawer > summary').click()
@@ -285,7 +276,7 @@ test(
       assert.equal(await page.locator('#settings').isHidden(), true)
 
       // Office Document Tools preview dialog
-      await openStudioTool(page, '#studioDocsBtn')
+      await openPanelTool(page, '#deskDocTools')
       await page.waitForSelector('#documentToolsDialog[open]', { timeout: 3000 })
       const runDocBtn = page.locator('#documentToolsDialog button', { hasText: /预览|运行|Run|Preview/ }).first()
       if (await runDocBtn.isVisible()) {
@@ -299,7 +290,7 @@ test(
       await page.locator('#documentToolsDialog').waitFor({ state: 'detached', timeout: 3000 })
 
       // Calendar draft preview dialog
-      await openStudioTool(page, '#studioCalendarBtn')
+      await openPanelTool(page, '#deskCalendar')
       await page.waitForSelector('dialog[open]', { timeout: 3000 })
       await page.locator('dialog[open] button[data-action="toggle-ics"]').click()
       await page.waitForFunction(() => document.querySelector('dialog[open]')?.innerText.includes('BEGIN:VCALENDAR'))
@@ -307,7 +298,7 @@ test(
       await page.locator('dialog[open]').waitFor({ state: 'detached', timeout: 3000 })
 
       // One-shot guide toggle
-      await openStudioTool(page, '#studioGuideBtn')
+      await openPanelTool(page, '#oneShotToggle')
       assert.equal(await page.locator('#oneShotGuideSlot').isVisible(), true)
       await page.keyboard.press('Escape')
       assert.equal(await page.locator('#oneShotGuideSlot').isHidden(), true)
@@ -330,7 +321,7 @@ test(
       assert.equal(await compact.locator('#tabExtensions').innerText(), 'Extensiones')
       assert.equal(await compact.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
       await compact.keyboard.press('Escape')
-      await openStudioTool(compact, '#studioCapsuleBtn')
+      await openPanelTool(compact, '#narrowCapsule')
       assert.equal(await compact.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
       assert.deepEqual(compactErrors, [])
       await compact.close()
@@ -443,7 +434,7 @@ test(
       await page.waitForSelector('body[data-ready=yes]', { timeout: 5000 })
 
       // Close launch welcome to interact with main dock
-      await page.locator('#launchPractice').click()
+      await page.evaluate(() => window.__openDockForTest())
 
       const offlineUpdate = page.locator('#importOfflineUpdateBtn')
       assert.equal(await offlineUpdate.getAttribute('hidden'), '')
@@ -476,8 +467,9 @@ test(
       assert.equal(await autoUpdate.isChecked(), false)
       assert.equal(await retry.getAttribute('hidden'), '')
 
-      // Open the existing isolated runner from the canvas without starting a run.
-      await page.locator('#openIsolatedPractice').click()
+      // Open the isolated runner from Settings -> Extensions.
+      await page.locator('#config').click()
+      await page.locator('#tabExtensions').click()
       const limit = page.locator('#isolatedActionLimit')
       assert.equal(await limit.inputValue(), '3')
       assert.ok(await limit.isVisible())
@@ -671,11 +663,11 @@ test('capsule controls follow the active input owner and paused turn in the desk
       try {
         await page.goto(origin + '/ui/index.html?lang=en-US')
         await page.waitForSelector('body[data-ready=yes]', { timeout: 5000 })
-        await page.locator('#launchPractice').click({ timeout: 5000 })
+        await page.evaluate(() => window.__openDockForTest())
         const enterCapsule = async () => {
-          const menu = page.locator('#studioToolsMenu')
+          const menu = page.locator('#panelToolsMenu')
           if (!(await menu.evaluate((d) => d.open))) await menu.locator('summary').click()
-          await page.locator('#studioCapsuleBtn').click({ timeout: 5000 })
+          await page.locator('#narrowCapsule').click({ timeout: 5000 })
         }
         page.__enterCapsule = enterCapsule
         await enterCapsule()
@@ -952,7 +944,7 @@ test(
       assert.deepEqual(shortcutCalls, [{ shortcuts: { globalPtt: 'Alt+Shift+V' }, globalPttEnabled: true }])
 
       // P2-1: Slow (>150ms) instant-apply configure keeps #settings drawer open and preserves unsent #prompt draft
-      await page.locator('#wizFinishPractice').click()
+      await page.evaluate(() => window.__openDockForTest())
       await page.locator('#prompt').fill('未发送的半截指令草稿')
       await page.evaluate(() => {
         window.__slowConfigureMs = 240
@@ -968,31 +960,169 @@ test(
       assert.equal(await page.locator('#settings').isVisible(), true)
       assert.equal(await page.locator('#prompt').inputValue(), '未发送的半截指令草稿')
 
-      // P3-1: Dark mode readable contrast on .sceneExampleChip and readonly inputs
+      // P3-1: Dark mode readable contrast on wizard cards, active tabs, and readonly inputs
       await page.locator('#appearanceBox summary').click()
       await page.locator('#themeSelect').selectOption('dark')
       await page.locator('#tabModels').click()
       const darkColors = await page.evaluate(() => {
         const parseRgb = (s) => (s.match(/\d+/g) || []).slice(0, 3).map(Number)
-        const chip = document.querySelector('.sceneExampleChip')
         const roInput = document.querySelector('#providerForm input[readonly]')
         const activePill = document.querySelector('#settingsPresetPills button[aria-pressed="true"]')
         const inactivePill = document.querySelector('#settingsPresetPills button[aria-pressed="false"]')
-        const activePgTab = document.querySelector('.pgTab[aria-selected="true"]')
+        const activeSettingsTab = document.querySelector('#settingsTabs [role="tab"][aria-selected="true"]')
         return {
-          chipText: parseRgb(getComputedStyle(chip).color),
-          chipBg: parseRgb(getComputedStyle(chip).backgroundColor),
           roText: parseRgb(getComputedStyle(roInput).color),
           roBg: parseRgb(getComputedStyle(roInput).backgroundColor),
           activePillBg: activePill ? parseRgb(getComputedStyle(activePill).backgroundColor) : null,
           inactivePillBg: inactivePill ? parseRgb(getComputedStyle(inactivePill).backgroundColor) : null,
-          activePgTabText: parseRgb(getComputedStyle(activePgTab).color),
+          activeTabText: parseRgb(getComputedStyle(activeSettingsTab).color),
         }
       })
-      assert.ok(darkColors.chipText[0] >= 180 && darkColors.chipBg[0] <= 45, `Low dark contrast on chip: ${JSON.stringify(darkColors)}`)
       assert.ok(darkColors.roBg[0] <= 45 && darkColors.roText[0] >= 120, `Readonly input stayed bright in dark mode: ${JSON.stringify(darkColors)}`)
       assert.notDeepEqual(darkColors.activePillBg, darkColors.inactivePillBg, 'Selected preset pill must retain distinct active highlight in dark mode')
-      assert.ok(darkColors.activePgTabText[0] >= 240, `Selected playground tab lost #f8fafc highlight: ${JSON.stringify(darkColors)}`)
+      assert.ok(darkColors.activeTabText[0] >= 240, `Selected settings tab lost #f8fafc highlight: ${JSON.stringify(darkColors)}`)
+
+      assert.deepEqual(errors, [])
+    } finally {
+      await page.close()
+    }
+  },
+)
+
+test(
+  'single-column setup wizard layout (1040x760), saved-model keychain unlock card, unreadable notice, and granted-permission cold-boot Step 2 routing',
+  { skip: !chromiumPath ? 'No local Chromium binary found' : false },
+  async (t) => {
+    const { chromium } = await import('playwright-core')
+    const server = startStaticUiServer()
+    t.after(() => server.close())
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const origin = `http://127.0.0.1:${server.address().port}`
+    const browser = await chromium.launch({ executablePath: chromiumPath })
+    t.after(() => browser.close())
+    const page = await browser.newPage({ viewport: { width: 1040, height: 760 }, locale: 'zh-CN' })
+    try {
+      const errors = []
+      page.on('pageerror', (e) => errors.push(e.message))
+
+      await page.addInitScript(() => {
+        localStorage.setItem('skydive.permCheckedOnce', 'done')
+        localStorage.setItem('skydive.savedConnectionMeta', JSON.stringify({ label: 'Google · gemini-helium' }))
+        window.__bootOverride = {
+          connection: { canPersist: true, source: 'locked', hasSaved: true },
+          defaultVisionSlot: null,
+        }
+        window.__perms = { accessibility: true, screen: true, microphone: 'granted' }
+        const rawOverride = sessionStorage.getItem('__bootOverride')
+        if (rawOverride) window.__bootOverride = JSON.parse(rawOverride)
+        const listeners = new Set()
+        window.sky = {
+          audio() {},
+          reply() {},
+          listen(fn) {
+            listeners.add(fn)
+            return () => listeners.delete(fn)
+          },
+          async call(op) {
+            if (op === 'boot') {
+              return {
+                platform: 'darwin',
+                macOnboarding: true,
+                voice: true,
+                speechPack: 'zh-en',
+                speechLanguage: 'zh',
+                speechPacks: [{ id: 'zh-en', installed: true, languages: ['zh', 'en'] }],
+                settings: { mode: 'local', desktop: false, speed: 'normal', guide: false },
+                displays: [{ id: '1', primary: true, bounds: { x: 0, y: 0, width: 1440, height: 900 }, scaleFactor: 2 }],
+                ...window.__bootOverride,
+              }
+            }
+            if (op === 'permissions') return window.__perms
+            if (op === 'appPolicyState') return { snapshot: { revision: 1, rules: [] } }
+            if (op === 'appPolicyApps' || op === 'listUpdateSources' || op === 'workflowList') return []
+            return { ok: true }
+          },
+        }
+      })
+
+      // 1. Cold boot with permissions checked & locked saved model lands directly on Step 2 (never playground, never stuck on Step 1)
+      await page.goto(origin + '/ui/index.html?lang=zh-CN')
+      await page.waitForSelector('body[data-ready=yes]', { timeout: 5000 })
+      assert.equal(await page.locator('#launch').isVisible(), true)
+      assert.equal(await page.locator('#launchDesktop').isVisible(), true)
+      assert.equal(await page.locator('#wizStepTab2').getAttribute('aria-current'), 'step')
+
+      // 2. Locked state shows exact saved model label, primary blue unlock button with white text, and bottom wizard nav bar
+      assert.equal(await page.locator('#launchModel').innerText(), 'Google · gemini-helium')
+      assert.equal(await page.locator('#launchLockedBadge').isVisible(), true)
+      assert.equal(await page.locator('#launchLockedHint').isVisible(), true)
+      assert.equal(await page.locator('#launchUnlock').isVisible(), true)
+      assert.equal(await page.locator('#launchScopeFooter').isVisible(), true)
+      assert.equal(await page.locator('#wizReadyBackToStep1').isVisible(), true)
+      assert.equal(await page.locator('#wizLockedSkipModel').isVisible(), true)
+      assert.equal(await page.locator('#wizStep2ToStep3').isVisible(), true)
+      const unlockColors = await page.evaluate(() => {
+        const cs = getComputedStyle(document.getElementById('launchUnlock'))
+        return { color: cs.color, bg: cs.backgroundColor }
+      })
+      assert.equal(unlockColors.color, 'rgb(255, 255, 255)')
+
+      // 3. Top-anchored step bar never jumps vertically across Steps 1, 2, 3, and Third-party Proxy fits 1040x760 with 1-line protocol bar
+      const step2BarY = await page.evaluate(() => document.getElementById('wizardSteps').getBoundingClientRect().top)
+      await page.locator('#wizStepTab1').click()
+      const step1Metrics = await page.evaluate(() => ({
+        barY: document.getElementById('wizardSteps').getBoundingClientRect().top,
+        recheckHidden: document.getElementById('wizRecheckPerm').hidden,
+        accBadgeHidden: document.getElementById('wizAccReqBadge').hidden,
+        micBadgeHidden: document.getElementById('wizMicOptBadge').hidden,
+      }))
+      assert.equal(Math.round(step1Metrics.barY), Math.round(step2BarY))
+      assert.equal(step1Metrics.recheckHidden, true)
+      assert.equal(step1Metrics.accBadgeHidden, true)
+      assert.equal(step1Metrics.micBadgeHidden, true)
+
+      await page.locator('#wizStepTab2').click()
+      await page.locator('#launchSwitchConnection').click()
+      await page.locator('#launchCustom').click()
+      const proxyMetrics = await page.evaluate(() => {
+        const card = document.querySelector('.launchContent').getBoundingClientRect()
+        const pills = [...document.querySelectorAll('#launchProtocolBar .protoPill')].map((el) => el.getBoundingClientRect())
+        const pillRowTops = new Set(pills.map((r) => Math.round(r.top)))
+        return {
+          cardTop: card.top,
+          cardBottom: card.bottom,
+          cardWidth: card.width,
+          vh: window.innerHeight,
+          scrollW: document.documentElement.scrollWidth,
+          innerW: window.innerWidth,
+          pillRows: pillRowTops.size,
+        }
+      })
+      assert.ok(proxyMetrics.cardWidth <= 761, `Expected single-column <=760px card, got ${proxyMetrics.cardWidth}`)
+      assert.ok(proxyMetrics.cardTop >= 54 && proxyMetrics.cardBottom <= proxyMetrics.vh, `Step 2 clipped in 1040x760: ${JSON.stringify(proxyMetrics)}`)
+      assert.equal(proxyMetrics.scrollW <= proxyMetrics.innerW, true)
+      assert.equal(proxyMetrics.pillRows, 1, 'Expected all 3 protocol pills on a single horizontal row')
+
+      await page.locator('#wizStepTab3').click()
+      const step3BarY = await page.evaluate(() => document.getElementById('wizardSteps').getBoundingClientRect().top)
+      assert.equal(Math.round(step3BarY), Math.round(step2BarY))
+
+      // 4. Unreadable encrypted record opens editing form directly with #launchUnreadableNotice visible
+      await page.evaluate(() => {
+        sessionStorage.setItem(
+          '__bootOverride',
+          JSON.stringify({
+            connection: { canPersist: true, source: 'default', unreadable: true, hasSaved: true },
+            defaultVisionSlot: null,
+          }),
+        )
+      })
+      await page.reload()
+      await page.waitForSelector('body[data-ready=yes]', { timeout: 5000 })
+      assert.equal(await page.locator('#launchDesktop').isVisible(), true)
+      assert.equal(await page.locator('#launchCredentials').isVisible(), true)
+      assert.equal(await page.locator('#launchUnreadableNotice').isVisible(), true)
 
       assert.deepEqual(errors, [])
     } finally {
