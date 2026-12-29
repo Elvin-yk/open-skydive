@@ -160,32 +160,47 @@ test(
       await page.waitForSelector('body[data-ready=yes]', { timeout: 5000 })
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
 
-      // The setup trial uses the real local planner and draws only on the practice canvas.
-      await page.locator('#config').click()
-      await page.locator('#setupJourneyBox summary').click()
-      await page.locator('[data-action="offline-trial"]').click()
-      await page.waitForSelector('#setupJourneyHost [data-step-tab="trial"][data-status="completed"]', { state: 'attached', timeout: 4000 })
-      assert.equal(await page.locator('#settings').isHidden(), true)
-      assert.ok(await page.locator('#ink > *').count())
+      const openStudioTool = async (p, selector) => {
+        const menu = p.locator('#studioToolsMenu')
+        if (!(await menu.evaluate((d) => d.open))) await menu.locator('summary').click()
+        await p.locator(selector).click()
+      }
 
-      // Offline practice demo still works
-      await page.locator('#runDemo').click()
+      // Unified interactive playground tabs (Poster / Music / Seats) + bilingual beat switches
+      await page.locator('#pgTabMusic').click()
+      assert.equal(await page.locator('#playgroundStudioHost').isVisible(), true)
+      assert.ok((await page.locator('#playgroundStudioHost').innerText()).includes('Drums 架子鼓'))
+      await page.locator('#pgTabSeats').click()
+      assert.equal(await page.locator('#playgroundStudioHost [data-seat="A4"]').isVisible(), true)
+      await page.locator('#pgTabPoster').click()
+      assert.equal(await page.locator('#stage').isVisible(), true)
+
+      // Right slide-over Settings drawer + backdrop + reopen wizard trigger (launches offline demo in standalone)
+      await page.locator('#config').click()
+      assert.equal(await page.locator('#settings').isVisible(), true)
+      assert.equal(await page.locator('#drawerBackdrop').isVisible(), true)
+      await page.locator('#reopenLaunch').click()
+      assert.equal(await page.locator('#settings').isHidden(), true)
       await page.waitForFunction(() => document.querySelector('#feedback').dataset.phase === 'done', null, {
         timeout: 4000,
       })
+      assert.ok(await page.locator('#ink > *').count())
       assert.equal(await page.locator('#title').inputValue(), 'Golden Hour')
 
-      // Toggle full panel <-> capsule
-      await page.locator('#studioCapsuleBtn').click()
+      // Toggle full panel <-> capsule (and verify external feedback/qa tail stay hidden in capsule mode)
+      await openStudioTool(page, '#studioCapsuleBtn')
       assert.equal(await page.evaluate(() => document.body.dataset.shellMode), 'capsule')
       assert.equal(await page.locator('#panel').isHidden(), true)
+      assert.equal(await page.locator('#feedback').isHidden(), true)
+      assert.equal(await page.locator('#qaCapsuleMount').isHidden(), true)
       assert.equal(await page.locator('.skydive-capsule-root').isVisible(), true)
       // Expand back to panel via capsule expand button
       await page.locator('.skydive-capsule-root .skydive-capsule-expand').click()
       assert.equal(await page.evaluate(() => document.body.dataset.shellMode), 'panel')
       assert.equal(await page.locator('#panel').isVisible(), true)
 
-      // Quick Actions fill-in card (starter action with slot or manager)
+      // Quick Actions fill-in card via Tools menu (starter action with slot or manager)
+      await openStudioTool(page, '#qaToggleBtn')
       const qaChipCount = await page.locator('#qaCapsuleMount .qaChip').count()
       assert.ok(qaChipCount >= 1, 'Expected pinned quick action chips + manage chip')
       await page.locator('#qaCapsuleMount .qaChip').first().click()
@@ -213,9 +228,12 @@ test(
       assert.equal(await page.locator('#tabPermissions').getAttribute('aria-selected'), 'true')
       assert.equal(await page.locator('#settingsPanelPermissions').isVisible(), true)
 
-      // Disabled / Excluded app policy interactive test
+      // Disabled / Excluded app policy interactive test (0-rule empty state folds behind toggle-form)
       assert.equal(await page.locator('#appPolicyMount .app-policy-root').isVisible(), true)
       assert.ok((await page.locator('#appPolicyMount').innerText()).includes('1Password'))
+      if (await page.locator('#appPolicyMount [data-action="toggle-form"]').isVisible()) {
+        await page.locator('#appPolicyMount [data-action="toggle-form"]').click()
+      }
       await page.locator('#appPolicyMount input[data-field="search"]').fill('Notes')
       const addRuleBtn = page.locator('#appPolicyMount button[type="submit"]')
       if (await addRuleBtn.isEnabled()) {
@@ -243,6 +261,9 @@ test(
       assert.equal(await page.locator('#settings').isHidden(), true)
 
       // Opening a settings drawer from the keyboard should put focus on its summary.
+      if (await page.locator('#qaCapsuleMount').isHidden()) {
+        await openStudioTool(page, '#qaToggleBtn')
+      }
       const manage = page.locator('#qaCapsuleMount [data-qa-manage]')
       await manage.focus()
       await page.keyboard.press('Enter')
@@ -251,8 +272,20 @@ test(
       await page.keyboard.press('Escape')
       assert.equal(await manage.evaluate(el => el === document.activeElement), true)
 
+      // Experimental extensions (Document Tools & Calendar) are hidden by default until enabled in Settings -> Extensions
+      assert.equal(await page.locator('#studioDocsBtn').getAttribute('hidden'), '')
+      assert.equal(await page.locator('#studioCalendarBtn').getAttribute('hidden'), '')
+      await page.locator('#config').click()
+      await page.locator('#tabExtensions').click()
+      await page.locator('#documentToolsDrawer > summary').click()
+      await page.locator('#enableDocToolsEntry').check()
+      await page.locator('#calendarToolsDrawer > summary').click()
+      await page.locator('#enableCalendarEntry').check()
+      await page.locator('#drawerBackdrop').click({ position: { x: 20, y: 20 } })
+      assert.equal(await page.locator('#settings').isHidden(), true)
+
       // Office Document Tools preview dialog
-      await page.locator('#studioDocsBtn').click()
+      await openStudioTool(page, '#studioDocsBtn')
       await page.waitForSelector('#documentToolsDialog[open]', { timeout: 3000 })
       const runDocBtn = page.locator('#documentToolsDialog button', { hasText: /预览|运行|Run|Preview/ }).first()
       if (await runDocBtn.isVisible()) {
@@ -266,7 +299,7 @@ test(
       await page.locator('#documentToolsDialog').waitFor({ state: 'detached', timeout: 3000 })
 
       // Calendar draft preview dialog
-      await page.locator('#studioCalendarBtn').click()
+      await openStudioTool(page, '#studioCalendarBtn')
       await page.waitForSelector('dialog[open]', { timeout: 3000 })
       await page.locator('dialog[open] button[data-action="toggle-ics"]').click()
       await page.waitForFunction(() => document.querySelector('dialog[open]')?.innerText.includes('BEGIN:VCALENDAR'))
@@ -274,7 +307,7 @@ test(
       await page.locator('dialog[open]').waitFor({ state: 'detached', timeout: 3000 })
 
       // One-shot guide toggle
-      await page.locator('#studioGuideBtn').click()
+      await openStudioTool(page, '#studioGuideBtn')
       assert.equal(await page.locator('#oneShotGuideSlot').isVisible(), true)
       await page.keyboard.press('Escape')
       assert.equal(await page.locator('#oneShotGuideSlot').isHidden(), true)
@@ -297,7 +330,7 @@ test(
       assert.equal(await compact.locator('#tabExtensions').innerText(), 'Extensiones')
       assert.equal(await compact.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
       await compact.keyboard.press('Escape')
-      await compact.locator('#studioCapsuleBtn').click()
+      await openStudioTool(compact, '#studioCapsuleBtn')
       assert.equal(await compact.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
       assert.deepEqual(compactErrors, [])
       await compact.close()
@@ -639,7 +672,13 @@ test('capsule controls follow the active input owner and paused turn in the desk
         await page.goto(origin + '/ui/index.html?lang=en-US')
         await page.waitForSelector('body[data-ready=yes]', { timeout: 5000 })
         await page.locator('#launchPractice').click({ timeout: 5000 })
-        await page.locator('#studioCapsuleBtn').click({ timeout: 5000 })
+        const enterCapsule = async () => {
+          const menu = page.locator('#studioToolsMenu')
+          if (!(await menu.evaluate((d) => d.open))) await menu.locator('summary').click()
+          await page.locator('#studioCapsuleBtn').click({ timeout: 5000 })
+        }
+        page.__enterCapsule = enterCapsule
+        await enterCapsule()
         assert.equal(await page.locator('#panel').isHidden(), true)
         const emit = (op, data) => page.evaluate(([op, data]) => window.__emit(op, data), [op, data])
         const calls = ops => page.evaluate(ops => window.__calls.filter(c => ops.includes(c.op)), ops)
@@ -759,7 +798,7 @@ test('capsule controls follow the active input owner and paused turn in the desk
         { op: 'liveContinue', data: { sessionId: 'fixture-session', turnId: 'turn-c', revision: 'Select Active instead' } },
       ])
       await clearCalls()
-      await page.locator('#studioCapsuleBtn').click({ timeout: 3000 })
+      await page.__enterCapsule()
       await revise.click({timeout: 3000})
       await page.locator('#prompt').fill('Revise: Replaced target')
       await emit('liveState', paused('turn-d'))
@@ -779,7 +818,7 @@ test('capsule controls follow the active input owner and paused turn in the desk
     await t.test('local revision opens the editor with the existing draft intact', () => withRenderer('toggle', async ({ page, emit, calls }) => {
       await page.locator('.skydive-capsule-expand').click()
       await page.locator('#prompt').fill('Use the Active tab')
-      await page.locator('#studioCapsuleBtn').click({ timeout: 3000 })
+      await page.__enterCapsule()
       await emit('state', { phase: 'paused', text: 'Paused', canRevise: true })
       await page.locator('.skydive-capsule-revise').click({ timeout: 3000 })
       assert.equal(await page.locator('#panel').isVisible(), true)

@@ -38,9 +38,15 @@ test('review workflow imports in practice without writing before confirmation', 
   const original = workflow('one', 'Original', 'Alpha')
   const replacement = workflow('one', 'Revised', 'Beta')
   const addition = workflow('two', 'New', 'Gamma')
+  const clickImportToggle = async () => {
+    if (!(await page.locator('#wfHeaderMore').evaluate(d => d.open))) {
+      await page.locator('#wfHeaderMore > summary').click()
+    }
+    await page.locator('#wfImportToggle').click()
+  }
   await write({ version: 1, workflows: [original] })
   await page.locator('#workflowsBtn').click()
-  await page.locator('#wfImportToggle').click()
+  await clickImportToggle()
   await area.fill(JSON.stringify([replacement, addition]))
   await submit.press('Enter')
   await review.waitFor()
@@ -66,7 +72,7 @@ test('review workflow imports in practice without writing before confirmation', 
   assert.deepEqual(saved.map(w => w.name), ['Original', 'New'])
   assert.equal(saved[0].steps[0].text, 'Alpha')
   assert.equal(await area.inputValue(), '')
-  await page.locator('#wfImportToggle').click()
+  await clickImportToggle()
   await area.fill(JSON.stringify(replacement))
   await submit.click()
   await choices.first().selectOption('replace')
@@ -81,7 +87,7 @@ test('review workflow imports in practice without writing before confirmation', 
   await submit.click()
   await page.locator('#wfListView').waitFor()
   assert.deepEqual((await read()).workflows.map(w => w.name), ['Changed elsewhere', 'New', 'Revised (2)'])
-  await page.locator('#wfImportToggle').click()
+  await clickImportToggle()
   await area.fill(JSON.stringify([addition, addition]))
   await submit.click()
   assert.ok(await page.locator('#wfError').isVisible())
@@ -93,7 +99,7 @@ test('review workflow imports in practice without writing before confirmation', 
   assert.equal(await area.inputValue(), '')
   await page.evaluate(k => localStorage.setItem(k, ''), key)
   await page.locator('#workflowsBtn').click()
-  await page.locator('#wfImportToggle').click()
+  await clickImportToggle()
   await area.fill(JSON.stringify(addition))
   await submit.click()
   await page.locator('#wfError').waitFor()
@@ -141,9 +147,18 @@ test('Portuguese native desktop restores the workflow panel and clears an uncomm
   const area = page.locator('#wfJsonArea')
   const review = page.locator('#wfReview')
   const submit = page.locator('#wfJsonImportSubmit')
+  const openPanelImport = async () => {
+    if (!(await page.locator('#panelToolsMenu').evaluate(d => d.open))) {
+      await page.locator('#panelToolsMenu > summary').click()
+    }
+    await page.locator('#panelWorkflows').click()
+    if (!(await page.locator('#wfHeaderMore').evaluate(d => d.open))) {
+      await page.locator('#wfHeaderMore > summary').click()
+    }
+    await page.locator('#wfImportToggle').click()
+  }
   assert.ok(await panel.isHidden())
-  await page.locator('#panelWorkflows').click()
-  await page.locator('#wfImportToggle').click()
+  await openPanelImport()
   assert.equal(await submit.textContent(), 'Revisar importação')
   await area.fill(JSON.stringify(workflow('native-one', 'Exemplo', 'Olá mundo')))
   await submit.click()
@@ -154,8 +169,7 @@ test('Portuguese native desktop restores the workflow panel and clears an uncomm
   assert.equal(await area.inputValue(), '')
   assert.equal(await review.locator('article').count(), 0)
   assert.equal(await page.evaluate(() => window.workflowCalls.filter(op => op === 'workflowImport').length), 0)
-  await page.locator('#panelWorkflows').click()
-  await page.locator('#wfImportToggle').click()
+  await openPanelImport()
   assert.ok(await area.isVisible())
   assert.equal(await area.inputValue(), '')
   assert.equal(await submit.textContent(), 'Revisar importação')

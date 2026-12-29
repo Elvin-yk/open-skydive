@@ -35,6 +35,9 @@ async function openExporter(t, count) {
     localStorage.setItem('skydive_workflows_v1', JSON.stringify({ version: 1, workflows }))
   }, count)
   await page.locator('#workflowsBtn').click()
+  if (!(await page.locator('#wfHeaderMore').evaluate(d => d.open))) {
+    await page.locator('#wfHeaderMore > summary').click()
+  }
   await page.locator('#wfExportAll').click()
   await page.locator('#wfJsonArea').waitFor()
   return page
@@ -101,7 +104,13 @@ test('Portuguese native desktop starts and resets export after workflow panel cl
   const panel = page.locator('#workflowsPanel')
   const area = page.locator('#wfJsonArea')
   assert.ok(await panel.isHidden())
+  if (!(await page.locator('#panelToolsMenu').evaluate(d => d.open))) {
+    await page.locator('#panelToolsMenu > summary').click()
+  }
   await page.locator('#panelWorkflows').click()
+  if (!(await page.locator('#wfHeaderMore').evaluate(d => d.open))) {
+    await page.locator('#wfHeaderMore > summary').click()
+  }
   await page.locator('#wfExportAll').click()
   await area.waitFor({ state: 'visible' })
   assert.equal(importWorkflowJson(await area.inputValue())[0].id, 'sample')

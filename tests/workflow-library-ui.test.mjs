@@ -110,6 +110,9 @@ test('find, select and export a subset without changing saved workflows', {
   } while (exported.length < large.length)
   assert.deepEqual(exported, large.map(w => w.id))
   await page.locator('#wfJsonClose').click()
+  if (!(await page.locator('#wfHeaderMore').evaluate(d => d.open))) {
+    await page.locator('#wfHeaderMore > summary').click()
+  }
   await page.locator('#wfImportToggle').click()
   assert.ok(await parts.isHidden())
   assert.equal(await page.locator('#wfJsonArea').inputValue(), '')

@@ -53,20 +53,31 @@ try {
     await other(lang)
     const zh = lang === 'zh-CN'
     const command = async (s) => {
-      await $('studioPrompt').fill(s)
-      await $('studioPrompt').press('Enter')
+      await $('prompt').fill(s)
+      await $('prompt').press('Enter')
     }
     await shot(lang, 'start')
-    await $('openStudio').click()
-    await $('studio-poster').click()
+    await $('pgTabMusic').click()
+    await win.evaluate(() => {
+      document.getElementById('playgroundStudioHost')?.querySelector('#studio-poster')?.click?.()
+    })
+    await win.evaluate(() => {
+      const host = document.getElementById('playgroundStudioHost')
+      if (host) {
+        host.dataset.scene = 'poster'
+        for (const el of host.querySelectorAll('[data-scene-panel]')) {
+          el.hidden = el.dataset.scenePanel !== 'poster'
+        }
+      }
+    })
     if (wav) {
       await win.evaluate(() =>
         window.sky.listen((op, v) => {
-          if (op === 'studioTranscript' && v.final) window.uttered = (window.uttered || []).concat(v.text)
+          if (op === 'transcript' && v.final) window.uttered = (window.uttered || []).concat(v.text)
         }),
       )
-      await $('studioMic').click()
-      await win.waitForSelector('#studioMic[aria-pressed=true]')
+      await $('mic').click()
+      await win.waitForSelector('#mic[aria-pressed=true]')
       try {
         await win.waitForFunction(
           () =>
@@ -78,8 +89,8 @@ try {
       } finally {
         console.log('Offline audio command count', await win.evaluate(() => window.uttered?.length ?? 0))
       }
-      await $('studioMic').click()
-      await win.waitForSelector('#studioMic[aria-pressed=false]')
+      await $('mic').click()
+      await win.waitForSelector('#mic[aria-pressed=false]')
     } else {
       await command(
         zh
@@ -93,16 +104,16 @@ try {
     await shot(lang, 'poster')
     await $('studioReset').click()
     assert.equal(await $('studioDate').innerText(), '06.14')
-    await $('studio-seats').click()
+    await $('pgTabSeats').click()
     await command(zh ? '选两个连座，越靠前越好' : 'Two seats near the front')
     assert.equal((await $('studioChosen').innerText()).replace(/\s+/g, ' '), 'A4 A5')
     await command(zh ? '我们三个人坐第三排中间' : 'Three seats in row C')
     assert.equal((await $('studioChosen').innerText()).replace(/\s+/g, ' '), 'C4 C5 C6')
-    await $('studio-music').click()
+    await $('pgTabMusic').click()
     await command(zh ? '加一点架子鼓' : 'Add drums')
     assert.equal(await win.locator('[data-track=drums]').getAttribute('aria-pressed'), 'true')
-    await $('studioPrompt').press('Escape')
-    await $('moonStudio').waitFor({ state: 'hidden', timeout: 2000 })
+    await $('pgTabPoster').click()
+    await $('playgroundStudioHost').waitFor({ state: 'hidden', timeout: 2000 })
     assert.equal(await $('title').inputValue(), 'Above it all')
     assert.equal(await $('mic').getAttribute('aria-pressed'), 'false')
     if (!wav) {

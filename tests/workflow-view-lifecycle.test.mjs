@@ -49,7 +49,22 @@ test('late native list and export responses cannot reopen or overwrite a newer w
   const older = [workflow('old', 'Anterior')]
   const all = exportWorkflowJson(saved)
   const single = exportWorkflowJson(saved[0])
-  const click = selector => page.locator(selector).click()
+  const click = async selector => {
+    if (selector === '#panelWorkflows' && !(await page.locator('#panelToolsMenu').evaluate(d => d.open))) {
+      await page.locator('#panelToolsMenu > summary').click()
+    }
+    if (['#wfExportAll', '#wfImportToggle'].includes(selector) && !(await page.locator('#wfHeaderMore').evaluate(d => d.open))) {
+      await page.locator('#wfHeaderMore > summary').click()
+    }
+    if (selector.includes('[data-wf-action=export]')) {
+      const card = selector.replace(/\s*\[data-wf-action=export\]$/, '')
+      const more = page.locator(`${card} .wfCardMore`)
+      if ((await more.count()) && !(await more.evaluate(d => d.open))) {
+        await more.locator('summary').click()
+      }
+    }
+    return page.locator(selector).click()
+  }
   const panel = page.locator('#workflowsPanel')
   const list = page.locator('#wfListView')
   const area = page.locator('#wfJsonArea')

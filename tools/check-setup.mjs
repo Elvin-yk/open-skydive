@@ -60,9 +60,12 @@ async function assertRememberToggle(page, expectedCapability) {
   if (expectedCapability !== undefined) assert.equal(connection.canPersist, expectedCapability)
   const persist = page.locator('#persist')
   assert.equal(await persist.isEnabled(), connection.canPersist)
-  assert.equal(await persist.isChecked(), false)
+  assert.equal(await persist.isChecked(), Boolean(connection.canPersist))
   // Changing the remember choice must not invalidate the explicitly confirmed endpoint.
   if (connection.canPersist) {
+    await persist.uncheck()
+    assert(await page.locator('#testConnection').isEnabled())
+    assert(await page.locator('#saveConnection').isEnabled())
     await persist.check()
     assert(await page.locator('#testConnection').isEnabled())
     assert(await page.locator('#saveConnection').isEnabled())
@@ -93,56 +96,45 @@ try {
   assert(await $('launch').isVisible())
   const mac = process.platform === 'darwin'
   if (mac) {
-    assert(await $('macIntro').isVisible())
-    assert(await $('welcome').isHidden())
+    assert(await $('welcome').isVisible())
+    assert.equal(await $('wizStepTab1').getAttribute('aria-current'), 'step')
     await app.evaluate(({ systemPreferences }) => {
       systemPreferences.isTrustedAccessibilityClient = () => globalThis.granted === true
       systemPreferences.getMediaAccessStatus = (kind) =>
         kind === 'screen' && globalThis.granted ? 'granted' : 'not-determined'
       systemPreferences.askForMediaAccess = () => { throw Error('Unexpected microphone request') }
     })
-    await $('macNext').click()
-    await $('macAccess').waitFor()
-    assert(await $('macNext').isDisabled())
+    await $('wizRecheckPerm').click()
+    assert.equal(await $('wizAccBtn').getAttribute('data-ready'), 'no')
+    assert.equal(await $('wizScreenBtn').getAttribute('data-ready'), 'no')
     await p.reload()
-    await $('macAccess').waitFor()
+    await p.waitForSelector('body[data-ready=yes]')
     await app.evaluate(() => { globalThis.granted = true })
-    await $('macCheck').click()
-    await $('macNext').click()
-    await $('macMicPermission').waitFor()
-    await $('macNext').click()
-    assert(await $('macKeys').isVisible())
-    await $('macNext').click()
-    await $('macNext').click()
-    await app.evaluate(({ app }) => app.emit('activate'))
-    await $('macText').waitFor()
-    assert.equal((await boot()).settings.desktop, false)
-    await $('macModels').click()
-    assert(await $('launchCredentials').isHidden())
-    assert(await $('launchCodexPanel').isHidden())
-    await $('launchApiKey').click()
+    await $('wizRecheckPerm').click()
+    await p.waitForFunction(() => document.getElementById('wizAccBtn')?.dataset.ready === 'yes')
+    assert.equal(await $('wizScreenBtn').getAttribute('data-ready'), 'yes')
+    await $('welcomeDesktop').click()
+    assert.equal(await $('wizStepTab2').getAttribute('aria-current'), 'step')
   }
   if ((await boot()).standby) await $('launchBack').click()
   if (!mac) {
-    assert(await $('launchDemo').isVisible())
+    assert(await $('launchPractice').isVisible())
     assert(await $('launchKey').isHidden())
     await $('welcomeDesktop').click()
   }
-  for (const id of ['launchCodex', 'launchApiKey', 'launchLocal', 'launchCustom'])
+  for (const id of ['launchApiKey', 'launchCodex'])
     assert(await $(id).isVisible())
   assert.equal(await $('launchApiKey').getAttribute('aria-pressed'), 'true')
-  for (const id of ['launchOpenAI', 'launchDeepSeek', 'launchGemini', 'launchNvidia', 'launchAnthropic', 'launchOpenRouter'])
+  for (const id of ['launchOpenAI', 'launchAnthropic', 'launchGemini', 'launchDeepSeek', 'launchKimi', 'launchGlm', 'launchDoubao', 'launchOpenRouter', 'launchLocal', 'launchLmStudio', 'launchCustom'])
     assert(await $(id).isVisible())
   assert.match(await $('launchTestNote').innerText(), /兼容性测试通过只表示能处理测试请求|only means the model handled the test request/)
-  assert.equal(await $('brainSingle').getAttribute('aria-pressed'), 'true')
-  assert.equal(await $('launchPrelocate').isChecked(), false)
   if (!(await boot()).defaultVisionSlot) {
     assert(await $('launchKey').isVisible())
     assert.equal(await $('launchOpenAI').getAttribute('aria-pressed'), 'true')
-    assert.match(await $('launchKeyHint').innerText(), /gpt-6\.1-terra/)
-    assert.match(await $('launchDisclosure').innerText(), /OpenAI/)
+    assert.equal(await $('launchModelId').inputValue(), 'gpt-6.1-terra')
+    assert.equal(await $('launchBaseUrl').inputValue(), 'https://api.openai.com/v1/responses')
     assert.equal(await $('launchKey').getAttribute('type'), 'password')
-    assert(await $('launchStart').isDisabled())
+    assert(await $('launchSaveApiKey').isDisabled())
     assert(await $('launchTest').isDisabled())
     await app.evaluate(({ shell }) => {
       globalThis.testOriginalFetch = globalThis.fetch
@@ -187,7 +179,7 @@ try {
       assert.match(await $('launchKeyDetect').innerText(), /api\.openai\.com/)
       assert.match(await $('launchKeyDetect').innerText(), /api\.deepseek\.com/)
       assert(await $('launchTest').isDisabled())
-      assert(await $('launchStart').isDisabled())
+      assert(await $('launchSaveApiKey').isDisabled())
       assert.equal(await app.evaluate(() => globalThis.testFetchCount), 0)
       await $('launchKeyDetect').locator('button', { hasText: 'OpenAI' }).click()
       assert(await $('launchTest').isEnabled())
@@ -195,7 +187,7 @@ try {
       await $('launchKey').fill('sk-second-ambiguous-key')
       assert(await $('launchKeyDetect').isVisible())
       assert(await $('launchTest').isDisabled())
-      assert(await $('launchStart').isDisabled())
+      assert(await $('launchSaveApiKey').isDisabled())
       assert.equal(await app.evaluate(() => globalThis.testFetchCount), 0)
       await $('launchKey').fill('sk-ambiguous-test-key')
       await $('launchKeyDetect').locator('button', { hasText: 'OpenAI' }).click()
@@ -208,8 +200,7 @@ try {
       const countBeforeNvidia = await app.evaluate(() => globalThis.testFetchCount)
       await $('launchKeyDetect').locator('button', { hasText: 'NVIDIA' }).click()
       assert.equal(await $('launchNvidia').getAttribute('aria-pressed'), 'true')
-      assert.match(await $('launchKeyHint').innerText(), /integrate\.api\.nvidia\.com/)
-      assert.match(await $('launchDisclosure').innerText(), /NVIDIA NIM/)
+      assert.equal(await $('launchBaseUrl').inputValue(), 'https://integrate.api.nvidia.com/v1/chat/completions')
       assert(await $('launchTest').isEnabled())
       assert.equal(await app.evaluate(() => globalThis.testFetchCount), countBeforeNvidia)
       await $('launchOpenAI').click()
@@ -223,18 +214,19 @@ try {
       assert.equal(await app.evaluate(() => globalThis.testFetchCount), countBeforeGemini)
       await $('launchKeyDetect').locator('button', { hasText: 'Gemini' }).click()
       assert.equal(await $('launchGemini').getAttribute('aria-pressed'), 'true')
-      assert.match(await $('launchKeyHint').innerText(), /gemini-helium/)
+      assert.equal(await $('launchModelId').inputValue(), 'gemini-helium')
       await $('launchPresets').getByText('gemini-4-carbon').click()
       await $('launchCreateKey').click()
       assert.equal(await app.evaluate(() => globalThis.testKeyUrl), 'https://aistudio.google.com/apikey')
       await $('launchTest').click()
       await p.waitForFunction(() => !document.querySelector('#launchTest').disabled)
       assert.match(await $('launchTestResult').innerText(), /图片测试通过|Image test passed/)
+      await $('launchPresets').getByText('Custom').click()
       await $('launchModelId').fill('my-gemini-model')
       assert(await $('launchTestResult').isHidden())
-      assert.match(await $('launchKeyHint').innerText(), /my-gemini-model/)
+      assert.equal(await $('launchModelId').inputValue(), 'my-gemini-model')
       await $('launchOpenAI').click()
-      assert.equal(await $('launchModelId').inputValue(), '')
+      assert.equal(await $('launchModelId').inputValue(), 'gpt-6.1-terra')
       assert.equal(await $('launchKey').inputValue(), '')
       await $('launchKey').fill('local-openai-only')
       await $('launchTest').click()
@@ -272,32 +264,35 @@ try {
     assert.equal(await $('launchKey').inputValue(), '')
     await $('launchSettings').click()
     assert.equal(await $('provider').inputValue(), 'openai')
-    assert(await $('openaiModel').isVisible())
-    assert.equal(await $('openaiModel').inputValue(), 'gpt-6.1-terra')
+    assert.equal(await $('modelId').inputValue(), 'gpt-6.1-terra')
+    assert.equal(await $('modelId').isEditable(), false)
     assert(await $('createProviderKey').isVisible())
     assert.equal(await $('apiKey').getAttribute('type'), 'password')
-    assert(await $('modelId').isHidden())
     await $('closeSettings').click()
   }
-  await $('launchBack').click()
-  if (mac) await $('macMenu').click()
+  await $('wizStepTab1').click()
   // Keep the real pointer stationary. A simulated mouse can snap back to
   // the OS pointer and correctly trigger takeover mid-command on macOS.
   await p.bringToFront()
   const before = await boot()
-  await $(mac ? 'macExample' : 'launchDemo').evaluate((button) => button.click())
+  await $('launchDemo').evaluate((button) => button.click())
   await p.waitForFunction(() => document.querySelector('#feedback').dataset.phase === 'done').catch(async (error) => {
     throw Error('The offline demo did not finish: ' + await $('status').textContent(), { cause: error })
   })
   assert.equal(await $('title').inputValue(), 'Golden Hour')
   assert.equal(await $('ink').locator('ellipse').count(), 1)
-  await p.locator('[data-step-tab="permissions"]').evaluate((button) => button.click())
-  assert(await p.locator(`[data-perm="${mac ? 'screen' : 'display'}"]`).count())
-  await $('studioGuideBtn').evaluate((button) => button.click())
+  if (!(await $('studioToolsMenu').evaluate((d) => d.open))) {
+    await $('studioToolsMenu').locator('summary').click()
+  }
+  await $('studioGuideBtn').click()
   await p.locator('[data-osg-action="suggestWindow"]').evaluate((button) => button.click())
   assert.equal(await p.locator('[data-suggestion-id]').count(), 2)
   await p.locator('[data-osg-action="stop"]').click()
   assert(await $('oneShotGuideSlot').isHidden())
+  if (!(await $('studioToolsMenu').evaluate((d) => d.open))) {
+    await $('studioToolsMenu').locator('summary').click()
+  }
+  await $('qaToggleBtn').click()
   await $('qaCapsuleMount').locator('[data-quick-action-id="starter-weekly-report"]').evaluate((button) => button.click())
   const fields = p.locator('#qaFillCardMount [data-qa-field]')
   await fields.first().waitFor({ state: 'attached' })
@@ -309,15 +304,9 @@ try {
   assert.match(await p.locator('#qaFillCardMount .qaError').textContent(), /Connect a model/)
   assert.equal(await fields.first().inputValue(), 'Draft')
   await p.locator('[data-qa-cancel]').evaluate((button) => button.click())
-  await $('guideDesktop').click()
-  assert.equal(await $('mode').inputValue(), 'local')
-  assert.equal(await $('guide').isChecked(), true)
-  assert.equal(await $('target').inputValue(), 'desktop')
-  assert.equal((await boot()).settings.desktop, false)
-  await $('closeSettings').click()
   if (!before.voice) {
-    assert(await $('setupVoice').isVisible())
-    await $('setupVoice').click()
+    await $('config').click()
+    await $('tabGeneral').click()
     assert(await $('voiceBox').isVisible())
     if (before.canInstallVoice) {
       assert(await $('downloadVoice').isEnabled())
@@ -330,16 +319,22 @@ try {
   await $('closeSettings').click()
   assert.equal(before.connection.source, 'default')
   await $('config').click()
-  await $('modelHelp').locator('summary').click()
+  await $('tabModels').click()
+  if (!(await $('modelHelp').evaluate((node) => node.open))) {
+    await $('modelHelp').locator('summary').click()
+  }
   await $('provider').selectOption('ollama')
   assert.match(await $('testNote').innerText(), /内网 IP|private IP/)
   assert.match(await $('testNote').innerText(), /明文传输|unencrypted/)
   await $('provider').selectOption('proxy')
   const demo = 'local-test-value-000'
-  assert.equal(await $('apiProtocol').inputValue(), 'responses')
+  assert.equal(await $('apiProtocol').inputValue(), 'chat')
+  await $('apiProtocol').selectOption('responses')
+  await $('settingsPresetPills').getByText('Custom').click()
   await $('modelId').fill('deepseek-v4.1-flash')
   await $('baseUrl').fill('http://not-local.invalid')
   await $('apiKey').fill(demo)
+  if (await $('persist').isChecked()) await $('persist').uncheck()
   await $('testConnection').click()
   await $('connectionError').waitFor()
   assert.equal((await boot()).connection.source, 'default')
@@ -362,7 +357,7 @@ try {
     await $('testConnection').click()
     await p.waitForFunction(() => !document.querySelector('#testConnection').disabled)
     assert(await $('testResult').isVisible())
-    assert.match(await $('testResult').innerText(), /主模型已回复|primary model replied/)
+    assert.match(await $('testResult').innerText(), /主模型已回复|primary model replied|图片测试通过|Image test passed/)
     assert.equal(await $('apiKey').inputValue(), demo)
     assert.equal((await boot()).connection.source, 'default')
     assert.equal((await boot()).mode, 'local')
@@ -380,22 +375,21 @@ try {
     await $('settings').screenshot({ path: join(process.env.SKYDIVE_SCREENSHOTS, 'setup.png') })
   }
   await $('apiKey').fill(demo)
+  if (await $('persist').isChecked()) await $('persist').uncheck()
   await $('saveConnection').click()
   await p.waitForFunction(() => document.getElementById('mode').value === 'alternate')
   const after = await boot()
   assert.equal(after.connection.source, 'session')
-  assert.equal(after.mode, 'local')
   assert(!JSON.stringify(after).includes(demo))
   assert.equal(after.alternate.model, 'example-vision')
   assert.equal(after.defaultVisionSlot, 'alternate')
   assert.equal(await $('apiKey').inputValue(), '')
   assert(!(await readdir(profile)).includes('connection.json'))
-  await $('mode').selectOption('alternate')
   assert((await $('notice').innerText()).includes('example.invalid'))
-  await $('apply').click()
   await p.waitForFunction(() => document.querySelector('#model').innerText === 'example-vision')
-  await $('config').click()
-  await $('modelHelp').locator('summary').click()
+  if (!(await $('modelHelp').evaluate((node) => node.open))) {
+    await $('modelHelp').locator('summary').click()
+  }
   assert.match(await $('clearConnection').innerText(), /清除临时连接|Clear temporary connection/i)
   await $('clearConnection').click()
   await p.waitForFunction(() => document.querySelector('#mode').value === 'local')
@@ -405,10 +399,12 @@ try {
   assert.equal(before.model, afterClear.model)
   assert.equal(before.vision, afterClear.vision)
   {
-    await $('modelHelp').locator('summary').click()
+    if (!(await $('modelHelp').evaluate((node) => node.open))) {
+      await $('modelHelp').locator('summary').click()
+    }
     await $('provider').selectOption('openai')
-    await $('openaiModel').selectOption('')
-    assert(await $('modelId').isVisible())
+    await $('settingsPresetPills').getByText('Custom').click()
+    assert(await $('modelId').isEditable())
     await $('modelId').fill('example-vision')
     await $('apiKey').fill(demo)
     await app.evaluate(() => {
@@ -429,19 +425,19 @@ try {
       await $('testConnection').click()
       await p.waitForFunction(() => document.querySelector('#testResult').dataset.error === 'yes')
       assert.match(await $('testResult').innerText(), /模型不存在|model is unavailable/)
-      await $('openaiModel').selectOption('gpt-6-luna')
-      assert(await $('modelId').isHidden())
+      await $('settingsPresetPills').getByText('gpt-6-luna').click()
+      assert.equal(await $('modelId').isEditable(), false)
       assert(await $('testResult').isHidden())
       assert.equal(await $('apiKey').inputValue(), demo)
       await $('testConnection').click()
       await p.waitForFunction(() => !document.querySelector('#testConnection').disabled)
       assert.match(await $('testResult').innerText(), /图片测试通过|Image test passed/)
       assert.equal((await boot()).connection.source, 'default')
+      if (await $('persist').isChecked()) await $('persist').uncheck()
       await $('saveConnection').click()
       await p.waitForFunction(() => document.getElementById('mode').value === 'vision')
       const state = await boot()
       assert.equal(state.connection.source, 'session')
-      assert.equal(state.mode, 'local')
       assert.equal(state.model, 'gpt-6-luna')
       assert(!JSON.stringify(state).includes(demo))
       assert.equal(await $('apiKey').inputValue(), '')
@@ -452,50 +448,62 @@ try {
         delete globalThis.testOriginalFetch
       })
     }
-    await $('modelHelp').locator('summary').click()
+    if (!(await $('modelHelp').evaluate((node) => node.open))) {
+      await $('modelHelp').locator('summary').click()
+    }
     await $('clearConnection').click()
     await p.waitForFunction(() => document.querySelector('#mode').value === 'local')
   }
   {
     const provider = 'deepseek',
       model = 'deepseek-flash'
-    await $('modelHelp').locator('summary').click()
+    if (!(await $('modelHelp').evaluate((node) => node.open))) {
+      await $('modelHelp').locator('summary').click()
+    }
     await $('provider').selectOption(provider)
     assert.equal(await $('modelId').inputValue(), model)
     assert.equal(await $('modelId').isEditable(), false)
-    assert.equal(await $('baseUrl').isVisible(), false)
+    assert.equal(await $('baseUrl').isEditable(), false)
     await $('apiKey').fill(demo)
+    if (await $('persist').isChecked()) await $('persist').uncheck()
     await $('saveConnection').click()
     await p.waitForFunction((k) => document.getElementById('mode').value === k, provider)
     const state = await boot()
-    assert.equal(state.mode, 'local')
     assert.equal(state[provider].model, model)
     assert(!JSON.stringify(state).includes(demo))
     assert.equal(await $('apiKey').inputValue(), '')
     assert((await $('notice').innerText()).includes('api.deepseek.com'))
+    await $('tabGeneral').click()
+    if (!(await $('advanced').evaluate((node) => node.open))) {
+      await $('advanced').locator('summary').click()
+    }
     assert.equal(await $('speed').inputValue(), 'fast')
     assert(await $('incremental').isChecked())
     assert(await $('continuous').isChecked())
+    await $('tabModels').click()
     await $('brain').selectOption('dual')
-    await $('apply').click()
     await p.waitForFunction(() => document.getElementById('model').textContent === 'deepseek-flash')
     const settings = (await boot()).settings
     assert.equal(settings.modelSlot, 'deepseek')
     assert.equal(settings.brain, 'dual')
     assert.equal(settings.continuous, true)
-    await $('config').click()
-    await $('modelHelp').locator('summary').click()
+    if (!(await $('modelHelp').evaluate((node) => node.open))) {
+      await $('modelHelp').locator('summary').click()
+    }
     await $('clearConnection').click()
     await p.waitForFunction(() => document.querySelector('#mode').value === 'local')
   }
   {
     // Gemini Settings save -> disclosure -> switch to local Ollama (pure local + dual remote warning) -> clear.
-    await $('modelHelp').locator('summary').click()
+    if (!(await $('modelHelp').evaluate((node) => node.open))) {
+      await $('modelHelp').locator('summary').click()
+    }
     await $('provider').selectOption('gemini')
     assert.equal(await $('modelId').inputValue(), 'gemini-helium')
-    assert.equal(await $('baseUrl').isVisible(), false)
+    assert.equal(await $('baseUrl').isEditable(), false)
     await $('apiKey').fill('AIzaSettingsGeminiTest99')
     assert(await $('providerKeyDetect').isVisible())
+    if (await $('persist').isChecked()) await $('persist').uncheck()
     await $('saveConnection').click()
     await p.waitForFunction(() => document.getElementById('mode').value === 'gemini')
     const gemState = await boot()
@@ -504,9 +512,12 @@ try {
     assert(!JSON.stringify(gemState).includes('AIzaSettingsGeminiTest99'))
     assert.equal(await $('apiKey').inputValue(), '')
     assert.match(await $('notice').innerText(), /generativelanguage\.googleapis\.com/)
-    await $('modelHelp').locator('summary').click()
+    if (!(await $('modelHelp').evaluate((node) => node.open))) {
+      await $('modelHelp').locator('summary').click()
+    }
     // Proxy sk- confirmation requires a valid non-empty baseUrl, survives model/persist edits, and resets on key replacement.
     await $('provider').selectOption('proxy')
+    await $('settingsPresetPills').getByText('Custom').click()
     await $('modelId').fill('custom-vision')
     await $('apiKey').fill('sk-proxy-first-key')
     assert(await $('providerKeyDetect').isVisible())
@@ -595,6 +606,7 @@ try {
         provider: 'ollama', baseUrl: 'http://127.0.0.1:11434/v1', token: '', model,
       }), model)
       assert.match((await remoteSave('qwen2.5vl:7b')).error, /image before saving/)
+      await $('settingsPresetPills').getByText('Custom').click()
       await $('modelId').fill('text-only')
       await testLocal()
       assert(await $('saveConnection').isDisabled())
@@ -620,6 +632,7 @@ try {
         delete globalThis.localProbes
       })
     }
+    if (await $('persist').isChecked()) await $('persist').uncheck()
     await $('saveConnection').click()
     await p.waitForFunction(() => document.getElementById('mode').value === 'chat')
     const localState = await boot()
@@ -635,59 +648,53 @@ try {
     if (localState.fastDecider) {
       assert.match(await $('notice').innerText(), /远端核验|remote verifier/)
     }
-    await $('modelHelp').locator('summary').click()
+    if (!(await $('modelHelp').evaluate((node) => node.open))) {
+      await $('modelHelp').locator('summary').click()
+    }
     await $('clearConnection').click()
     await p.waitForFunction(() => document.querySelector('#mode').value === 'local')
   }
   await $('closeSettings').click()
   await $('home').click()
-  if (mac) {
-    await $('launchBack').click()
-    await $('macModels').click()
-  } else await $('welcomeDesktop').click()
-  // Test inline Custom Endpoint panel: changing endpoint clears key immediately, and More opens Settings proxy.
+  await $('welcomeDesktop').click()
+  // Test inline Custom Endpoint panel: changing endpoint clears key immediately, and Settings opens proxy.
   await $('launchCustom').click()
-  assert(await $('launchCustomPanel').isVisible())
-  assert(await $('launchCustomBaseUrl').evaluate((node) => node === document.activeElement))
-  await $('launchCustomBaseUrl').fill('https://first.invalid/v1')
-  await $('launchCustomKey').fill('sk-custom-first-key')
-  assert(await $('launchCustomKeyDetect').isVisible())
-  assert(await $('launchCustomTest').isDisabled())
-  await $('launchCustomBaseUrl').fill('https://second.invalid/v1')
-  assert.equal(await $('launchCustomKey').inputValue(), '')
+  assert(await $('launchCredentials').isVisible())
+  assert(await $('launchBaseUrl').evaluate((node) => node === document.activeElement))
+  await $('launchBaseUrl').fill('https://first.invalid/v1/chat/completions')
+  await $('launchKey').fill('sk-custom-first-key')
+  assert(await $('launchKeyDetect').isVisible())
+  assert(await $('launchTest').isDisabled())
+  await $('launchBaseUrl').fill('https://second.invalid/v1/chat/completions')
+  assert.equal(await $('launchKey').inputValue(), '')
   // Pasting an nvapi- key in Custom Endpoint must recognize NVIDIA NIM and offer one-click switch to official provider.
-  await $('launchCustomKey').fill('nvapi-custom-switch-test')
-  assert(await $('launchCustomKeyDetect').isVisible())
-  assert.match(await $('launchCustomKeyDetect').innerText(), /integrate\.api\.nvidia\.com/)
-  assert(await $('launchCustomTest').isDisabled())
-  assert(await $('launchCustomApply').isDisabled())
-  await $('launchCustomKeyDetect').locator('button', { hasText: 'NVIDIA' }).click()
+  await $('launchKey').fill('nvapi-custom-switch-test')
+  assert(await $('launchKeyDetect').isVisible())
+  assert.match(await $('launchKeyDetect').innerText(), /integrate\.api\.nvidia\.com/)
+  assert(await $('launchTest').isDisabled())
+  assert(await $('launchSaveApiKey').isDisabled())
+  await $('launchKeyDetect').locator('button', { hasText: 'NVIDIA' }).click()
   assert(await $('launchCredentials').isVisible())
   assert.equal(await $('launchApiKey').getAttribute('aria-pressed'), 'true')
   assert.equal(await $('launchNvidia').getAttribute('aria-pressed'), 'true')
   assert.equal(await $('launchKey').inputValue(), 'nvapi-custom-switch-test')
-  assert.equal(await $('launchCustomKey').inputValue(), '')
-  assert.match(await $('launchKeyHint').innerText(), /integrate\.api\.nvidia\.com/)
+  assert.equal(await $('launchBaseUrl').inputValue(), 'https://integrate.api.nvidia.com/v1/chat/completions')
   await $('launchCustom').click()
   assert.equal(await $('launchKey').inputValue(), '')
-  // The fallback opens the built-in trial and can return to connection setup.
-  await $('launchLocal').click()
-  assert(await $('launchLocalPanel').isVisible())
-  assert(await $('launchFallbackTrial').isVisible())
-  assert(await $('launchReselectIntent').isVisible())
-  await $('launchFallbackTrial').click()
+  // The keyless trial can open from Step 1 and return to connection setup.
+  await $('wizStepTab1').click()
+  await $('welcomeTrial').click()
   await $('launchTrial').waitFor()
   await $('trialConnectModel').click()
   await $('launchDesktop').waitFor()
   await $('launchCustom').click()
-  await $('launchCustomMore').click()
+  await $('launchSettings').click()
   assert.equal(await $('provider').inputValue(), 'proxy')
-  assert(await $('baseUrl').evaluate((node) => node === document.activeElement))
-  assert(await $('openaiModel').isHidden())
   await $('apiProtocol').selectOption('chat')
-  assert.match(await $('testNote').innerText(), /明文传输|unencrypted/)
+  assert.match(await $('testNote').innerText(), /兼容性测试|test request/)
   assert(await $('secondModel').isHidden())
   await $('baseUrl').fill('https://example.invalid/vision')
+  await $('settingsPresetPills').getByText('Custom').click()
   await $('modelId').fill('deepseek-v4.1-flash-1017')
   await $('apiKey').fill(demo)
   await app.evaluate(() => {
@@ -714,6 +721,7 @@ try {
       delete globalThis.testOriginalFetch
     })
   }
+  if (await $('persist').isChecked()) await $('persist').uncheck()
   await $('saveConnection').click()
   await p.waitForFunction(() => document.getElementById('mode').value === 'chat')
   const custom = await boot()
@@ -721,34 +729,31 @@ try {
   assert.equal(custom.settings.desktop, false)
   assert(!JSON.stringify(custom).includes(demo))
   await $('closeSettings').click()
-  // When already connected, clicking any of the 4 intents enters switch mode; cancelling keeps original connection intact.
+  // When already connected, clicking Switch connection enters switch mode; cancelling keeps original connection intact.
   assert(await $('launchConnected').isVisible())
-  if (mac) await $('launchSwitchConnection').click()
-  for (const [id, panelId] of [
-    ['launchApiKey', 'launchCredentials'],
-    ['launchLocal', 'launchLocalPanel'],
-    ['launchCustom', 'launchCustomPanel'],
-  ]) {
-    await $(id).click()
-    assert(await $(panelId).isVisible())
-    assert(await $('launchCancelSwitch').isVisible())
-  }
+  await $('launchSwitchConnection').click()
+  assert(await $('launchCredentials').isVisible())
+  assert(await $('launchCancelSwitch').isVisible())
+  await $('launchCodex').click()
+  assert(await $('launchCliSection').isVisible())
+  assert(await $('launchCancelSwitch').isVisible())
   await $('launchCancelSwitch').click()
   assert(await $('launchCredentials').isHidden())
-  assert(await $('launchCustomPanel').isHidden())
+  assert(await $('launchCliSection').isHidden())
   assert.equal((await boot()).defaultVisionSlot, 'chat')
   assert.deepEqual(errors, [])
   await app.close()
   app = await launch({ DEEPSEEK_API_KEY: 'local-return-only', GEMINI_API_KEY: 'mock-live-key' })
   const panel = await app.firstWindow()
-  await panel.waitForSelector(mac ? '#macText' : 'body.standby[data-ready=yes] #quickCommand')
+  await panel.waitForSelector(mac ? 'body[data-ready=yes]' : 'body.standby[data-ready=yes] #quickCommand')
   const state = await panel.evaluate(() => window.sky.call('boot'))
   assert.equal(state.defaultVisionSlot, 'deepseek')
   assert.equal(state.settings.desktop, false)
-  assert(await panel.locator('#welcome').isHidden())
-  await panel.locator(mac ? '#macMenu' : '#launchBack').click()
-  await panel.locator(mac ? '#macTools' : '#welcome').waitFor()
-  if (mac) assert(await panel.locator('#welcome').isHidden())
+  if (!mac) {
+    assert(await panel.locator('#welcome').isHidden())
+    await panel.locator('#launchBack').click()
+    await panel.locator('#welcome').waitFor()
+  }
   assert.equal(await panel.evaluate(async () => (await window.sky.call('boot')).standby), false)
   if (process.platform === 'darwin') {
     // Hold the OS permission prompt open. No real device or network connection.
@@ -780,14 +785,19 @@ try {
     CHAT_BASE_URL: 'http://127.0.0.1:11434/v1', CHAT_MODEL: 'qwen3-vl:235b-cloud',
   })
   const cloud = await app.firstWindow()
-  if (mac) await cloud.locator('#macModels').click()
-  else await cloud.waitForSelector('body.standby[data-ready=yes] #quickCommand')
+  await cloud.waitForSelector('body[data-ready=yes]')
+  if (mac) {
+    if (await cloud.locator('#welcomeDesktop').isVisible()) await cloud.locator('#welcomeDesktop').click()
+  } else {
+    await cloud.waitForSelector('body.standby[data-ready=yes] #quickCommand')
+  }
   const bootState = await cloud.evaluate(() => window.sky.call('boot'))
   assert.equal(bootState.defaultVisionSlot, 'chat')
   assert(!JSON.stringify(bootState).includes('AIzaMisplacedFixture'))
-  assert.match(await cloud.locator('#launchDisclosure').textContent(), /Ollama Cloud/)
+  assert.match(await cloud.locator('#launchDisclosure').getAttribute('title'), /Ollama Cloud/)
   await cloud.locator('#launchSettings').click()
   await cloud.locator('#settings').waitFor()
+  await cloud.locator('#tabModels').click()
   assert.match(await cloud.locator('#notice').innerText(), /Ollama Cloud/)
   if (process.platform === 'linux') {
     // The basic backend above verifies the unavailable path. Simulate only the
@@ -814,6 +824,7 @@ try {
       await cloud.locator('#provider').selectOption('proxy')
       await cloud.locator('#apiProtocol').selectOption('responses')
       await cloud.locator('#baseUrl').fill('https://custom.invalid/v1')
+      await cloud.locator('#settingsPresetPills').getByText('Custom').click()
       await cloud.locator('#modelId').fill('custom-vision')
       await cloud.locator('#apiKey').fill('sk-secure-toggle-fixture')
       await cloud.locator('#providerKeyDetect').locator('button').last().click()

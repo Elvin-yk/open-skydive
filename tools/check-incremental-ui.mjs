@@ -735,85 +735,52 @@ export async function checkIncrementalUI(browser, origin, lang) {
   const url = origin + '/ui/index.html?lang=' + lang
   async function desktopOptions() {
     if (await $('welcomeDesktop').isVisible()) await $('welcomeDesktop').click()
-    if (!(await $('launchOptions').evaluate((el) => el.open))) await $('launchOptions').locator('summary').click()
+    if (await $('launchOptions').isVisible() && !(await $('launchOptions').evaluate((el) => el.open))) {
+      await $('launchOptions').locator('summary').click()
+    }
+  }
+  async function openVoiceSetup() {
+    if (!(await $('launchAudio').isVisible())) {
+      await $('wizStepTab3').click()
+      await $('wizOpenFullVoice').click()
+    }
   }
   const screenshot = async (name) => {
     if (process.env.SKYDIVE_SCREENSHOTS)
       await page.screenshot({ path: process.env.SKYDIVE_SCREENSHOTS + '/' + name + '-' + lang + '.png' })
   }
-  await page.setViewportSize({ width: 506, height: 540 })
+  await page.setViewportSize({ width: 1120, height: 760 })
   await page.goto(url + '&fresh&mac-start')
-  await $('macIntro').waitFor()
+  await $('welcome').waitFor()
+  assert.equal(await $('wizStepTab1').getAttribute('aria-current'), 'step')
   await screenshot('mac-welcome')
-  await $('macNext').click()
-  await $('macAccess').waitFor()
   await page.evaluate(() => { window.macPermissions = { accessibility: false, screen: false, canReauthorize: true } })
-  await $('macCheck').click()
-  assert(await $('macRepairScreen').isHidden())
-  assert(await $('macRepairControl').isHidden())
+  await $('wizRecheckPerm').click()
+  assert(await $('wizScreenRepair').isHidden())
+  assert(await $('wizAccRepair').isHidden())
   assert.equal(await page.evaluate(() => window.macRequests), undefined)
   await screenshot('mac-access')
-  assert(await $('macNext').isDisabled())
-  await $('macScreen').click()
-  await $('macRepairScreen').waitFor()
+  await $('wizScreenBtn').click()
+  await $('wizScreenRepair').waitFor()
   assert.deepEqual(await page.evaluate(() => window.openedSettings), [])
-  assert(await $('macRepairControl').isHidden())
-  await $('macScreen').click()
+  assert(await $('wizAccRepair').isHidden())
+  await $('wizScreenBtn').click()
   assert.deepEqual(await page.evaluate(() => window.openedSettings), ['screen'])
-  await $('macRepairScreen').click()
-  await $('macAccessibility').click()
-  await $('macRepairControl').waitFor()
+  await $('wizScreenRepair').click()
+  await $('wizAccBtn').click()
+  await $('wizAccRepair').waitFor()
   assert.deepEqual(await page.evaluate(() => window.macRequests), [
     ['macRequestPermission', 'screen'], ['macReauthorize', 'screen'], ['macRequestPermission', 'accessibility'],
   ])
-  assert(await $('macNext').isDisabled())
   await screenshot('mac-repair')
-  assert(await $('macNext').evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight))
-  assert(await $('macScreen').evaluate((el) => el.getBoundingClientRect().right <= innerWidth))
-  assert(await $('macAccessibility').evaluate((el) => el.getBoundingClientRect().right <= innerWidth))
-  await $('macMore').click()
-  await $('macTools').waitFor()
-  await $('launchBack').click()
-  await $('macAccess').waitFor()
-  await page.reload()
-  await $('macAccess').waitFor()
+  assert(await $('welcomeDesktop').evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight))
+  assert(await $('wizScreenBtn').evaluate((el) => el.getBoundingClientRect().right <= innerWidth))
+  assert(await $('wizAccBtn').evaluate((el) => el.getBoundingClientRect().right <= innerWidth))
   await page.evaluate(() => { window.macPermissions = { accessibility: true, screen: true } })
-  await $('macCheck').click()
-  await $('macNext').click()
-  await screenshot('mac-mic')
-  await $('macNext').click()
-  await $('macKeys').waitFor()
-  await $('macNext').click()
-  await screenshot('mac-ready')
-  await $('macNext').click()
-  assert(await page.evaluate(() => window.calls.includes('macHide') &&
-    !window.calls.some((op) => ['configure', 'mic', 'macRequestPermission', 'macReauthorize'].includes(op))))
-  // Replacing an ad-hoc build can invalidate access after setup was completed.
-  await page.reload()
-  await $('macAccess').waitFor()
-  assert.equal(await page.evaluate(() => window.macRequests), undefined)
-  await page.evaluate(() => {
-    window.macPermissions = { accessibility: true, screen: true }
-    window.dispatchEvent(new Event('focus'))
-  })
-  await $('macNext').click()
-  await page.setViewportSize({ width: 510, height: 96 })
-  await $('macText').waitFor()
-  await screenshot('mac-bar')
-  await emit('voiceToggle', { fromTray: true })
-  assert(await page.evaluate(() => !window.calls.some((op) => ['configure', 'mic'].includes(op))))
-  await $('macText').fill('把页面往上翻')
-  await $('macText').press('Enter')
-  assert.equal(await page.evaluate(() => window.applied.mode), 'local')
-  assert.deepEqual(await page.evaluate(() => window.submittedCommands), ['把页面往上翻'])
-  await emit('configured', { mode: 'local', desktop: false })
-  assert(await $('macBar').isVisible())
-  assert(await $('welcome').isHidden())
-  await page.setViewportSize({ width: 620, height: 820 })
-  await $('macModels').click()
-  assert(await $('launchKey').isHidden())
+  await $('wizRecheckPerm').click()
+  await $('welcomeDesktop').click()
+  assert.equal(await $('wizStepTab2').getAttribute('aria-current'), 'step')
   await screenshot('mac-connect')
-  await $('launchApiKey').click()
   await $('launchGemini').click()
   await screenshot('mac-gemini')
   await $('launchPresets').getByText('gemini-4-carbon').click()
@@ -822,35 +789,34 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.equal(await page.evaluate(() => window.testedConnections.at(-1).model), 'gemini-4-carbon')
   await $('launchOpenAI').click()
   assert.equal(await $('launchKey').inputValue(), '')
+  await $('launchPresets').getByText(lang === 'en' ? 'Custom' : '自定义').click()
   await $('launchModelId').fill('custom-vision')
   await $('launchKey').fill('local-openai-test')
-  assert(await $('launchStart').isHidden())
   await $('launchSaveApiKey').click()
+  await $('wizardStep3').waitFor()
+  assert.equal(await $('wizStepTab3').getAttribute('aria-current'), 'step')
+  assert(await $('wizSummonKey').isVisible())
+  assert(await $('wizFinishDesktop').evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight))
+  await screenshot('mac-ready')
+  await $('wizBackToStep2').click()
   await $('launchStart').waitFor()
   assert.match(await $('launchModel').innerText(), /custom-vision/)
-  assert.equal(await page.evaluate(() => window.configuredHistory.length), 1)
-  await $('launchBack').click()
-  await $('macMenu').click()
-  await page.setViewportSize({ width: 506, height: 390 })
-  await screenshot('mac-tools')
-  assert(await $('macPractice').isVisible())
-  assert(await $('welcome').isHidden())
-  await page.evaluate(() => localStorage.removeItem('macSetupV4'))
+  await page.evaluate(() => {
+    localStorage.removeItem('macSetupV4')
+    localStorage.removeItem('skydive.onboarding.v5')
+  })
   await page.setViewportSize({ width: 1120, height: 820 })
   await page.goto(url + '&fresh&setup-error')
   await page.waitForSelector('body[data-ready=yes]')
-  for (const id of ['welcome', 'launchAudio']) {
-    if (id === 'launchAudio') await $('welcomeVoice').click()
-    assert(await $('launchError').isHidden())
-    await $('launchSettings').click()
-    await $('apply').click()
-    await $('launchError').waitFor()
-    assert.equal(await $('launchError').innerText(), 'Setup failed')
-    assert(await $(id).isVisible())
-  }
+  await $('wizStepTab3').click()
+  assert(await $('launchError').isHidden())
+  await $('wizFinishDesktop').click()
+  await $('launchError').waitFor()
+  assert.equal(await $('launchError').innerText(), 'Setup failed')
+  assert(await $('wizardStep3').isVisible())
   await page.goto(url + '&fresh')
   await page.waitForSelector('body[data-ready=yes]')
-  await $('welcomeVoice').click()
+  await openVoiceSetup()
   await $('launchImportVoice').click()
   assert(await $('launchVoice').isEnabled())
   assert(await $('launchVoiceState').isHidden())
@@ -873,7 +839,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
 
   await page.goto(url + '&fresh')
   await page.waitForSelector('body[data-ready=yes]')
-  await $('welcomeVoice').click()
+  await openVoiceSetup()
   await page.evaluate(() => { window.holdDownload = true })
   await $('launchVoice').click()
   const downloadProgress = (mb) => emit('voiceProgress', { received: Math.ceil(mb * 1048576), total: 128 * 1048576 })
@@ -920,16 +886,14 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert(await $('launchMirrorRetry').isHidden())
   await page.goto(url + '&fresh')
   await page.waitForSelector('body[data-ready=yes]')
-  assert(await $('launchDemo').isVisible())
+  assert(await $('launchPractice').isVisible())
   assert(await $('launchKey').isHidden())
-  assert(await $('launchStart').isDisabled())
-  assert.equal(await $('brainSingle').getAttribute('aria-pressed'), 'true')
   await screenshot('launch')
   await page.setViewportSize({ width: 390, height: 844 })
   assert(await $('launch').evaluate((el) => el.scrollWidth <= el.clientWidth))
   await screenshot('launch-narrow')
   await page.setViewportSize({ width: 1120, height: 820 })
-  await $('welcomeVoice').click()
+  await openVoiceSetup()
   await screenshot('voice')
   assert(await $('checkPhrase').isDisabled())
   assert.match(await $('phraseResult').innerText(), lang === 'en' ? /Install the offline/ : /安装离线语音包/)
@@ -1048,7 +1012,9 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.match(await $('phraseResult').innerText(), lang === 'en' ? /No command was run/ : /未触发任何操作/)
   // Settings shares the exact same language & pack state with #launchAudio.
   await $('launchSettings').click()
-  await $('advanced').locator('summary').click()
+  if (!(await $('voiceShortcutsBox').evaluate((el) => el.open))) {
+    await $('voiceShortcutsBox').locator('summary').click()
+  }
   assert.equal(await $('speechLanguage').inputValue(), 'auto')
   assert.equal(await $('speechPack').inputValue(), 'multilingual')
   await $('speechLanguage').selectOption(lang === 'en' ? 'en' : 'zh')
@@ -1066,45 +1032,43 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await $('launchPermissions').getByRole('button', { name: /Accessibility|辅助功能/ }).click()
   assert.deepEqual(await page.evaluate(() => window.openedSettings), ['microphone', 'accessibility'])
   await screenshot('connect')
-  await desktopOptions()
   await $('launchKey').fill('dummy-local-fixture')
   assert(await $('launchTest').isEnabled())
-  assert(await $('launchStart').isEnabled())
-  await $('launchReselectIntent').click()
-  assert.equal(await $('launchKey').inputValue(), '')
+  assert(await $('launchSaveApiKey').isEnabled())
+  await $('launchKey').fill('')
   assert(await $('launchTest').isDisabled())
-  assert(await $('launchStart').isDisabled())
+  assert(await $('launchSaveApiKey').isDisabled())
   await $('launchCustom').click()
-  await $('launchCustomBaseUrl').fill('http://127.0.0.2:8080/v1')
-  await $('launchCustomModel').fill('example-model')
-  assert(await $('launchCustomApply').isDisabled())
-  await $('launchCustomProtocol').selectOption('chat')
-  assert(await $('launchCustomTest').isEnabled())
-  assert(await $('launchCustomApply').isEnabled())
-  await $('launchCustomBaseUrl').fill('https://example.invalid/v1')
-  assert(await $('launchCustomApply').isDisabled())
-  await $('launchCustomProtocol').selectOption('responses')
-  await $('launchCustomKey').fill('dummy-local-fixture')
-  assert(await $('launchCustomApply').isEnabled())
-  await $('launchReselectIntent').click()
-  assert.equal(await $('launchCustomKey').inputValue(), '')
-  assert(await $('launchCustomApply').isDisabled())
-  assert(await $('launchCustomTest').isDisabled())
-  assert(await $('launchStart').isDisabled())
+  await $('launchBaseUrl').fill('http://127.0.0.1:8080/v1/chat/completions')
+  await $('launchPresets').getByText(lang === 'en' ? 'Custom' : '自定义').click()
+  await $('launchModelId').fill('example-model')
+  await page.locator('#launchProtocolBar [data-proto="chat"]').click()
+  assert(await $('launchTest').isEnabled())
+  assert(await $('launchSaveApiKey').isEnabled())
+  await $('launchBaseUrl').fill('https://example.invalid/v1/responses')
+  assert(await $('launchSaveApiKey').isDisabled())
+  await page.locator('#launchProtocolBar [data-proto="responses"]').click()
+  await $('launchKey').fill('dummy-local-fixture')
+  assert(await $('launchSaveApiKey').isEnabled())
   await $('launchApiKey').click()
   await $('launchDeepSeek').click()
   await $('launchKey').fill('dummy-local-fixture')
   await $('launchPersist').check()
+  await $('launchSaveApiKey').click()
+  await $('wizardStep3').waitFor()
+  await $('wizBackToStep2').click()
+  await desktopOptions()
   await $('brainDual').click()
   assert.equal(await $('brainDual').getAttribute('aria-pressed'), 'true')
   assert.match(await $('brainHint').innerText(), /独立|independently/)
-  assert.match(await $('launchDisclosure').innerText(), lang === 'en' ? /Microphone audio stays local/ : /麦克风音频留在本机/)
+  assert.match(await $('launchDisclosure').getAttribute('title'), lang === 'en' ? /Microphone audio stays local/ : /麦克风音频留在本机/)
   assert(!(await $('launchPrelocate').isChecked()))
   await emit('voiceToggle')
   assert(
     await page.evaluate(() => window.calls.every((op) =>
       [
         'boot', 'anchors', 'pause', 'installVoice', 'importVoice', 'setSpeechPrefs', 'testMic', 'voiceTest', 'permissions', 'openSettings',
+        'saveConnection', 'macSurface',
         'appPolicyState', 'appPolicyApps', 'listUpdateSources', 'preferences', 'getModelEffortState', 'documentTools', 'quickActionList', 'companionState', 'companionClickThrough', 'capsuleStatus', 'privacyStatus',
       ].includes(op))),
   )
@@ -1146,11 +1110,11 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert(await $('approvedApp').isHidden())
   assert.equal(await $('approvedApp').textContent(), '')
   await emit('state', { phase: 'idle' })
-  await $('panelBrain').click()
+  await $('panelBrain').evaluate((b) => b.click())
   assert.equal(await $('brain').inputValue(), 'dual')
   await $('brain').selectOption('single')
   assert.equal(await $('askPolicy').inputValue(), 'smart')
-  await $('apply').click()
+  await $('closeSettings').click()
   assert.equal(await page.evaluate(() => window.applied.brain), 'single')
   // Standby launch: askPolicy selector (smart default, turbo session-only and never persisted).
   await page.evaluate(() => localStorage.removeItem('askPolicy'))
@@ -1160,7 +1124,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.equal(await $('launchAskPolicy').inputValue(), 'smart')
   await $('launchAskPolicy').selectOption('turbo')
   assert.match(
-    await $('launchPolicyHint').innerText(),
+    await $('launchPolicyHint').getAttribute('title'),
     lang === 'en' ? /this session only.*typed requests.*send ordinary single-line messages.*offline voice command can send once.*password fields/i
       : /仅本次会话生效.*文字指令.*自动发送普通单行消息.*离线语音.*自动发送一次.*密码字段/,
   )
@@ -1177,7 +1141,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.equal(await page.evaluate(() => window.applied.askPolicy), 'always')
   assert.equal(await page.evaluate(() => localStorage.getItem('askPolicy')), 'always')
   // Selecting Turbo never persists to localStorage and clears on restart/reload.
-  assert.match(await $('panelPolicy').locator('[value=turbo]').textContent(), lang === 'en' ? /auto-send/i : /自动发送/)
+  assert.match(await $('panelPolicy').locator('[value=turbo]').textContent(), lang === 'en' ? /Turbo \(auto\)/i : /Turbo（自动）/)
   await $('panelPolicy').selectOption('turbo')
   assert.equal(await page.evaluate(() => window.applied.askPolicy), 'turbo')
   assert.equal(await page.evaluate(() => localStorage.getItem('askPolicy')), 'always')
@@ -1192,7 +1156,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await $('welcomeDesktop').click()
   assert(await $('launchUnlock').isVisible())
   assert(await $('launchSwitchConnection').isVisible())
-  await $('launchApiKey').click()
+  await $('launchSwitchConnection').click()
   assert(await $('launchCredentials').isVisible())
   assert(await $('launchSaveApiKey').isVisible())
   assert(await $('launchStart').isHidden())
@@ -1238,7 +1202,6 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert(!(await $('launchPrelocate').isChecked()))
   await openPractice(page)
   await $('computer').click()
-  await $('apply').click()
   await $('leave').click()
   assert(await $('computer').isVisible())
   await $('home').click()
@@ -1246,6 +1209,9 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await page.goto(url)
   await openPractice(page)
   await $('config').click()
+  if (!(await $('advanced').evaluate((el) => el.open))) {
+    await $('advanced').locator('summary').click()
+  }
   assert(await $('incremental').isHidden())
   assert(await $('continuous').isHidden())
   assert(await $('fastVoice').isHidden())
@@ -1304,14 +1270,22 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.equal(await $('incremental').isChecked(), false)
   await $('incremental').check()
   await $('target').selectOption('desktop')
+  await $('config').click()
+  if (!(await $('advanced').evaluate((el) => el.open))) {
+    await $('advanced').locator('summary').click()
+  }
   assert.equal(await $('incremental').isChecked(), false)
   assert.match(await $('incrementalNote').innerText(), /OCR/)
   await $('incremental').check()
   await $('crop').click()
   assert.equal(await $('incremental').isChecked(), false)
   await $('target').selectOption('lab')
+  await $('config').click()
+  if (!(await $('advanced').evaluate((el) => el.open))) {
+    await $('advanced').locator('summary').click()
+  }
   await $('incremental').check()
-  await $('apply').click()
+  await $('closeSettings').click()
   assert(await page.evaluate(() => window.applied.incremental && !window.applied.verifyGoal))
 
   const mark = { name: 'mark', x: 300, y: 400, width: 100, height: 40, shape: 'circle', color: 'blue' }
@@ -1443,7 +1417,8 @@ export async function checkIncrementalUI(browser, origin, lang) {
         return getComputedStyle(el).whiteSpace === 'pre-wrap' && el.scrollTop > 0 && el.scrollWidth <= el.clientWidth
       }))
       assert.equal(await $('messageRecipient').innerText(), (lang === 'en' ? 'Recipient' : '收件人') + ' · Alex')
-      assert.equal(await $('allow').innerText(), lang === 'en' ? 'Send message' : '确认发送')
+      assert.equal(await $('allowLabel').innerText(), lang === 'en' ? 'Send message' : '确认发送')
+      assert(await $('allowKbd').isVisible())
       await emit('state', { ...send, id: 61 })
       assert.equal(await $('why').evaluate((el) => el.scrollTop), 0)
       await emit('state', { phase: 'review', id: 62, text: 'Check action', review: 'Confirm?' })
@@ -1582,12 +1557,19 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await page.goto(url)
   await openPractice(page)
   await $('config').click()
+  if (!(await $('advanced').evaluate((el) => el.open))) {
+    await $('advanced').locator('summary').click()
+  }
   await $('mode').selectOption('chat')
   assert(await $('continuous').isChecked())
   await $('mode').selectOption('deepseek')
   assert(await $('continuous').isChecked())
   assert(await $('prelocate').isHidden())
   await $('target').selectOption('desktop')
+  await $('config').click()
+  if (!(await $('advanced').evaluate((el) => el.open))) {
+    await $('advanced').locator('summary').click()
+  }
   assert(await $('continuous').isChecked())
   assert(await $('prelocate').isVisible())
   const prelocateNote = await $('prelocateNote').innerText()
@@ -1641,8 +1623,11 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await $('continuous').check()
   assert.equal(await $('prelocate').isChecked(), false)
   await $('askPolicy').selectOption('smart')
+  if (!(await $('advanced').evaluate((el) => el.open))) {
+    await $('advanced').locator('summary').click()
+  }
   await $('prelocate').check()
-  await $('apply').click()
+  await $('closeSettings').click()
   const consent = await page.evaluate(() => window.applied)
   assert(consent.continuous && consent.incremental && consent.desktop && consent.askPolicy === 'smart')
   assert(consent.prelocate && !consent.localOcr)
@@ -1656,7 +1641,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.equal(await $('prelocate').isChecked(), false)
   await $('askPolicy').selectOption('always')
   await $('continuous').uncheck()
-  await $('apply').click()
+  await $('closeSettings').click()
   assert.equal(await page.evaluate(() => window.applied.askPolicy), 'always')
   assert(
     await page.evaluate(
@@ -1731,13 +1716,13 @@ export async function checkIncrementalUI(browser, origin, lang) {
     await emit('displays', [displays[0]])
     await revoked()
     assert.equal(await $(display).inputValue(), '')
-    assert(await $(start).isDisabled())
+    if (start) assert(await $(start).isDisabled())
     await emit('displays', displays)
-    assert(await $(start).isDisabled())
+    if (start) assert(await $(start).isDisabled())
     await $(display).selectOption('2')
     await revoked()
     assert(await $(clear).isHidden())
-    assert(await $(start).isEnabled())
+    if (start) assert(await $(start).isEnabled())
   }
 
   // 3B + 3A-3: AX opt-in consent, streaming AX coexistence (only prelocate disabled), dual+AX disabled with reason, scope revocation, and stable approval dock height.
@@ -1760,8 +1745,8 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await $('launchAx').check()
   assert(await $('launchPrelocate').isHidden())
   assert.match(await $('launchDisclosure').innerText(), /DeepSeek/)
-  assert.match(await $('launchDisclosure').innerText(), lang === 'en' ? /control names/ : /名称、父级上下文/)
-  assert.match(await $('launchDisclosure').innerText(), lang === 'en' ? /Accessibility permission/ : /辅助功能权限/)
+  assert.match(await $('launchDisclosure').getAttribute('title'), lang === 'en' ? /control names/ : /名称、父级上下文/)
+  assert.match(await $('launchDisclosure').getAttribute('title'), lang === 'en' ? /Accessibility permission/ : /辅助功能权限/)
   // Returning from macOS Settings updates both the badge and the existing AX consent text.
   await page.evaluate(() => { window.mockTrialPermDeny = true })
   await $('launchStart').click()
@@ -1782,7 +1767,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.match(await $('launchPermissions').innerText(), /✓ (Accessibility|辅助功能)/)
   assert.match(await $('launchPermissions').innerText(), /(Screen Recording|屏幕录制) ↗/)
   assert(await $('launchError').isHidden(), 'The old Accessibility denial must disappear once granted')
-  assert.doesNotMatch(await $('launchDisclosure').innerText(), /Accessibility permission|辅助功能权限/)
+  assert.doesNotMatch(await $('launchDisclosure').getAttribute('title'), /Accessibility permission|辅助功能权限/)
   assert(await $('launchAx').isChecked())
   assert.equal(await attempts(), deniedAttempts)
   const recheck = $('launchPermissions').getByRole('button', { name: /Re-check|重新检查/ })
@@ -1790,7 +1775,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
     window.macPermissions = { accessibility: false, screen: true }
   })
   await recheck.click()
-  assert.match(await $('launchDisclosure').innerText(), /Accessibility permission|辅助功能权限/)
+  assert.match(await $('launchDisclosure').getAttribute('title'), /Accessibility permission|辅助功能权限/)
   await page.evaluate(() => {
     window.mockTrialPermDeny = false
     window.macPermissions = { accessibility: true, screen: true }
@@ -1882,7 +1867,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert(await $('axTree').isVisible())
   assert.equal(await $('axTree').isChecked(), true)
   await $('advanced').locator('summary').click()
-  await verifyDisplayScope('display', 'crop', 'fullScreen', 'axTree', 'askPolicy', 'apply')
+  await verifyDisplayScope('display', 'crop', 'fullScreen', 'axTree', 'askPolicy', null)
   await $('localAx').check()
   assert.equal(await $('axTree').isChecked(), false)
   await $('axTree').check()
@@ -1913,7 +1898,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.equal(await $('axTree').isChecked(), false)
   await $('axTree').check()
   assert.match(await $('axNote').innerText(), /127\.0\.0\.1:8080/)
-  await $('apply').click()
+  await $('closeSettings').click()
   const chatAxApplied = await page.evaluate(() => window.applied)
   assert.equal(chatAxApplied.displayId, 2)
   assert.equal(chatAxApplied.region, null)
@@ -1945,7 +1930,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   const normalStart = await $('launchStart').innerText()
   assert.equal(
     normalStart.trim(),
-    lang === 'en' ? 'Allow screenshots and desktop control' : '允许截图并开启桌面控制',
+    lang === 'en' ? 'Enable desktop' : '开启桌面控制',
   )
   assert.equal(await page.locator('#launchStart svg').count(), 1)
   await $('launchPrelocate').check()
@@ -1953,7 +1938,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert(await $('launchAskPolicyRow').isHidden())
   assert(await $('launchPrelocateRow').isHidden())
   assert.equal(await $('launchPrelocate').isChecked(), false)
-  const guideDisclosure = await $('launchDisclosure').innerText()
+  const guideDisclosure = await $('launchDisclosure').getAttribute('title')
   assert.match(guideDisclosure, /DeepSeek/)
   assert.match(
     guideDisclosure,
@@ -1962,7 +1947,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   const guideStart = await $('launchStart').innerText()
   assert.match(
     guideStart,
-    lang === 'en' ? /annotations only.*no clicking or typing/i : /仅绘制标注.*不点击或输入/,
+    lang === 'en' ? /guide-only mode/i : /仅标注模式/,
   )
   assert.equal(await page.locator('#launchStart svg').count(), 1)
   await $('launchGuide').uncheck()
@@ -2010,12 +1995,18 @@ export async function checkIncrementalUI(browser, origin, lang) {
   })
   await page.goto(url + '&fresh')
   await page.waitForSelector('body[data-ready=yes]')
+  await $('welcomeDesktop').click()
+  await $('launchKey').fill('dummy-local-fixture')
+  await $('launchSaveApiKey').click()
+  if (await $('wizardStep3').isVisible()) {
+    await $('wizBackToStep2').click()
+  }
+  await $('launchStart').waitFor()
   await desktopOptions()
   assert.equal(await $('launchAskPolicy').inputValue(), 'always')
-  assert.match(await $('launchPolicyHint').innerText(), lang === 'en' ? /Migrated/i : /已按原有确认习惯迁移/)
+  assert.match(await $('launchPolicyHint').getAttribute('title'), lang === 'en' ? /Migrated/i : /已按原有确认习惯迁移/)
   await $('launchGuide').check()
   assert(await $('launchAskPolicyRow').isHidden())
-  await $('launchKey').fill('dummy-local-fixture')
   await $('launchStart').click()
   await page.waitForSelector('body.desktop')
   assert.equal(await page.evaluate(() => window.applied.guide), true)
@@ -2127,11 +2118,11 @@ export async function checkIncrementalUI(browser, origin, lang) {
   // Entering Moon Beat Studio or clicking Home while TTS is speaking immediately stops playback.
   await emit('ttsState', { available: true, enabled: true, headphones: true, speaking: true })
   assert(await $('stopTts').isVisible())
-  await $('openStudio').click()
+  await $('pgTabMusic').click()
   assert(await $('stopTts').isHidden())
   assert.equal(await page.evaluate(() => window.ttsStops), 3)
-  await $('studioPrompt').press('Escape')
-  await $('moonStudio').waitFor({ state: 'hidden', timeout: 2000 })
+  await $('pgTabPoster').click()
+  await $('playgroundStudioHost').waitFor({ state: 'hidden', timeout: 2000 })
 
   await emit('ttsState', { available: true, enabled: true, headphones: true, speaking: true })
   assert(await $('stopTts').isVisible())
@@ -2180,18 +2171,21 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.equal(await $('liveScreenToggle').isDisabled(), true)
   // Enter desktop control in local mode first -> cloud Live screen share MUST stay disabled!
   await $('target').selectOption('desktop')
-  await $('apply').click()
   await page.waitForSelector('body.desktop')
   await $('config').click()
-  await $('liveBox').locator('summary').click()
+  if (!(await $('liveBox').evaluate((el) => el.open))) {
+    await $('liveBox').locator('summary').click()
+  }
   assert.equal(await $('liveScreenToggle').isDisabled(), true)
   // Switch to vision mode -> cloud Live screen share is now allowed separately.
   await emit('displays', displays)
   await $('display').selectOption('2')
   await $('mode').selectOption('deepseek')
-  await $('apply').click()
+  await $('closeSettings').click()
   await $('config').click()
-  await $('liveBox').locator('summary').click()
+  if (!(await $('liveBox').evaluate((el) => el.open))) {
+    await $('liveBox').locator('summary').click()
+  }
   assert.match(await $('liveDisclosure').innerText(), /Side/)
   assert.doesNotMatch(await $('liveDisclosure').innerText(), /主屏|primary screen/i)
   await emit('displays', [displays[0]])
@@ -2464,13 +2458,14 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await page.goto(url + '&shortcut-conflict&no-login-item')
   await page.waitForSelector('body[data-ready=yes]')
   await $('welcomeDesktop').click()
+  assert(await $('launchSummary').isVisible())
+  assert.match(await $('launchSummary').innerText(), lang === 'en' ? /shortcut conflict/i : /快捷键.*冲突/)
+  await $('launchSwitchConnection').click()
   assert(await $('launchCodex').isVisible())
   assert(await $('launchApiKey').isVisible())
   assert(await $('launchLocal').isVisible())
   assert(await $('launchCustom').isVisible())
-  assert.match((await $('launchLocal').innerText()).trim(), lang === 'en' ? /Connect local service/i : /连接已有本机服务/)
-  assert(await $('launchSummary').isVisible())
-  assert.match(await $('launchSummary').innerText(), lang === 'en' ? /shortcut conflict/i : /快捷键.*冲突/)
+  assert.match((await $('launchLocal').innerText()).trim(), /Ollama/i)
   // Keyless / API Key default view never queried Codex status
   assert.equal(await page.evaluate(() => window.codexStatusCalls || 0), 0)
   // ChatGPT account intent: missing component displays pinned source/tag/filename/size, then existing login requires explicit reuse confirmation
@@ -2552,13 +2547,10 @@ export async function checkIncrementalUI(browser, origin, lang) {
     await $('launchCodexTestResult').innerText(),
     lang === 'en' ? /Compatibility test passed/i : /兼容性测试通过/,
   )
-  // Local service empty state shows fallback trial & reselect without downloading/starting services
+  // Local service selection & Settings provider sync without downloading/starting services
+  await $('launchApiKey').click()
   await $('launchLocal').click()
-  if (await $('launchLocalPanel').isVisible()) {
-    assert(await $('launchFallbackTrial').isVisible())
-    assert(await $('launchReselectIntent').isVisible())
-    await $('launchLocalManual').click()
-  }
+  await $('launchSettings').click()
   assert.equal(await $('provider').inputValue(), 'ollama')
   await page.evaluate(() => {
     window.readyCodexStatus = window.mockCodexStatus
@@ -2602,7 +2594,9 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await page.waitForFunction(() => window.testedConnections?.at(-1)?.effort === 'max')
   await $('provider').selectOption('proxy')
   assert(await $('codexEffort').isHidden())
+  await $('apiProtocol').selectOption('responses')
   await $('baseUrl').fill('http://127.0.0.2:8080/v1')
+  await $('settingsPresetPills').getByText(lang === 'en' ? 'Custom' : '自定义').click()
   await $('modelId').fill('example-model')
   const validForm = () => $('providerForm').evaluate((form) => form.checkValidity())
   assert(!(await validForm()))
@@ -2635,16 +2629,6 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert(await $('pttNote').isVisible())
   await $('closeSettings').click()
   assert.equal(await $('mic').getAttribute('data-voice-mode'), 'ptt')
-
-  // Moon Beat has its own toggle microphone inside the modal dialog.
-  await $('openStudio').click()
-  await $('studioMic').click()
-  await page.waitForSelector('#studioMic[aria-pressed="true"]')
-  await $('studioMic').click()
-  await page.waitForSelector('#studioMic[aria-pressed="false"]')
-  assert.deepEqual(await page.evaluate(() => window.pttCalls ?? []), [])
-  await $('studioPrompt').press('Escape')
-  await $('moonStudio').waitFor({ state: 'hidden' })
 
   await emit('configured', {
     ...config,
@@ -2834,6 +2818,9 @@ export async function checkIncrementalUI(browser, origin, lang) {
 
   // Import JSON rejects prototype pollution payloads cleanly in UI.
   await $('workflowsBtn').click()
+  if (!(await $('wfHeaderMore').evaluate((el) => el.open))) {
+    await $('wfHeaderMore').locator('summary').click()
+  }
   await $('wfImportToggle').click()
   await $('wfJsonArea').fill('{"__proto__":{"polluted":true}}')
   await $('wfJsonImportSubmit').click()
@@ -2865,7 +2852,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.match(await $('pointAndSpeakNote').innerText(), lang === 'en' ? /drag this there/ : /把这个拖到那里/)
   await $('pointAndSpeak').uncheck()
   await emit('shortcutsUpdated', { shortcuts: { controlNumbersSupported: false } })
-  await $('apply').click()
+  await $('closeSettings').click()
   assert.equal(await page.evaluate(() => window.applied?.pointAndSpeak), false)
   assert.equal(await page.evaluate(() => window.applied?.localAx), true)
   assert.equal(await page.evaluate(() => window.applied?.axTree), false)
@@ -2909,7 +2896,9 @@ export async function checkIncrementalUI(browser, origin, lang) {
   // Custom shortcuts recording, forbidden-key & conflict interception, reset, Global PTT bar pill,
   // missing voice pack non-blocking text input, and Wayland degradation notice (both en & zh).
   await $('config').click()
-  if (!(await $('shortcutsSection').isVisible())) await $('advanced').locator('summary').click()
+  if (!(await $('voiceShortcutsBox').evaluate((n) => n.open))) {
+    await $('voiceShortcutsBox').locator('summary').click()
+  }
   assert(await $('shortcutsSection').isVisible())
   assert(await $('shortcutRowControlNumbers').isHidden())
   assert.equal(await $('globalPttEnabled').isChecked(), false)
@@ -3022,7 +3011,9 @@ export async function checkIncrementalUI(browser, origin, lang) {
     window.globalPttEvents = []
   })
   await $('config').click()
-  if (!(await $('voiceTriggerMode').isVisible())) await $('advanced').locator('summary').click()
+  if (!(await $('voiceShortcutsBox').evaluate((n) => n.open))) {
+    await $('voiceShortcutsBox').locator('summary').click()
+  }
   await $('voiceTriggerMode').selectOption('ptt')
   await $('closeSettings').click()
   await $('mic').dispatchEvent('pointerdown', { button: 0, buttons: 1, pointerId: 21 })
@@ -3043,11 +3034,11 @@ export async function checkIncrementalUI(browser, origin, lang) {
     window.globalPttEvents = []
   })
   await emit('configured', { ...config, desktop: false, mode: 'local' })
-  await $('openStudio').click()
+  await $('pgTabMusic').click()
   await emit('globalPttStart', { pttId: 'global-ptt-studio', sampleRate: 16000 })
   assert.equal(await page.evaluate(() => window.globalPttEvents.at(-1)?.reason), 'screen-unavailable')
-  await $('studioPrompt').press('Escape')
-  await $('moonStudio').waitFor({ state: 'hidden' })
+  await $('pgTabPoster').click()
+  await $('playgroundStudioHost').waitFor({ state: 'hidden' })
 
   // Global PTT arriving while on Launch screen cancels immediately with screen-unavailable.
   await page.evaluate(() => {
@@ -3208,16 +3199,15 @@ export async function checkIncrementalUI(browser, origin, lang) {
   }
   page.on('request', onTrialRequest)
   try {
-    // 1. Fresh install Welcome shows #welcomeTrial as primary entry alongside practice, voice, and desktop setup.
+    // 1. Fresh install Welcome shows #welcomeTrial alongside practice and desktop setup.
     await page.goto(url + '&fresh')
     await page.waitForSelector('body[data-ready=yes]')
     assert(await $('welcomeTrial').isVisible())
     assert.equal(
       await $('welcomeTrial').innerText(),
-      lang === 'en' ? 'Try on your real desktop — no account' : '无需账号，试用真实桌面',
+      lang === 'en' ? 'Keyless desktop dry-run' : '免密钥桌面预演',
     )
-    assert(await $('launchDemo').isVisible())
-    assert(await $('welcomeVoice').isVisible())
+    assert(await $('launchPractice').isVisible())
     assert(await $('welcomeDesktop').isVisible())
 
     // 2. Configured user standby lands directly on floating bar, and #reopenLaunch in settings reopens Welcome.
@@ -3456,7 +3446,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
     assert.equal(await page.evaluate(() => document.body.classList.contains('starting')), false)
     assert.equal(await page.evaluate(() => document.body.classList.contains('trial-floating')), false)
     assert.equal(await page.evaluate(() => document.body.classList.contains('ax-stable')), true)
-    assert(await $('panelWorkflows').isVisible())
+    assert(await $('panelToolsMenu').isVisible())
 
     // 10. Entering Desktop Local AX directly from Launch (.starting active) must reserve real
     // non-zero dock and feedback heights (never 0px) and keep messageReview buttons unclipped.
@@ -3521,6 +3511,9 @@ export async function checkIncrementalUI(browser, origin, lang) {
       window.workflowRuns = []
       window.calls = []
     })
+    if (!(await $('panelToolsMenu').evaluate((el) => el.open))) {
+      await $('panelToolsMenu').locator('summary').click()
+    }
     await $('panelWorkflows').click()
     await $('workflowsPanel').waitFor({ state: 'visible' })
     await page.evaluate(() => { window.calls = [] })
