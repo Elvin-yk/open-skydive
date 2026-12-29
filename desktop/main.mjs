@@ -6058,6 +6058,7 @@ else app.whenReady().then(async () => {
     getWindow: () => win,
     getControlDisplay: () => control?.display ?? null,
     isSelecting: () => !!selecting,
+    isPanelSurfaceActive: () => Boolean(control) || standby,
     platform: process.platform,
     onModeChange: (state) => {
       if (state.mode !== 'capsule') capsuleDragWatch?.cancel()
@@ -6138,6 +6139,7 @@ else app.whenReady().then(async () => {
   trayController.registerMenuContributor?.('shell', ({ en }) => [
     {
       id: 'shell:toggleCapsule',
+      enabled: Boolean(control) || standby,
       label:
         capsuleShell.getState().mode === 'capsule'
           ? en
@@ -6146,7 +6148,11 @@ else app.whenReady().then(async () => {
           : en
             ? 'Narrow to capsule'
             : '收窄为极简胶囊',
-      click: () => capsuleShell.toggleCapsuleMode({ reason: 'tray-menu-toggle-capsule' }),
+      click: () => {
+        if (Boolean(control) || standby) {
+          capsuleShell.toggleCapsuleMode({ reason: 'tray-menu-toggle-capsule' })
+        }
+      },
     },
   ])
   trayController.registerMenuContributor?.('companion', ({ en }) =>
@@ -6189,7 +6195,7 @@ else app.whenReady().then(async () => {
   }
   const toggleShortcutHandler = () => {
     if (!win || win.isDestroyed() || selecting || recordingShortcuts) return
-    if (win.isVisible() && !trayController.isHidden()) {
+    if (win.isVisible() && !win.isMinimized() && !trayController.isHidden()) {
       if (process.platform === 'darwin' || trayController.status().trayEnabled) {
         capsuleShell.hideToTray('shortcut-toggle')
       } else {

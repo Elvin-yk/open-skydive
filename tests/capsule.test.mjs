@@ -502,6 +502,51 @@ test('narrowing to visible capsule keeps control/mic/bridge alive, while hiding 
   // Failing closed: hiding to tray without trayController or onHideToTray throws.
   const unwired = createCapsuleShellController({ layoutManager, getWindow: () => win })
   assert.throws(() => unwired.hideToTray('unwired'), /trayController\.hideToTray/)
+
+  // Regression: when in full Studio / Wizard window (isPanelSurfaceActive = false),
+  // minimize -> Dock activate (wake), display changes, and capsule toggles must NEVER
+  // crush or lock the Studio window bounds to 510x144.
+  let panelActive = false
+  const studioBounds = { x: 160, y: 80, width: 1040, height: 740 }
+  let currentMax = [0, 0]
+  let minimized = true
+  let visible = false
+  const studioWin = {
+    isDestroyed: () => false,
+    isVisible: () => visible,
+    isMinimized: () => minimized,
+    restore: () => { minimized = false },
+    show: () => { visible = true },
+    focus: () => {},
+    getBounds: () => ({ ...studioBounds }),
+    setBounds: (b) => Object.assign(studioBounds, b),
+    setMinimumSize: () => {},
+    setMaximumSize: (w, h) => { currentMax = [w, h] },
+  }
+  const guardedShell = createCapsuleShellController({
+    layoutManager,
+    getWindow: () => studioWin,
+    isPanelSurfaceActive: () => panelActive,
+    onHideToTray: () => {
+      visible = false
+      return true
+    },
+    platform: 'darwin',
+  })
+  const wokenStudio = guardedShell.wake({ allowListen: false })
+  assert.equal(wokenStudio.ok, true)
+  assert.equal(minimized, false)
+  assert.equal(visible, true)
+  assert.deepEqual(studioBounds, { x: 160, y: 80, width: 1040, height: 740 })
+  assert.deepEqual(currentMax, [0, 0])
+  assert.equal(guardedShell.resizeForContent({ contentHeight: 144 }), null)
+  assert.equal(guardedShell.handleDisplayChange().skipped, true)
+  guardedShell.narrowToCapsule()
+  assert.deepEqual(studioBounds, { x: 160, y: 80, width: 1040, height: 740 })
+  assert.deepEqual(currentMax, [0, 0])
+  panelActive = true
+  guardedShell.expandToPanel({ contentHeight: 144 })
+  assert.equal(studioBounds.width, 510)
 })
 
 test('deriveCapsuleState covers all 8 states, keeps review & stop priority, and supports zh/en/es localization', () => {

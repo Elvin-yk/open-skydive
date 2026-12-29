@@ -881,6 +881,7 @@ export function createCapsuleShellController({
   getWindow = () => null,
   getControlDisplay = () => null,
   isSelecting = () => false,
+  isPanelSurfaceActive = () => true,
   onHideToTray = null,
   onModeChange = null,
   onLayoutApplied = null,
@@ -899,6 +900,7 @@ export function createCapsuleShellController({
   function applyLayout(layout, { initial = false } = {}) {
     if (!layout) return null
     lastLayout = layout
+    if (!isPanelSurfaceActive?.()) return layout
     const win = getWindow?.()
     if (win && !win.isDestroyed?.()) {
       layoutManager.applyToWindow(win, layout, { platform, initial })
@@ -919,6 +921,9 @@ export function createCapsuleShellController({
     mode = 'capsule'
     lastVisibleMode = 'capsule'
     layoutManager.setPreferences({ mode: 'capsule' })
+    if (!isPanelSurfaceActive?.()) {
+      return { ok: true, layout: null, state: emitState(reason) }
+    }
     const controlDisplay = getControlDisplay?.() ?? null
     const win = getWindow?.()
     const currentBounds = win && !win.isDestroyed?.() ? win.getBounds?.() : lastLayout?.bounds
@@ -950,6 +955,9 @@ export function createCapsuleShellController({
     mode = 'panel'
     lastVisibleMode = 'panel'
     layoutManager.setPreferences({ mode: 'panel' })
+    if (!isPanelSurfaceActive?.()) {
+      return { ok: true, layout: null, state: emitState(reason) }
+    }
     const controlDisplay = getControlDisplay?.() ?? null
     const win = getWindow?.()
     const currentBounds = win && !win.isDestroyed?.() ? win.getBounds?.() : lastLayout?.bounds
@@ -1004,6 +1012,21 @@ export function createCapsuleShellController({
   } = {}) {
     if (isSelecting?.()) return { ok: false, reason: 'selecting', state: getState() }
     const targetMode = mode === 'tray' ? lastVisibleMode : mode
+    if (!isPanelSurfaceActive?.()) {
+      if (typeof trayController?.reveal === 'function') {
+        const revealed = trayController.reveal({ triggerVoice, allowListen })
+        if (!revealed) return { ok: false, reason: 'reveal-blocked', layout: null, state: getState() }
+      } else {
+        const win = getWindow?.()
+        if (win && !win.isDestroyed?.()) {
+          if (win.isMinimized?.()) win.restore?.()
+          win.show?.()
+          win.focus?.()
+        }
+      }
+      mode = targetMode
+      return { ok: true, layout: null, state: emitState('wake') }
+    }
     const controlDisplay = getControlDisplay?.() ?? null
     const layout = layoutManager.computeBounds({
       mode: targetMode,
@@ -1030,7 +1053,7 @@ export function createCapsuleShellController({
   }
 
   function resizeForContent({ contentHeight = 0, popoverOpen = false, popoverHeight = 0, width = null } = {}) {
-    if (mode === 'tray') return null
+    if (mode === 'tray' || !isPanelSurfaceActive?.()) return null
     const win = getWindow?.()
     const currentBounds = win && !win.isDestroyed?.() ? win.getBounds?.() : lastLayout?.bounds
     const controlDisplay = getControlDisplay?.() ?? null
@@ -1069,7 +1092,7 @@ export function createCapsuleShellController({
   }
 
   function handleDisplayChange({ contentHeight = 0, popoverOpen = false, popoverHeight = 0 } = {}) {
-    if (mode === 'tray') return { recovered: false, skipped: true }
+    if (mode === 'tray' || !isPanelSurfaceActive?.()) return { recovered: false, skipped: true }
     const win = getWindow?.()
     const currentBounds = win && !win.isDestroyed?.() ? win.getBounds?.() : lastLayout?.bounds
     const res = layoutManager.reconcileDisplays({
@@ -1088,7 +1111,7 @@ export function createCapsuleShellController({
   }
 
   function dodgeForTarget(opts = {}) {
-    if (mode === 'tray') return { moved: false }
+    if (mode === 'tray' || !isPanelSurfaceActive?.()) return { moved: false }
     const win = getWindow?.()
     const currentBounds = win && !win.isDestroyed?.() ? win.getBounds?.() : lastLayout?.bounds
     const res = layoutManager.dodge({
