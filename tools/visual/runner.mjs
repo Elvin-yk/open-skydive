@@ -1,14 +1,18 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { InvalidPlan, summarizeTurn, visualPlanner } from './plan.mjs'
-import { boxAround, changed, createWatch, encode, sample } from './view.mjs'
+import { boxAround, buildRoiComparison, changed, createWatch, encode, sample } from './view.mjs'
 import { execute } from './input.mjs'
 import { selectModel } from '../../desktop/config.mjs'
 
 function actionProgressed(before, after, batch) {
   if (!before || !after) return true
   const pts = batch.filter((a) => a.x != null && a.y != null)
-  if (!pts.length) return changed(before, after) >= 0.002
-  return pts.some((a) => changed(before, after, boxAround(a.x, a.y, 180, 130)) >= 0.003)
+  const globalDelta = changed(before, after)
+  if (!pts.length) return globalDelta >= 0.002
+  // When live video/animation is active (>8% screen change), use a tight target window
+  // so adjacent video motion cannot mask a dead click on a static sidebar icon.
+  const [rx, ry] = globalDelta > 0.08 ? [45, 34] : [160, 115]
+  return pts.some((a) => changed(before, after, boxAround(a.x, a.y, rx, ry)) >= 0.003)
 }
 
 export async function runVisualTask({
@@ -61,16 +65,23 @@ export async function runVisualTask({
 
   const history = []
   const episodeLog = []
-  const recentSnapshots = [] // Ring buffer of { frame, first, turn } for 2..4-cycle A<->B loop detection
+  // Strictly Append-Only text-only history turns (never retroactively mutated)
+  // with chunk eviction (10 -> 6) so Prefix KV-Cache stays 100% intact across turns.
+  const dialogue = []
+  const recentSnapshots = []
   let memory = '',
+    lastOutcome = '',
     feedback,
     initialReference,
     watchReference,
+    watchReferenceFrame,
+    lastWatchRegion,
+    prevFrame,
     wake,
     lastDecisionMs,
     lastInputFrame,
     lastBatch = [],
-    forbiddenSpots = [], // Entries: { name: 'click', x, y, untilTurn }
+    forbiddenSpots = [],
     failedDone
   let invalidStreak = 0,
     repeatStreak = 0,
@@ -81,6 +92,10 @@ export async function runVisualTask({
   const recordLog = (line) => {
     episodeLog.push(line)
     if (episodeLog.length > 42) episodeLog.splice(2, 1)
+  }
+  const recordDialogue = (userText, assistantText) => {
+    dialogue.push({ userText, assistantText })
+    if (dialogue.length > 10) dialogue.splice(0, 4)
   }
   const forbidSpot = (action, ttl = 2) => {
     if (action?.name !== 'click') return
@@ -98,34 +113,59 @@ export async function runVisualTask({
       check()
 
       const id = ++plans
-      // Expire old forbidden spots by turn TTL so A<->B screen toggles cannot immediately clear them.
       forbiddenSpots = forbiddenSpots.filter((p) => p.untilTurn >= id)
       const lastProgressed = lastInputFrame ? actionProgressed(lastInputFrame, frame, lastBatch) : true
+      const globalChange = prevFrame ? changed(prevFrame, frame) : 1
 
       const { image, size } = await encode(frame)
       if (!initialReference) initialReference = image
       check()
 
+      // Event-driven adaptive 1:1 Before|After ROI crop (~150-200 tokens instead of 1100+):
+      // attach ONLY on (1) wait wakeup or (2) subtle/ambiguous GUI change (<1.8% or !lastProgressed).
+      // Ordinary transitions and live action canvases send 1 image for maximum single-frame speed.
+      let roiRef, roiLabel
+      const wokeFromWatch = Boolean(feedback?.watch && watchReferenceFrame)
+      const subtleGuiChange = Boolean(prevFrame && !controls && (globalChange < 0.018 || !lastProgressed))
+      if (wokeFromWatch || subtleGuiChange) {
+        const baseFrame = wokeFromWatch ? watchReferenceFrame : prevFrame
+        const roi = await buildRoiComparison(
+          baseFrame,
+          frame,
+          wokeFromWatch ? [] : lastBatch,
+          wokeFromWatch ? lastWatchRegion : undefined,
+        ).catch(() => null)
+        if (roi) {
+          roiRef = roi.image
+          const boxCoords = usePixels ? roi.pixelBox : roi.normBox
+          roiLabel = `1:1 native Before (left) | After (right) zoomed crop of region [${boxCoords.join(',')}]. Take all action coordinates from the FULL latest screenshot that follows.`
+        }
+      }
+      prevFrame = frame
+      check()
+
       const temperature = repeatStreak >= 2 ? 0.45 : repeatStreak >= 1 || feedback?.rejectedCompletion ? 0.35 : 0
       const context = {
+        turn: id,
         goal,
         elapsedMs: now(),
         lastDecisionMs,
         memory,
-        episodeLog,
-        recentExecuted: repeatStreak >= 2 ? [] : history.slice(-12),
+        lastOutcome,
         feedback,
       }
+      const turns = dialogue.length ? dialogue : undefined
       log('frame', { id, bytes: Math.floor((image.length - 23) * 0.75) }, frame.png)
       const start = now()
       let result
       try {
         result = await plan({
           context,
+          turns,
           image,
           size,
-          reference: feedback?.watch ? watchReference : undefined,
-          referenceLabel: 'Screenshot before the wait started. Compare what changed on the latest screenshot.',
+          reference: roiRef,
+          referenceLabel: roiLabel,
           controls,
           signal,
           temperature,
@@ -136,7 +176,10 @@ export async function runVisualTask({
         if (!(error instanceof InvalidPlan) && !/没有完成响应|没有返回有效的 JSON/.test(error.message)) throw error
         log('invalid-plan', { id, reason: error.message })
         if (++invalidStreak > 4) throw error
-        feedback = 'Nothing executed: ' + error.message + ' Reply with valid JSON {"actions":[...],"memory":"..."}.'
+        feedback =
+          'Nothing executed: ' +
+          error.message +
+          ' Reply with valid JSON {"check":"...","memory":"...","actions":[...]}.'
         continue
       }
       check()
@@ -144,7 +187,7 @@ export async function runVisualTask({
       const { steps } = result
       const first = steps[0]
       log('timing', { stage: 'planComplete', durationMs: lastDecisionMs })
-      log('proposal', { id, actions: steps })
+      log('proposal', { id, ...(result.check ? { check: result.check } : {}), actions: steps })
       if (result.memory) memory = result.memory
       feedback = undefined
 
@@ -156,6 +199,8 @@ export async function runVisualTask({
             await delay(900, undefined, { signal })
             return end('done', first.text)
           }
+          recordDialogue(result.userText, result.assistantText)
+          lastOutcome = `#${id}: done rejected (no new action since previous audit)`
           feedback = {
             rejectedCompletion: true,
             reason:
@@ -189,7 +234,10 @@ export async function runVisualTask({
           return end('done', first.text)
         }
         failedDone = { inputs, frame: latest, missing: verdict.missing || 'Unverified requirement', repeats: 0 }
-        recordLog(`#${id}: done rejected (${failedDone.missing})`)
+        const summary = `#${id}: done rejected (${failedDone.missing})`
+        recordLog(summary)
+        recordDialogue(result.userText, result.assistantText)
+        lastOutcome = summary
         feedback = {
           rejectedCompletion: true,
           reason:
@@ -203,13 +251,18 @@ export async function runVisualTask({
 
       if (first.name === 'wait') {
         watchReference ??= image
+        watchReferenceFrame = frame
+        lastWatchRegion = first.region
+        recordDialogue(result.userText, result.assistantText)
         const t = now()
         const outcome = await watch(frame, first, capture, signal)
         wake = outcome.frame
         if (failedDone) failedDone.region = first.region
         const elapsed = now() - t
         feedback = { watch: first.watchUntil, reason: outcome.reason, elapsedMs: elapsed }
-        recordLog(summarizeTurn(id, [first], size, usePixels, `${outcome.reason} ${elapsed}ms`))
+        const summary = summarizeTurn(id, [first], size, usePixels, `${outcome.reason} ${elapsed}ms`)
+        recordLog(summary)
+        lastOutcome = summary
         log('watch', { id, ...feedback })
         continue
       }
@@ -220,7 +273,6 @@ export async function runVisualTask({
         first.name === 'click' &&
         forbiddenSpots.some((p) => Math.hypot(first.x - p.x, first.y - p.y) < 14)
 
-      // Strict consecutive A -> B -> A -> B single-click oscillation where full screen returned to t-2.
       const s1 = recentSnapshots.at(-3),
         s2 = recentSnapshots.at(-2),
         s3 = recentSnapshots.at(-1)
@@ -252,20 +304,21 @@ export async function runVisualTask({
 
       if (hitsForbidden || isTwoCycle || isImmediateNoOp) {
         if (++repeatStreak >= 3) {
-          // Escape valve: never self-terminate an episode on repeat blocks; clear bans and allow action through.
           repeatStreak = 0
           forbiddenSpots = []
         } else {
           forbidSpot(first, 2)
           if (isTwoCycle && prev) forbidSpot(prev, 2)
           log('repeat', { id, ...(isTwoCycle ? { cycle: true } : {}) })
+          recordDialogue(result.userText, result.assistantText)
+          lastOutcome = `#${id}: blocked repeat (zero UI change or modal toggle)`
           const cleanForbidden = forbiddenSpots.slice(-4).map(({ name, x, y }) => ({ name, x, y }))
           feedback = {
             repeated: true,
             forbiddenSpots: cleanForbidden,
             reason: isTwoCycle
-              ? 'Oscillation loop detected (toggling the same popover/modal open and closed). Those coordinates are temporarily in forbiddenSpots—choose a different control, scroll, or wait on a pending status.'
-              : 'Blocked repeated action because the previous attempt produced zero UI change near the target. Try a different control, scroll, open the item detail, or wait on a pending status.',
+              ? 'RECOVERY: Oscillation loop detected (toggling the same popover/modal open and closed). Do NOT click forbiddenSpots—choose a different control, scroll, or wait on a pending status.'
+              : 'RECOVERY: Blocked repeated action because the previous attempt produced zero UI change near the target. Do NOT click forbiddenSpots—click the leftmost playhead gutter column if arming standby focus, scroll inside the pane, open item details, or wait on a pending status.',
           }
           wake = frame
           continue
@@ -298,16 +351,19 @@ export async function runVisualTask({
           log('input', { id, action })
         },
       })
+      recordDialogue(result.userText, result.assistantText)
       if (dispatched.length) {
-        recordLog(
-          summarizeTurn(
-            id,
-            dispatched,
-            size,
-            usePixels,
-            stopped ? `partial:${stopped.reason} (${dispatched.length}/${steps.length})` : '',
-          ),
+        const summary = summarizeTurn(
+          id,
+          dispatched,
+          size,
+          usePixels,
+          stopped ? `partial:${stopped.reason} (${dispatched.length}/${steps.length})` : '',
         )
+        recordLog(summary)
+        lastOutcome = summary
+      } else if (stopped) {
+        lastOutcome = `#${id}: held before step 1 (${stopped.reason})`
       }
       if (stopped) {
         log('stale', { id, reason: stopped.reason, dispatched: dispatched.length })

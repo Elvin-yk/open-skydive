@@ -30,10 +30,22 @@ async function press(page, rect, a, board, check) {
         button: a.name === 'rightClick' ? 'right' : 'left',
         clickCount: a.name === 'doubleClick' ? 2 : 1,
       })
-    case 'scroll':
-      if (a.x != null) await mouse.move(point.x, point.y)
+    case 'scroll': {
+      if (a.x != null) {
+        await mouse.move(point.x, point.y)
+        await delay(15)
+      }
       check()
-      return mouse.wheel(a.dx || 0, a.dy || 0)
+      const dx = a.dx || 0,
+        dy = a.dy || 0
+      if (Math.abs(dx) < 120 && Math.abs(dy) < 120) return mouse.wheel(dx, dy)
+      for (let s = 0; s < 3; s++) {
+        check()
+        await mouse.wheel(Math.round(dx / 3), Math.round(dy / 3))
+        if (s < 2) await delay(20)
+      }
+      return
+    }
     case 'drag': {
       const end = toPoint({ x: a.x2, y: a.y2 }, rect)
       await mouse.move(point.x, point.y)

@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { chromium } from 'playwright-core'
 import { decodePlan, extractJsonObject, InvalidPlan, visualPlanner } from '../tools/visual/plan.mjs'
-import { batchBoundary, changed, encode, sample } from '../tools/visual/view.mjs'
+import { batchBoundary, buildRoiComparison, changed, encode, sample } from '../tools/visual/view.mjs'
 import { runVisualTask } from '../tools/visual/runner.mjs'
 
 test('extractJsonObject and decodePlan handle fences, edge pixels, action prefixes and skill+click pairs', () => {
-  const fenced = '```json\n{"actions":[{"name":"click","x":1152,"y":720},{"name":"type","text":"ok"},{"name":"done","text":"early"}],"memory":"step 1"}\n```'
+  const fenced = '```json\n{"check":"Premise met, nothing to preserve, button focused.","memory":"step 1","actions":[{"name":"click","x":1152,"y":720},{"name":"type","text":"ok"},{"name":"done","text":"early"}]}\n```'
   const obj = extractJsonObject(fenced)
   assert.equal(obj.actions.length, 3)
 
@@ -17,6 +17,8 @@ test('extractJsonObject and decodePlan handle fences, edge pixels, action prefix
   assert.deepEqual(webPlan.steps[0], { name: 'click', x: 1000, y: 1000 })
   assert.deepEqual(webPlan.steps[1], { name: 'type', text: 'ok' })
   assert.equal(webPlan.memory, 'step 1')
+  assert.equal(webPlan.check, 'Premise met, nothing to preserve, button focused.')
+  assert.deepEqual(Object.keys(JSON.parse(webPlan.assistantText)), ['check', 'memory', 'actions'])
 
   // Over-long Web plan (>6) slices cleanly without stranding a click before its type.
   const longWeb = JSON.stringify({
@@ -63,11 +65,82 @@ test('extractJsonObject and decodePlan handle fences, edge pixels, action prefix
   )
   assert.throws(() => decodePlan(JSON.stringify({ actions: [{ name: 'tap', x: 100, y: 100 }] })), InvalidPlan)
 
-  // Game controls forbid standalone wait so real-time games never stall watching sprites die.
+  // Continuous real-time inputConstraints forbid standalone wait so live scenes never stall.
   assert.throws(
     () => decodePlan(JSON.stringify({ actions: [{ name: 'wait', region: [0, 0, 500, 500], timeoutMs: 2000 }] }), pingusControls),
-    /Do not emit wait in a live game/,
+    /wait is unavailable/,
   )
+})
+
+test('visualPlanner enforces fixed per-model reasoning configs and folds multi-turn screenshots to <=2 images across Chat and Gemini', async () => {
+  const sampleTurns = [
+    { userText: '{"turn":1}', assistantText: '{"check":"c1","memory":"m1","actions":[{"name":"click","x":10,"y":10}]}' },
+    {
+      userText: '{"turn":2}',
+      image: 'data:image/jpeg;base64,AA==',
+      assistantText: '{"check":"c2","memory":"m2","actions":[{"name":"click","x":20,"y":20}]}',
+    },
+  ]
+
+  // 1. DeepSeek: fixed thinking.type === 'disabled', no reasoning_effort, <=2 images
+  let dsBody
+  const dsPlan = visualPlanner({
+    config: { chatUrl: 'http://127.0.0.1:9999/v1/chat/completions', chatKey: '', chatModel: 'deepseek-v4.1-flash-1214-official' },
+    slot: 'chat',
+    send: async (_url, init) => {
+      dsBody = JSON.parse(init.body)
+      return new Response(
+        JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: '{"check":"ok","memory":"m","actions":[{"name":"click","x":576,"y":360}]}' } }] }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+    },
+  })
+  await dsPlan({
+    context: { turn: 3, goal: 'Test DS', elapsedMs: 500 },
+    turns: sampleTurns,
+    image: 'data:image/jpeg;base64,AA==',
+    size: { width: 1152, height: 720 },
+    signal: AbortSignal.timeout(5000),
+  })
+  assert.deepEqual(dsBody.thinking, { type: 'disabled' })
+  assert.equal(dsBody.reasoning_effort, undefined)
+  const dsImages = dsBody.messages.flatMap((m) => (Array.isArray(m.content) ? m.content.filter((p) => p.type === 'image_url') : []))
+  assert.equal(dsImages.length, 2)
+
+  // 2. Gemini: fixed MINIMAL thinking, alternating user/model multi-turn contents, <=2 inlineData images
+  let gemBody
+  const gemPlan = visualPlanner({
+    config: { geminiKey: 'test-key', geminiModel: 'gemini-helium' },
+    slot: 'gemini',
+    send: async (_url, init) => {
+      gemBody = JSON.parse(init.body)
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              finishReason: 'STOP',
+              content: { parts: [{ text: '{"check":"ok","memory":"m","actions":[{"name":"click","x":500,"y":500}]}' }] },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )
+    },
+  })
+  await gemPlan({
+    context: { turn: 3, goal: 'Test Gemini', elapsedMs: 500 },
+    turns: sampleTurns,
+    image: 'data:image/jpeg;base64,AA==',
+    size: { width: 1152, height: 720 },
+    signal: AbortSignal.timeout(5000),
+  })
+  assert.equal(gemBody.generationConfig.thinkingConfig.thinkingLevel, 'MINIMAL')
+  assert.deepEqual(
+    gemBody.contents.map((c) => c.role),
+    ['user', 'model', 'user', 'model', 'user'],
+  )
+  const gemImages = gemBody.contents.flatMap((c) => c.parts.filter((p) => p.inlineData))
+  assert.equal(gemImages.length, 2)
 })
 
 test('visualPlanner retries transient HTTP 500 responses before succeeding', async () => {
@@ -138,6 +211,9 @@ test('runVisualTask executes Step 0 on live animated background, halts mid-batch
     })
     const enc = await encode(f1)
     assert.deepEqual(enc.size, { width: 1152, height: 720 })
+    const roi = await buildRoiComparison(f1, f2, [{ x: 800, y: 200 }])
+    assert.ok(roi && roi.image.startsWith('data:image/jpeg;base64,'))
+    assert.ok(roi.image.length < enc.image.length * 0.65)
     assert.equal(batchBoundary(f1, f1, f1, { name: 'click', x: 800, y: 200 }), undefined)
 
     const box = async (id) => {
@@ -151,6 +227,8 @@ test('runVisualTask executes Step 0 on live animated background, halts mid-batch
     const oldFieldPt = await box('field')
 
     let call = 0
+    let prevPrefixJson = []
+    const seenImageCounts = []
     const seenTemperatures = []
     const seenVerifierBodies = []
     const fakeSend = async (_url, init) => {
@@ -162,12 +240,14 @@ test('runVisualTask executes Step 0 on live animated background, halts mid-batch
           }
         }
       }
+      // Terra (non-DeepSeek Chat) must carry global fixed reasoning_effort: 'low'
+      assert.equal(body.reasoning_effort, 'low')
       seenTemperatures.push(body.temperature)
       const isVerifier = body.system_instruction
         ? false
         : String(body.messages?.[0]?.content || '').includes('blind visual auditor')
       if (isVerifier) {
-        seenVerifierBodies.push(body.messages[1].content[0].text)
+        seenVerifierBodies.push(body.messages.at(-1).content[0].text)
         const ok = (await page.locator('#status').textContent()) === 'SAVED:READY'
         const reply = ok ? { complete: true } : { complete: false, missing: 'Status is still PENDING, click Save' }
         return new Response(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(reply) } }] }), {
@@ -175,6 +255,21 @@ test('runVisualTask executes Step 0 on live animated background, halts mid-batch
           headers: { 'content-type': 'application/json' },
         })
       }
+      // Append-Only Prefix KV-cache invariant: every prior message (system + all past user/assistant turns)
+      // must remain 100% byte-for-byte identical without retroactive image stripping or edits!
+      for (let i = 0; i < prevPrefixJson.length; i++) {
+        assert.equal(JSON.stringify(body.messages[i]), prevPrefixJson[i], `KV-cache prefix mutated at message[${i}]`)
+      }
+      prevPrefixJson = body.messages.slice(0, -1).map((m) => JSON.stringify(m))
+
+      // Historical turns contain 0 images; current user message contains 1 image normally or 2 (with 1:1 ROI crop) on subtle/no-op/watch turns.
+      const historyImages = body.messages
+        .slice(0, -1)
+        .flatMap((m) => (Array.isArray(m.content) ? m.content.filter((p) => p.type === 'image_url') : []))
+      assert.equal(historyImages.length, 0)
+      const currentImages = body.messages.at(-1).content.filter((p) => p.type === 'image_url')
+      assert.ok(currentImages.length >= 1 && currentImages.length <= 2)
+      seenImageCounts.push(currentImages.length)
       call++
       let plan
       if (call === 1) {
@@ -196,8 +291,9 @@ test('runVisualTask executes Step 0 on live animated background, halts mid-batch
       } else if (call === 4) {
         plan = { actions: [{ name: 'click', x: 1120, y: 20 }], memory: 'noop click 2' }
       } else if (call === 5) {
-        // Verify forbiddenSpots was injected into feedback
-        const userCtx = JSON.parse(body.messages[1].content[0].text)
+        // Verify append-only multi-turn history & adaptive 2-image ROI attachment after !lastProgressed click
+        assert.ok(body.messages.length >= 7)
+        const userCtx = JSON.parse(body.messages.at(-1).content[0].text)
         assert.equal(userCtx.feedback?.repeated, true)
         assert.ok(userCtx.feedback?.forbiddenSpots?.length >= 1)
         // Now fill the shifted field and click Save in one batch!
@@ -242,6 +338,8 @@ test('runVisualTask executes Step 0 on live animated background, halts mid-batch
     assert.ok(!seenVerifierBodies[0].includes('I claim everything is saved'))
     // Verify temperature bumped > 0 after rejected completion
     assert.ok(seenTemperatures.some((t) => t > 0))
+    // Verify adaptive image gating sent 1 image on clear transitions and 2 images (with ROI crop) after !lastProgressed
+    assert.ok(seenImageCounts.includes(1) && seenImageCounts.includes(2), `Expected both 1-img and 2-img turns: ${seenImageCounts}`)
   } finally {
     await browser.close()
     server.close()
