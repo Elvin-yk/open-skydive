@@ -23,6 +23,7 @@ export const FULL_PANEL_MIN_HEIGHT = 64
 const DEFAULT_MARGIN = 16
 const DEFAULT_SNAP_THRESHOLD = 28
 const PREFS_FILE = 'capsule-preferences.json'
+const CAPSULE_PREFS_VERSION = 3
 
 export const DEFAULT_CAPSULE_PREFERENCES = Object.freeze({
   mode: 'panel',
@@ -486,6 +487,9 @@ export function loadCapsulePreferences(directory) {
   if (!directory) return normalizeCapsulePreferences(null)
   try {
     const raw = JSON.parse(readFileSync(join(directory, PREFS_FILE), 'utf8'))
+    if (Number(raw?.version) !== CAPSULE_PREFS_VERSION) {
+      return normalizeCapsulePreferences({ mode: raw?.mode, edgeMemory: {} })
+    }
     return normalizeCapsulePreferences(raw)
   } catch {
     return normalizeCapsulePreferences(null)
@@ -497,7 +501,7 @@ export function saveCapsulePreferences(directory, prefs) {
   const normalized = normalizeCapsulePreferences(prefs)
   const target = join(directory, PREFS_FILE)
   const temp = join(directory, '.capsule-prefs-' + randomUUID() + '.tmp')
-  const payload = JSON.stringify({ version: 2, ...normalized }, null, 2)
+  const payload = JSON.stringify({ version: CAPSULE_PREFS_VERSION, ...normalized }, null, 2)
   try {
     mkdirSync(directory, { recursive: true, mode: 0o700 })
     writeFileSync(temp, payload + '\n', { flag: 'wx', mode: 0o600, flush: true })
@@ -802,8 +806,8 @@ export function createCapsuleShellController({
   onLayoutApplied = null,
   platform = process.platform,
 } = {}) {
-  let mode = layoutManager?.getPreferences?.().mode === 'capsule' ? 'capsule' : 'panel'
-  let lastVisibleMode = mode
+  let mode = 'panel'
+  let lastVisibleMode = 'panel'
   let lastLayout = null
 
   function emitState(reason) {
@@ -912,7 +916,7 @@ export function createCapsuleShellController({
 
   function wake({ cursorPoint = null, contentHeight = 0, expand = true } = {}) {
     if (isSelecting?.()) return { ok: false, reason: 'selecting', state: getState() }
-    const targetMode = expand ? 'panel' : mode === 'tray' ? lastVisibleMode : mode
+    const targetMode = expand ? 'panel' : mode === 'capsule' ? 'capsule' : 'panel'
     if (!isPanelSurfaceActive?.()) {
       if (typeof trayController?.reveal === 'function') {
         const revealed = trayController.reveal()
@@ -1021,6 +1025,28 @@ export function createCapsuleShellController({
     return res
   }
 
+  function moveToDisplay(targetDisplay, { contentHeight = 0, reason = 'display-follow' } = {}) {
+    if (!targetDisplay || mode === 'tray' || !isPanelSurfaceActive?.()) return null
+    layoutManager.clearDodge?.()
+    const win = getWindow?.()
+    const currentBounds = win && !win.isDestroyed?.() ? win.getBounds?.() : lastLayout?.bounds
+    const effectiveHeight =
+      contentHeight > 0
+        ? contentHeight
+        : mode === 'panel' && validRect(currentBounds) && currentBounds.width <= FULL_PANEL_WIDTH + 40
+          ? currentBounds.height
+          : 0
+    const layout = layoutManager.computeBounds({
+      display: targetDisplay,
+      mode,
+      contentHeight: effectiveHeight,
+      currentBounds: null,
+    })
+    applyLayout(layout)
+    emitState(reason)
+    return layout
+  }
+
   function dodgeForTarget(opts = {}) {
     if (mode === 'tray' || !isPanelSurfaceActive?.()) return { moved: false }
     const win = getWindow?.()
@@ -1065,6 +1091,7 @@ export function createCapsuleShellController({
     resizeForContent,
     handleUserDragEnd,
     handleDisplayChange,
+    moveToDisplay,
     dodgeForTarget,
     getState,
   }

@@ -82,47 +82,6 @@
     opacity: 0.2;
   }
 }
-#caption {
-  position: fixed;
-  left: 50%;
-  top: 24px;
-  transform: translateX(-50%);
-  padding: 6px 13px 4px;
-  border-radius: 999px;
-  border: 1px solid #ffffff24;
-  background: #0c0c0ef2;
-  color: #f2f2f4;
-  font: 500 11px/1.4 system-ui, sans-serif;
-  white-space: nowrap;
-  pointer-events: none;
-  z-index: 11;
-  box-shadow: 0 2px 8px #00000052;
-  animation: arrive 0.15s ease-out;
-}
-#caption[data-kind='reply'] {
-  width: max-content;
-  max-width: min(340px, 80vw);
-  padding: 7px 14px 6px;
-  border-radius: 13px;
-  font-size: 12px;
-  text-align: center;
-  white-space: normal;
-}
-/* The app's own parachute, resting on the label's top edge. */
-#caption::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% - 3px);
-  width: 28px;
-  height: 28px;
-  transform: translateX(-50%);
-  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23235bff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path fill='%23235bff' stroke='none' d='M2 11.4C2.4 5.8 6.5 2.2 12 2.2S21.6 5.8 22 11.4c-2.3-1.9-4.5-1.6-6.5 0-2.1-1.9-4.8-1.9-7 0-2-1.6-4.3-1.9-6.5 0Z'/><path d='m3.2 13 7.6 7.3a1.6 1.6 0 0 0 2.4 0l7.6-7.3M9 13l3 7 3-7'/></svg>") center / contain no-repeat;
-  filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 7px #235bff99);
-}
-#caption[hidden] {
-  display: none;
-}
 #vpointer {
   position: fixed;
   left: 0;

@@ -49,6 +49,7 @@ const sources = {
     'control.mjs',
     'decision-answer.mjs',
     'deepseek-vision.mjs',
+    'display-follow.mjs',
     'duplex.mjs',
     'file-drop.mjs',
     'follow-up-router.mjs',

@@ -357,6 +357,8 @@ export function createTrayController({
       startedHidden = true
       hidden = true
       hooks.onStopAll?.('silent-login-start')
+      const win = hooks.getWindow?.()
+      if (win && !win.isDestroyed?.() && win.isVisible?.()) win.hide?.()
       refreshMenu()
       notifyStatus()
       return { shown: false, startedHidden: true }
@@ -439,6 +441,7 @@ export function createTrayController({
       quitting = true
     },
     isHidden: () => hidden,
+    shouldStartHidden: () => Boolean(isSilentLoginLaunch({ platform, app, argv }) && prefs.trayEnabled && prefs.openAtLogin),
     captureBlocked: () => hidden || quitting || suspended.size > 0,
   }
 }

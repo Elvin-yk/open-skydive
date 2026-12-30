@@ -31,7 +31,12 @@ import {
   migrateAskPolicy,
   resolveAskPolicy,
 } from '../src/safety-floor.mjs'
-import { canCountdown } from '../src/session.mjs'
+import {
+  Session,
+  canCountdown,
+  hasSubstantiveWorkflowSteps,
+  isMultiSentenceSummary,
+} from '../src/session.mjs'
 
 test('draw action validates point tuple structure before indexing', () => {
   assert.deepEqual(
@@ -165,6 +170,35 @@ test('scroll, mark, needsReview, describe and toPoint handle boundary values', (
   assert.throws(() => action({ name: 'movePanel', corner: 'center' }), /动作格式无效/)
   assert.equal(describe({ name: 'movePanel' }), '移动控制条')
   assert.equal(describe({ name: 'movePanel', corner: 'bottom-left' }), '移动控制条到左下角')
+  assert.equal(describe({ name: 'app', op: 'open', app: { name: 'Notes' } }), '打开应用：Notes')
+  assert.equal(describe({ name: 'app', op: 'switch', app: { name: 'Notes' } }), '切换应用：Notes')
+  assert.equal(describe({ name: 'app', op: 'open', query: 'Safari' }), '打开应用：Safari')
+  assert.equal(describe({ name: 'app', op: 'switch' }), '切换应用')
+  assert.equal(describe({ name: 'locate', gesture: 'click', label: '热门' }), '点击 “热门”')
+  assert.equal(describe({ name: 'locate', gesture: 'mark', label: 'Save' }), '标注 “Save”')
+  assert.equal(describe({ name: 'locate' }), '定位')
+  assert.equal(describe({ name: 'controlNumber', gesture: 'click', number: 3 }), '点击 #3')
+  assert.equal(describe({ name: 'controlNumber', gesture: 'mark', number: 1 }), '标注 #1')
+  assert.equal(describe({ name: 'controlNumber' }), '选择控件')
+  assert.equal(describe({ name: 'controlNumbers', action: 'show' }), '显示控件编号')
+  assert.equal(describe({ name: 'controlNumbers', action: 'hide' }), '隐藏控件编号')
+  assert.equal(describe({ name: 'controlNumbers', mode: 'grid', items: [] }), '显示网格编号')
+  assert.equal(describe({ name: 'clearControlNumbers' }), '隐藏控件编号')
+  for (const sample of [
+    null,
+    undefined,
+    {},
+    { name: 'unknownCustomAction' },
+    { name: 'app', op: 'open', app: { name: 'Notes' } },
+    { name: 'locate', gesture: 'click', label: 'Save' },
+    { name: 'controlNumber', gesture: 'click', number: 2 },
+    { name: 'controlNumbers', action: 'show' },
+  ]) {
+    const text = describe(sample)
+    assert.equal(typeof text, 'string')
+    assert.ok(text.length > 0)
+    assert.equal(text.includes('undefined'), false, `describe(${JSON.stringify(sample)}) leaked "undefined": ${text}`)
+  }
   assert.equal(needsReview({ name: 'movePanel', corner: 'bottom-left' }, { desktop: true }), false)
   assert.equal(canShareTaskApproval(action({ name: 'key', key: 'shift+enter' })), false)
   assert.equal(canShareTaskApproval(action({ name: 'key', key: 'primary+x' })), false)
@@ -888,4 +922,136 @@ test('model shorthand retains review fields and rejects conflicting action names
     { click: { ...click, review: 'inner' }, review }, { click, target: 'other' },
     { name: null, key: 'enter' },
   ]) assert.throws(() => parse(conflict), /动作格式无效/)
+})
+
+test('Session.ask formats app approval requests without ever showing undefined', async () => {
+  const states = []
+  const session = new Session(
+    {
+      knownApps: () => [
+        { name: 'Notes', path: '/System/Applications/Notes.app', appId: 'com.apple.Notes', platform: 'darwin' },
+      ],
+      async runKnownApp(cmd, { approve, signal }) {
+        await approve(
+          {
+            name: 'app',
+            op: cmd.op,
+            app: cmd.app,
+            review: (cmd.op === 'switch' ? '切换应用：' : '打开应用：') + cmd.app.name,
+          },
+          signal,
+        )
+        return { ok: true, message: '已打开应用：' + cmd.app.name }
+      },
+    },
+    (st) => {
+      states.push(st)
+      if (st.phase === 'review') queueMicrotask(() => session.review(st.id, true))
+    },
+  )
+  Object.assign(session.config, { desktop: true, mode: 'vision' })
+  await session.submit('打开应用 Notes')
+  const reviewState = states.find((s) => s.phase === 'review')
+  assert.ok(reviewState)
+  assert.equal(reviewState.text, '打开应用：Notes')
+  for (const st of states) {
+    assert.equal(String(st.text ?? '').includes('undefined'), false, JSON.stringify(st))
+  }
+})
+
+test('Turbo auto-executes explicit app open/switch without review pause, while always asks', async () => {
+  const mkSession = (askPolicy) => {
+    const phases = []
+    let executed = 0
+    const session = new Session(
+      {
+        knownApps: () => [
+          { name: 'Notes', path: '/System/Applications/Notes.app', appId: 'com.apple.Notes', platform: 'darwin' },
+        ],
+        async runKnownApp(cmd, { approve, signal }) {
+          const ok = await approve(
+            { name: 'app', op: cmd.op, app: cmd.app, review: '打开应用：' + cmd.app.name },
+            signal,
+          )
+          if (ok) executed++
+          return { ok: true, message: '已打开应用：' + cmd.app.name }
+        },
+      },
+      (st) => {
+        phases.push(st.phase)
+        if (st.phase === 'review') queueMicrotask(() => session.review(st.id, true))
+      },
+    )
+    Object.assign(session.config, { desktop: true, mode: 'vision', askPolicy, turbo: askPolicy === 'turbo' })
+    return { session, phases, getExecuted: () => executed }
+  }
+
+  const turboRun = mkSession('turbo')
+  await turboRun.session.submit('打开应用 Notes')
+  assert.equal(turboRun.getExecuted(), 1)
+  assert.equal(turboRun.phases.includes('review'), false, 'Turbo must not pause on review for explicit app open')
+
+  const alwaysRun = mkSession('always')
+  await alwaysRun.session.submit('打开应用 Notes')
+  assert.equal(alwaysRun.getExecuted(), 1)
+  assert.equal(alwaysRun.phases.includes('review'), true, 'Always mode must still ask before app open')
+})
+
+test('pure scroll/move/wait browsing and multi-sentence Q&A answers suppress canSaveWorkflow while substantive clicks allow it', async () => {
+  assert.equal(hasSubstantiveWorkflowSteps([{ name: 'scroll' }, { name: 'move' }, { name: 'wait' }]), false)
+  assert.equal(hasSubstantiveWorkflowSteps([{ name: 'scroll' }, { name: 'click' }]), true)
+  assert.equal(hasSubstantiveWorkflowSteps([{ name: 'click', sensitiveFocused: true }]), false)
+  assert.equal(isMultiSentenceSummary('已点击热门。'), false)
+  assert.equal(isMultiSentenceSummary('第一点说明。第二点总结。'), true)
+  assert.equal(isMultiSentenceSummary('第一行\n第二行'), true)
+
+  const runTaskWith = async (steps, doneText) => {
+    let idx = 0
+    const states = []
+    const session = new Session(
+      {
+        focusToken: () => 7,
+        focusName: () => 'Browser',
+        watchPlanning: () => ({ stop() {}, check() {} }),
+        perform: async () => {},
+        async plan(task) {
+          await task.observeAfterInput(() => 'frame-' + idx, (f) => f)
+          task.watchFrame('frame-' + idx, true)
+          if (idx < steps.length) return [steps[idx++]]
+          return parseResult(JSON.stringify({ actions: [{ name: 'done', text: doneText }] }))
+        },
+      },
+      (st) => states.push(st),
+    )
+    Object.assign(session.config, {
+      desktop: true,
+      mode: 'vision',
+      quick: false,
+      askPolicy: 'turbo',
+      turbo: true,
+    })
+    await session.submit('执行测试任务')
+    return states.at(-1)
+  }
+
+  // 1) Pure scroll + short done -> canSaveWorkflow suppressed
+  const scrollOnly = await runTaskWith([{ name: 'scroll', dy: 300 }], '已浏览到底部')
+  assert.equal(scrollOnly.phase, 'done')
+  assert.equal(Boolean(scrollOnly.canSaveWorkflow), false)
+
+  // 2) Substantive click + multi-sentence long summary -> canSaveWorkflow suppressed
+  const clickThenSummary = await runTaskWith(
+    [{ name: 'click', x: 200, y: 200, [observedLabel]: '详情' }],
+    '这篇文档主要包含两部分核心结论。第一部分介绍了双屏自动跟随策略，第二部分介绍了极简状态栏交互。',
+  )
+  assert.equal(clickThenSummary.phase, 'done')
+  assert.equal(Boolean(clickThenSummary.canSaveWorkflow), false)
+
+  // 3) Substantive click + concise action receipt -> canSaveWorkflow enabled
+  const clickReceipt = await runTaskWith(
+    [{ name: 'click', x: 200, y: 200, [observedLabel]: '热门' }],
+    '已打开热门频道',
+  )
+  assert.equal(clickReceipt.phase, 'done')
+  assert.equal(clickReceipt.canSaveWorkflow, true)
 })

@@ -24,6 +24,7 @@ import {
   FULL_PANEL_WIDTH,
   createCapsuleLayoutManager,
   createCapsuleShellController,
+  resolveWakeDisplay,
 } from './capsule-layout.mjs'
 import { VoiceOnset, createStableFinalGate, createVoiceReadiness } from './voice-readiness.mjs'
 import { createKnownAppIndex, executeKnownAppAction } from './known-apps.mjs'
@@ -55,7 +56,6 @@ import { viewport } from '../src/viewport.mjs'
 import { createVoiceTest } from '../src/voice-test.mjs'
 import { canvasGoal } from '../src/canvas-state.mjs'
 import { Session, defaults, openPractice } from '../src/session.mjs'
-import { actionLabel } from '../src/task-progress.mjs'
 import { StalePlan } from '../src/planning-turn.mjs'
 import {
   snapshotWithMeta,
@@ -82,10 +82,16 @@ import {
   createOverlayCaptureGuard,
   setOverlayCaptureVisibility,
   findDisplayById,
+  getDisplaysList,
   listDisplays,
   resolveDisplay,
   sameDisplayMetrics,
 } from './virtual-pointer.mjs'
+import {
+  canAutoFollowDisplay,
+  findDisplayForWindowRect,
+  waitForOpenedAppDisplay,
+} from './display-follow.mjs'
 import { defaultVisionSlot, loadConfig, modelMenu, selectModel } from './config.mjs'
 import { createLabelObserver, createOcrReader, resolveLabel, watchRegion } from './ocr.mjs'
 import { textPlan } from './text-model.mjs'
@@ -118,7 +124,8 @@ import {
 import { readX11PrimaryButton } from './x11.mjs'
 import { trackScroll } from './undo.mjs'
 import { appBundles, layoutCommand, windowLayout } from './window-layout.mjs'
-import { macScreenLocked } from './macos.mjs'
+import { macScreenLocked, readMacPrimaryButton } from './macos.mjs'
+import { classifyFollowUpLocally } from '../src/follow-up.mjs'
 import { MAC_SETTINGS_URLS, createMacPermissionRequest, setupPermissions } from './mac-permissions.mjs'
 import { createTrayController } from './tray.mjs'
 import { PttSession } from './ptt.mjs'
@@ -155,6 +162,17 @@ let pendingWorkspaceDisplayId = null
 
 const knownAppIndex = createKnownAppIndex()
 
+let startupShown = false
+let startupShowTimer = null
+
+function finishStartupShow() {
+  if (startupShown) return
+  startupShown = true
+  clearTimeout(startupShowTimer)
+  startupShowTimer = null
+  trayController?.handleStartupShow()
+}
+
 function syncConfig(next) {
   config = { ...next }
   modelPool.reset()
@@ -177,6 +195,8 @@ let selecting = null
 let win = null
 let overlay = null
 let control = null
+let suspendedDesktopConfig = null
+let wakingDesktopPromise = null
 let pendingPortal = null
 let axCollector = null
 let trayController = null
@@ -511,6 +531,71 @@ function canArrangeMacWindows() {
 let layouts = null
 let arranging = null
 
+function isDisplayFollowBusy() {
+  return Boolean(
+    session.controller ||
+      session.approval ||
+      control?.activePointerInput ||
+      arranging ||
+      selecting,
+  )
+}
+
+function switchActiveDisplay(
+  nextDisplayId,
+  { preservePanelBounds = false, reason = 'display-follow', taskConfig = null } = {},
+) {
+  if (
+    nextDisplayId == null ||
+    !canAutoFollowDisplay({
+      hasControl: Boolean(control && !control.closed),
+      region: session.config.region,
+      pendingRegion: pendingWorkspaceRegion,
+      backend: control?.capabilities?.backend,
+    })
+  ) {
+    return false
+  }
+  const res = control.rebindDisplay(nextDisplayId)
+  if (!res?.changed) return false
+  session.config = { ...session.config, displayId: res.display.id }
+  if (taskConfig && typeof taskConfig === 'object') {
+    taskConfig.displayId = res.display.id
+  }
+  pendingWorkspaceDisplayId = res.display.id
+  controlNumbers.invalidate('scope_changed')
+  localAx.clear()
+  grid.clear()
+  ocr.clear()
+  overlayCaptureGuard.reset()
+  if (overlay && !overlay.isDestroyed()) {
+    overlay.setBounds(control.area)
+    mark({ name: 'clear' })
+  }
+  if (!preservePanelBounds) {
+    capsuleShell?.moveToDisplay?.(res.display, { reason })
+  }
+  send('workspaceRegionChanged', { region: null, displayId: res.display.id })
+  return true
+}
+
+function followCursorDisplayIfUnlocked(reason = 'wake-follow-cursor') {
+  if (!control || isDisplayFollowBusy()) return false
+  if (
+    !canAutoFollowDisplay({
+      hasControl: !control.closed,
+      region: session.config.region,
+      pendingRegion: pendingWorkspaceRegion,
+      backend: control.capabilities?.backend,
+    })
+  ) {
+    return false
+  }
+  const wakeDisplay = resolveWakeDisplay({ screen, followCursor: true })
+  if (!wakeDisplay?.id || String(wakeDisplay.id) === String(control.display?.id)) return false
+  return switchActiveDisplay(wakeDisplay.id, { reason })
+}
+
 const host = {
   hasVisibleProgress,
   knownApps: () => knownAppIndex.snapshot(),
@@ -522,20 +607,75 @@ const host = {
       signal,
       assertAuthorized: () => {
         if (trayController?.captureBlocked()) throw Error('桌面控制已暂停')
-        control?.assertDisplay()
+        if (control) {
+          control.assertUnlocked()
+          if (!control.isDisplayValid()) throw Error('显示器已变化，请重新打开电脑控制')
+        }
       },
       approve,
-      openPath: (appPath) => shell.openPath(appPath),
+      openPath: async (appPath, sig) => {
+        const priorForeground = control?.driver?.foreground?.() ?? null
+        const err = await shell.openPath(appPath)
+        if (err) return err
+        if (
+          canAutoFollowDisplay({
+            hasControl: Boolean(control && !control.closed),
+            region: session.config.region,
+            pendingRegion: pendingWorkspaceRegion,
+            backend: control?.capabilities?.backend,
+          })
+        ) {
+          const opened = await waitForOpenedAppDisplay({
+            driver: control.driver,
+            displays: getDisplaysList(screen),
+            currentDisplay: control.display,
+            appInfo: cmd.app,
+            priorForeground,
+            signal: sig,
+          })
+          if (opened.found && opened.pid != null && control) {
+            control.target = opened.pid
+          }
+          if (opened.switched && opened.display?.id != null) {
+            switchActiveDisplay(opened.display.id, { reason: 'app-open-follow' })
+          }
+        }
+        return ''
+      },
       switchApp: async (appInfo) => {
         if (!control) throw Error('请先开启桌面控制')
+        const allowCrossDisplay = canAutoFollowDisplay({
+          hasControl: !control.closed,
+          region: session.config.region,
+          pendingRegion: pendingWorkspaceRegion,
+          backend: control.capabilities?.backend,
+        })
         layouts ??= windowLayout(control.driver)
         return layouts.run(
-          { op: 'switch', name: appInfo.name },
+          {
+            op: 'switch',
+            name: appInfo.name,
+            aliases: appInfo.aliases,
+            appId: appInfo.appId,
+            allowCrossDisplay,
+            onSwitchDisplay: (rect, item) => {
+              const targetDisplay = findDisplayForWindowRect(getDisplaysList(screen), rect, control?.display)
+              if (targetDisplay?.id != null && String(targetDisplay.id) !== String(control?.display?.id)) {
+                switchActiveDisplay(targetDisplay.id, { reason: 'app-switch-follow' })
+              }
+              if (control && item?.pid != null) control.target = item.pid
+            },
+          },
           () => {
-            control.assertDisplay()
+            if (allowCrossDisplay) {
+              control.assertUnlocked()
+              if (!control.isDisplayValid()) throw Error('显示器已变化，请重新打开电脑控制')
+            } else {
+              control.assertDisplay()
+            }
             return { area: control.area, workArea: screen.getDisplayMatching(control.area).workArea }
           },
-          async (labels) => (labels.length === 1 ? 0 : -1),
+          async (labels) => (labels.length >= 1 ? 0 : -1),
         )
       },
     }),
@@ -767,8 +907,6 @@ const host = {
           insertVerified: (text) => inputVerifier.insertSuffix(interrupted, text, inputRecoveryScope(), signal),
         }
       }
-      if (!cfg.dryRun && !cfg.guide)
-        mark({ name: 'caption', action: a.name, target: actionLabel(a), ms: 1200, preview: true })
       const perform = (observe) =>
         owner.perform(
           a,
@@ -907,12 +1045,6 @@ function warmSpeech(speed = session.config.speed) {
   })
 }
 
-function showReply(text, streaming = false, literal = streaming) {
-  if (!control || !text) return
-  const ms = Math.min(8000, 2500 + String(text).length * 45)
-  mark({ name: 'caption', action: 'reply', text, ms, streaming, literal, preview: true })
-}
-
 function escapeSession() {
   yieldController?.noteHardStop?.('escape')
   followUpRouter?.cancel?.('escape', { pauseIfActive: false })
@@ -943,6 +1075,7 @@ function refreshPanelOrder() {
 
 let lastUndo = null
 let inputEpoch = 0
+let yieldController = null
 
 const session = new Session(host, (state) => {
   const task = session.task
@@ -950,14 +1083,13 @@ const session = new Session(host, (state) => {
     lastUndo = { ...task.inverse, state, owner: control, epoch: inputEpoch }
     state = { ...state, text: state.text + ' · /undo ' + lastUndo.label }
   }
+  if (state.phase !== 'paused' && yieldController?.getState().status !== 'idle') {
+    if (['done', 'error', 'idle'].includes(state.phase)) yieldController.noteHardStop('task-finished')
+    else yieldController.cancel('manual-resume')
+  }
   if (['review', 'paused', 'done', 'error'].includes(state.phase)) refreshPanelOrder()
   const needsEscape = needsGuideEscape(control, session.config)
   guideEscape(needsEscape)
-  if (control && ['done', 'error'].includes(state.phase) && !state.previewed?.length) {
-    const budget = state.phase === 'done' && state.report?.budget ? ' · ' + state.report.budget : ''
-    const text = budget && state.text.endsWith(budget) ? state.text.slice(0, -budget.length) : state.text
-    showReply(text, false, state.fromModel === true)
-  }
   send('state', state)
 })
 
@@ -965,7 +1097,7 @@ function publicYieldState({ taskId, controller, observation, ...state }) {
   return state
 }
 
-const yieldController = createYieldController({
+yieldController = createYieldController({
   getSnapshot: () => ({
     taskId: session.task?.activity ?? null,
     taskVersion: session.task?.revisions?.length ?? 0,
@@ -1120,8 +1252,31 @@ function routeIdleCommand(commandText, { voice = false, route = undefined } = {}
   return session.submit(commandText, { voice, route })
 }
 
-async function routeFinalUtterance(commandText, { voice = false, route = undefined } = {}) {
+async function routeFinalUtterance(
+  commandText,
+  { voice = false, route = undefined, replacePaused = false } = {},
+) {
   yieldController.cancel('new-instruction')
+  if (replacePaused && !voice && session.task && session.state.phase === 'paused' && !session.task.awaitingRevision) {
+    if (workflowRunner && parseWorkflowTrigger(commandText)) {
+      followUpRouter?.cancel?.('new-instruction', { pauseIfActive: false })
+      session.stop()
+      try {
+        workflowRunner.handleCommand(commandText, { voice: false })
+      } catch (e) {
+        send('error', e.message)
+      }
+      return { handled: true, source: 'workflow' }
+    }
+    const localDecision = classifyFollowUpLocally(commandText, {
+      runningTaskTitle: session.task.goal ?? '',
+      canRevise: Boolean(session.state.canRevise),
+    })
+    if (!localDecision) {
+      followUpRouter?.cancel?.('new-instruction', { pauseIfActive: false })
+      return session.submit(commandText, { voice: false, route, replacePaused: true })
+    }
+  }
   if (session.task && followUpRouter) {
     const routed = await followUpRouter.handleUtterance(commandText, { voice, final: true })
     if (routed?.handled) return routed.work
@@ -1141,19 +1296,6 @@ const overlayCaptureGuard = createOverlayCaptureGuard({
     refreshPanelOrder()
   },
 })
-
-let standingSent = {}
-setInterval(() => {
-  if (!control || !overlay || overlay.isDestroyed()) return
-  const state = ['thinking', 'running'].includes(session.state.phase)
-    ? null
-    : mic || ptt.isActive()
-      ? 'listening'
-      : null
-  if (standingSent.overlay === overlay && standingSent.state === state) return
-  standingSent = { overlay, state }
-  mark({ name: 'caption', action: 'state', state })
-}, 250).unref()
 
 let overlayReady = false
 let pendingOverlayMarks = []
@@ -1181,7 +1323,7 @@ function panelOnOverlay() {
 function mark(a) {
   if (!a || typeof a !== 'object') return
   if (!overlay || overlay.isDestroyed()) return
-  if (a.name === 'clear') pendingOverlayMarks = pendingOverlayMarks.filter((item) => item.action === 'state')
+  if (a.name === 'clear') pendingOverlayMarks = []
   else if (a.name === 'clearPreview')
     pendingOverlayMarks = pendingOverlayMarks.filter((item) => !item.preview && item.name !== 'pointer')
   else if (a.name === 'pointer') pendingOverlayMarks = pendingOverlayMarks.filter((item) => item.name !== 'pointer')
@@ -1193,12 +1335,6 @@ function mark(a) {
     (a.name === 'pointer' && a.state === 'clear')
   if (!overlayReady || (!clearing && overlayCaptureGuard.unguarded())) {
     if (clearing) return
-    if (a.name === 'caption') {
-      const standing = a.action === 'state'
-      pendingOverlayMarks = pendingOverlayMarks.filter(
-        (item) => item.name !== 'caption' || (item.action === 'state') !== standing,
-      )
-    }
     pendingOverlayMarks.push(a)
     return
   }
@@ -1321,7 +1457,7 @@ function dispose({ keepSpeech = false } = {}) {
   stopMic('dispose')
   if (!keepSpeech) speech.close()
   followUpRouter?.cancel?.('dispose', { pauseIfActive: false })
-  session.forget()
+  session.forget({ silent: true })
   closeCodexRuntime()
   closeCliRuntime()
   controlNumbers.invalidate('scope_changed')
@@ -1337,15 +1473,118 @@ function dispose({ keepSpeech = false } = {}) {
 }
 
 function suspendCapture(reason = 'tray-hide') {
-  const wasDesktop = !!control
+  if (reason === 'quit') {
+    suspendedDesktopConfig = null
+  } else if (control && session.config.desktop) {
+    suspendedDesktopConfig = {
+      ...session.config,
+      desktop: true,
+      mode: 'vision',
+    }
+  }
   wakeWarmup.suspend()
   yieldController?.noteHardStop?.(reason)
   if (selecting && !selecting.isDestroyed?.()) selecting.destroy()
   dispose()
-  if (wasDesktop && reason !== 'quit' && win && !win.isDestroyed()) makeStudio()
   session.config = { ...defaults }
-  send('configured', session.config)
+  if (!suspendedDesktopConfig && reason !== 'quit') {
+    send('configured', session.config)
+  }
   if (reason === 'power-suspend') send('powerSuspend')
+}
+
+async function wakeFromBackground({ expand = true, fromTrayReveal = false } = {}) {
+  if (wakingDesktopPromise) return wakingDesktopPromise
+  if (!suspendedDesktopConfig) {
+    if (control && !fromTrayReveal) {
+      followCursorDisplayIfUnlocked('wake-follow-cursor')
+      capsuleShell?.wake?.({ expand })
+    } else {
+      if (!fromTrayReveal && trayController?.isHidden?.()) trayController.reveal()
+      else revealWindow(win)
+    }
+    return { restored: Boolean(control) }
+  }
+
+  const target = suspendedDesktopConfig
+  suspendedDesktopConfig = null
+  const job = (async () => {
+    await Promise.resolve()
+    if (!fromTrayReveal && trayController?.isHidden?.()) {
+      trayController.reveal()
+    }
+    if (trayController?.captureBlocked?.()) {
+      suspendedDesktopConfig = target
+      return { restored: false, deferred: true }
+    }
+    try {
+      if (process.platform === 'darwin') {
+        const mustCheckTcc = !target.dryRun || globalThis.__mockPermGranted === false
+        if (mustCheckTcc) {
+          const perms = await setupPermissions({ systemPreferences, macBundle })
+          if (perms.accessibility !== 'granted' || perms.screen !== 'granted') {
+            throw Object.assign(Error('系统权限已变更，请重新授权辅助功能与屏幕录制'), {
+              launchStep: 'welcome',
+            })
+          }
+        }
+      }
+      if (setup?.status?.().source === 'locked' || !defaultVisionSlot(config)) {
+        throw Object.assign(Error('请先连接并解锁模型'), { launchStep: 'desktop' })
+      }
+      const wakeDisplay = !target.region ? resolveWakeDisplay({ screen, followCursor: true }) : null
+      const restoreSettings = {
+        ...target,
+        desktop: true,
+        mode: 'vision',
+        modelSlot: defaultVisionSlot(config) || target.modelSlot,
+        ...(wakeDisplay?.id != null ? { displayId: wakeDisplay.id } : {}),
+      }
+      try {
+        await configure(restoreSettings, true)
+      } catch (innerErr) {
+        if (restoreSettings.region) {
+          pendingWorkspaceRegion = null
+          pendingWorkspaceDisplayId = null
+          const fallbackWakeDisplay = resolveWakeDisplay({ screen, followCursor: true })
+          await configure(
+            {
+              ...restoreSettings,
+              region: null,
+              displayId: fallbackWakeDisplay?.id ?? null,
+            },
+            true,
+          )
+        } else {
+          throw innerErr
+        }
+      }
+      if (capsuleShell) {
+        capsuleShell.wake({ expand })
+      } else {
+        revealWindow(win)
+      }
+      return { restored: true }
+    } catch (err) {
+      dispose()
+      if (win && !win.isDestroyed()) makeStudio()
+      session.config = { ...defaults }
+      const fallbackStep =
+        err?.launchStep ||
+        (setup?.status?.().source === 'locked' || !defaultVisionSlot(config) ? 'desktop' : 'welcome')
+      send('configured', { ...session.config, launchStep: fallbackStep })
+      send('openLaunch', { step: fallbackStep, error: err?.message || '' })
+      revealWindow(win)
+      return { restored: false, fallbackStep }
+    }
+  })()
+
+  wakingDesktopPromise = job
+  try {
+    return await job
+  } finally {
+    if (wakingDesktopPromise === job) wakingDesktopPromise = null
+  }
 }
 
 function exitDesktopForDisplay(message) {
@@ -1368,12 +1607,14 @@ function exitControl() {
 }
 
 function closeSession() {
+  suspendedDesktopConfig = null
   if (control) {
     configure({ ...defaults }).catch((e) => send('error', e.message))
   } else if (trayController?.status().trayEnabled) {
     trayController.hideToTray('close-session')
   } else {
     dispose()
+    if (win && !win.isDestroyed()) makeStudio()
     session.config = { ...defaults }
     send('configured', session.config)
     if (shouldMinimizeOnClose(process.platform, shortcut, '', false)) win.minimize()
@@ -1615,10 +1856,10 @@ async function arrangeWindow(text, inverse, valid) {
   }
 }
 
-function makeStudio(surface) {
+function makeStudio() {
   const area = screen.getPrimaryDisplay().workArea
-  const width = Math.min(surface === 'models' ? 760 : 1040, area.width)
-  const height = Math.min(760, area.height)
+  const width = Math.min(760, area.width)
+  const height = Math.min(620, area.height)
   win.setAlwaysOnTop(false)
   win.setVisibleOnAllWorkspaces(false)
   applyStudioBounds(
@@ -1629,11 +1870,12 @@ function makeStudio(surface) {
       width,
       height,
     },
-    { width: Math.min(700, width), height: Math.min(620, height) },
+    { width: Math.min(760, width), height: Math.min(620, height) },
   )
 }
 
 async function configure(options = {}, notify = true) {
+  suspendedDesktopConfig = null
   const nextOptions = { ...options }
   if (nextOptions.desktop === true) {
     nextOptions.mode = 'vision'
@@ -1649,8 +1891,12 @@ async function configure(options = {}, notify = true) {
   }
   const settings = executionSettings(nextOptions, config)
   const { region } = settings
+  const defaultDesktopDisplayId =
+    settings.desktop && settings.displayId == null && !region
+      ? (resolveWakeDisplay({ screen, followCursor: true })?.id ?? null)
+      : null
   const targetDisplay = settings.desktop
-    ? resolveDisplay(screen, settings.displayId ?? region?.displayId ?? null)
+    ? resolveDisplay(screen, settings.displayId ?? region?.displayId ?? defaultDesktopDisplayId)
     : null
   if (targetDisplay) settings.displayId = targetDisplay.id
   if (region) {
@@ -1668,6 +1914,13 @@ async function configure(options = {}, notify = true) {
   if (settings.desktop) {
     pendingWorkspaceRegion = region
     pendingWorkspaceDisplayId = settings.displayId
+    if (trayController?.captureBlocked?.()) {
+      dispose()
+      suspendedDesktopConfig = { ...settings, desktop: true }
+      session.config = { ...defaults }
+      if (notify) send('configured', session.config)
+      return { deferred: true }
+    }
   }
   const wasDesktop = !!control
   dispose({ keepSpeech: true })
@@ -2096,6 +2349,10 @@ function windowControls() {
       if (!speechPrefsInitialized) speechLanguage = data === 'zh' ? 'zh' : 'en'
       return capabilities()
     },
+    uiReady() {
+      finishStartupShow()
+      return true
+    },
     expand() {
       if (!control) makeStudio()
     },
@@ -2504,7 +2761,7 @@ function tasksControls() {
       }
       if (typeof data === 'string') {
         supersedeSpeech()
-        await routeFinalUtterance(data, { voice: false })
+        await routeFinalUtterance(data, { voice: false, replacePaused: true })
       }
     },
   }
@@ -3011,8 +3268,8 @@ else
     )
     win = new BrowserWindow({
       icon: join(root, 'assets/icon.png'),
-      width: 1040,
-      height: 760,
+      width: 760,
+      height: 620,
       frame: false,
       transparent: true,
       show: false,
@@ -3054,27 +3311,43 @@ else
         isSelecting: () => !!selecting,
         hasGlobalShortcut: () => Boolean(shortcut),
         onStopAll: (reason) => suspendCapture(reason),
-        onRevealWindow: () => revealWindow(win),
+        onRevealWindow: () => {
+          if (wakingDesktopPromise) return
+          if (suspendedDesktopConfig) {
+            void wakeFromBackground({ expand: true, fromTrayReveal: true })
+            return
+          }
+          revealWindow(win)
+        },
         onSelectWorkspace: () => {
           void (async () => {
             try {
+              const baseDesktopConfig =
+                control || session.config.desktop ? session.config : suspendedDesktopConfig
               const picked = await chooseRegion({
                 language: updateLanguage,
-                displayId: control?.display?.id ?? session.config.displayId ?? pendingWorkspaceDisplayId ?? null,
+                displayId:
+                  control?.display?.id ??
+                  baseDesktopConfig?.displayId ??
+                  pendingWorkspaceDisplayId ??
+                  null,
               })
               if (!picked) return
               const nextRegion = picked.fullScreen ? null : picked
-              const nextDisplayId = picked.displayId ?? session.config.displayId ?? null
+              const nextDisplayId = picked.displayId ?? baseDesktopConfig?.displayId ?? null
               pendingWorkspaceRegion = nextRegion
               pendingWorkspaceDisplayId = nextDisplayId
-              if (control || session.config.desktop) {
+              if (baseDesktopConfig) {
+                suspendedDesktopConfig = null
+                if (trayController?.isHidden?.()) trayController.reveal()
                 await configure({
-                  ...session.config,
+                  ...baseDesktopConfig,
                   desktop: true,
                   mode: 'vision',
                   displayId: nextDisplayId,
                   region: nextRegion,
                 })
+                capsuleShell?.wake?.({ expand: true })
               } else {
                 send('workspaceRegionChanged', { region: nextRegion, displayId: nextDisplayId })
               }
@@ -3084,12 +3357,18 @@ else
           })()
         },
         onOpenSettings: () => {
-          if (control) {
-            capsuleShell?.wake?.({ expand: true })
-          } else {
-            revealWindow(win)
-          }
-          send('openSettings', { fromTray: true })
+          void (async () => {
+            if (wakingDesktopPromise) {
+              await wakingDesktopPromise
+            } else if (suspendedDesktopConfig) {
+              await wakeFromBackground({ expand: true })
+            } else if (control) {
+              capsuleShell?.wake?.({ expand: true })
+            } else {
+              revealWindow(win)
+            }
+            send('openSettings', { fromTray: true })
+          })()
         },
         onStatusChange: (status) => send('trayStatus', status),
         onQuit: () => app.quit(),
@@ -3118,11 +3397,25 @@ else
       },
       onLayoutApplied: () => refreshPanelOrder(),
     })
+    const isX11Session = process.platform === 'linux' && !isWaylandSession()
+    const isMacSession = process.platform === 'darwin'
     capsuleDragWatch = watchCapsuleDrag(win, {
-      x11: process.platform === 'linux' && !isWaylandSession(),
+      x11: isX11Session,
+      darwin: isMacSession,
       isActive: () => isDockPanelActive() && !selecting && capsuleShell?.getState().mode !== 'tray',
-      primaryDown: readX11PrimaryButton,
-      onDragEnd: (bounds) => capsuleShell.handleUserDragEnd(bounds),
+      primaryDown: isMacSession ? readMacPrimaryButton : readX11PrimaryButton,
+      onDragEnd: (bounds) => {
+        const remembered = capsuleShell.handleUserDragEnd(bounds)
+        if (
+          remembered?.display?.id != null &&
+          control &&
+          String(remembered.display.id) !== String(control.display?.id) &&
+          !isDisplayFollowBusy()
+        ) {
+          switchActiveDisplay(remembered.display.id, { preservePanelBounds: true, reason: 'drag-follow' })
+        }
+        return remembered
+      },
     })
 
     const toggleShortcutHandler = () => {
@@ -3134,7 +3427,10 @@ else
           closeSession()
           if (win.isVisible()) win.hide()
         }
+      } else if (suspendedDesktopConfig) {
+        void wakeFromBackground({ expand: true })
       } else {
+        followCursorDisplayIfUnlocked('shortcut-wake-follow')
         capsuleShell.wake({ expand: true })
       }
     }
@@ -3242,7 +3538,15 @@ else
       refreshPanelOrder()
       void wakeWarmup.wake()
     })
-    app.on('activate', () => capsuleShell?.wake?.({ expand: true }) ?? trayController.reveal())
+    app.on('activate', () => {
+      if (suspendedDesktopConfig) {
+        void wakeFromBackground({ expand: true })
+        return
+      }
+      followCursorDisplayIfUnlocked('activate-wake-follow')
+      if (capsuleShell) capsuleShell.wake({ expand: true })
+      else trayController.reveal()
+    })
 
     for (const event of ['display-added', 'display-removed', 'display-metrics-changed']) {
       screen.on(event, (_event, _display, metrics) => {
@@ -3278,15 +3582,28 @@ else
     electron.powerMonitor.on('resume', () => {
       screenLocked = false
       trayController.handlePowerResume()
-      void wakeWarmup.wake()
+      if (suspendedDesktopConfig && !trayController.captureBlocked()) {
+        void wakeFromBackground({ expand: false })
+      } else {
+        void wakeWarmup.wake()
+      }
     })
     electron.powerMonitor.on('unlock-screen', () => {
       screenLocked = false
       trayController.handlePowerResume('lock')
+      if (suspendedDesktopConfig && !trayController.captureBlocked()) {
+        void wakeFromBackground({ expand: false })
+      }
     })
 
+    if (trayController.shouldStartHidden?.()) {
+      finishStartupShow()
+    }
     await win.loadFile(index)
-    trayController.handleStartupShow()
+    if (!startupShown) {
+      startupShowTimer = setTimeout(() => finishStartupShow(), 1500)
+      startupShowTimer.unref?.()
+    }
     updater.startSchedule()
   })
 

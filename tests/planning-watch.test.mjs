@@ -293,3 +293,127 @@ test('a hanging capture releases the final check and invalidates exactly once', 
   await hanging.check()
   assert.deepEqual(timedOut, ['capture_timeout'])
 })
+
+test('auto-rotating hero carousel (~18% screen area) does not abort inference or ordinary click, and continuous >35% video re-observes once then completes without infinite retry loop', async () => {
+  // Simulate Bilibili layout (768x512): static top-left "热门" icon at (100, 380) -> px (77, 195),
+  // plus a 36% x 46% (~16.6%) hero carousel below it that switches slides mid-inference.
+  const paintBilibili = (slide = 0, bigVideo = false, coverTarget = false) => {
+    const width = 768,
+      height = 512
+    const bitmap = Buffer.alloc(width * height * 4, 248)
+    for (let y = 0; y < height; ++y) {
+      for (let x = 0; x < width; ++x) {
+        const hotIcon =
+          !coverTarget &&
+          Math.abs(x - 77) <= 10 &&
+          Math.abs(y - 195) <= 10 &&
+          ((x + y) % 3 === 0 || Math.abs(x - 77) === 10 || Math.abs(y - 195) === 10)
+        const inCarousel = x >= 24 && x < 300 && y >= 235 && y < 470
+        const inBigVideo = bigVideo && x >= 24 && x < 540 && y >= 235 && y < 485
+        if (coverTarget && Math.abs(x - 77) <= 12 && Math.abs(y - 195) <= 12) {
+          bitmap.fill(90, (y * width + x) * 4, (y * width + x) * 4 + 3)
+        } else if (hotIcon) {
+          bitmap.set([92, 78, 235], (y * width + x) * 4)
+        } else if (inCarousel || inBigVideo) {
+          const val = slide === 0 ? 42 : slide === 1 ? 185 : 112
+          bitmap.fill(val, (y * width + x) * 4, (y * width + x) * 4 + 3)
+        }
+      }
+    }
+    const source = { getSize: () => ({ width, height }), toBitmap: () => bitmap, isEmpty: () => false }
+    return visualEvidence({ createFromDataURL: () => source }, `bili-${slide}-${bigVideo}-${coverTarget}`)
+  }
+
+  const hotClick = { name: 'click', x: 100, y: 381 }
+  const slide0 = paintBilibili(0)
+  const slide1 = paintBilibili(1)
+
+  // 1. ~16.6% Bilibili hero carousel switching mid-inference triggers ZERO retries.
+  {
+    const events = []
+    let current = slide0
+    const watcher = watchPlanning({
+      ...stable,
+      baseline: slide0,
+      action: () => undefined,
+      read: async () => current,
+      invalidate: (r) => events.push(r),
+    })
+    current = slide1
+    await watcher.check()
+    assert.deepEqual(events, [])
+    watcher.stop()
+
+    const clickEvents = []
+    const clickWatcher = watchPlanning({
+      ...stable,
+      baseline: slide0,
+      action: () => hotClick,
+      read: async () => slide1,
+      invalidate: (r) => clickEvents.push(r),
+    })
+    await clickWatcher.check()
+    assert.deepEqual(clickEvents, [])
+    clickWatcher.stop()
+  }
+
+  // 2. Oversized >33% continuously playing video re-observes at most ONCE in Session, then clicks static target cleanly;
+  //    but if the target itself gets covered, target check still fails closed!
+  {
+    let frameIndex = 0
+    const videoFrames = [paintBilibili(0, true), paintBilibili(1, true), paintBilibili(2, true)]
+    let activeFrame = videoFrames[0]
+    let plans = 0
+    const performed = []
+    const session = new Session(
+      {
+        focusToken: stable.focus,
+        watchPlanning(options) {
+          return watchPlanning({
+            ...stable,
+            ...options,
+            baseline: options.baseline,
+            read: async () => activeFrame,
+          })
+        },
+        recheck: async () => {},
+        async plan(task, signal) {
+          const captured = activeFrame
+          task.recordEvidence(captured)
+          task.observe({ hash: 'v' + frameIndex })
+          task.watchFrame('screen')
+          plans++
+          // Advance the large video frame mid-inference on every turn!
+          frameIndex = (frameIndex + 1) % videoFrames.length
+          activeFrame = videoFrames[frameIndex]
+          await sleep(25)
+          signal.throwIfAborted()
+          return task.history.length ? [{ name: 'done', text: '已点击热门' }] : [hotClick]
+        },
+        perform: (a) => performed.push(a),
+      },
+      (s) => {
+        if (s.phase === 'review') queueMicrotask(() => session.review(s.id, true))
+      },
+    )
+    session.config = { ...defaults, desktop: true, mode: 'vision', askPolicy: 'smart', quick: false }
+    await session.submit('点击热门')
+    assert.equal(session.state.phase, 'done')
+    assert.equal(performed.length, 1)
+    assert.equal(plans, 3) // Turn 1 re-observes once on body -> Turn 2 tolerates dynamic body & clicks -> Turn 3 returns done
+
+    // Even with tolerateDynamicBody: true, target occlusion is still caught immediately.
+    const occludedEvents = []
+    const occludedWatcher = watchPlanning({
+      ...stable,
+      baseline: videoFrames[0],
+      action: () => hotClick,
+      tolerateDynamicBody: () => true,
+      read: async () => paintBilibili(1, true, true),
+      invalidate: (r) => occludedEvents.push(r),
+    })
+    await occludedWatcher.check()
+    occludedWatcher.stop()
+    assert.deepEqual(occludedEvents, ['target'])
+  }
+})

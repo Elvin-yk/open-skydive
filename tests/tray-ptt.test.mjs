@@ -699,13 +699,16 @@ test('SpeechPool.drain finalizes pending speech for the active generation withou
   pool.close()
 })
 
-test('desktop/main.mjs restores studio window bounds on hide/suspend from desktop control and wires unlock-screen', () => {
+test('desktop/main.mjs preserves suspendedDesktopConfig without resizing to Studio on hide/suspend, and falls back to #launch only if wake fails', () => {
   const src = readFileSync(new URL('../desktop/main.mjs', import.meta.url), 'utf8')
   const fnMatch = /function suspendCapture\([\s\S]*?\n\}/.exec(src)
   assert.ok(fnMatch, 'suspendCapture must exist in desktop/main.mjs')
   const body = fnMatch[0]
-  assert.match(body, /const wasDesktop = !!control/)
-  assert.match(body, /if \(wasDesktop && reason !== 'quit' && win && !win\.isDestroyed\(\)\) makeStudio\(\)/)
+  assert.match(body, /suspendedDesktopConfig/)
+  assert.match(body, /dispose\(\)/)
+  assert.doesNotMatch(body, /makeStudio\(\)/)
+  assert.match(src, /async function wakeFromBackground\(/)
+  assert.match(src, /send\('openLaunch'/)
   assert.match(src, /powerMonitor\.on\('unlock-screen'/)
   assert.match(src, /speech\.drain\(\)/)
 })

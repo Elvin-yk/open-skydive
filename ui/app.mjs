@@ -1,7 +1,7 @@
 import { computeComposerState } from './composer-status.mjs'
 import { inspectApiKey, isLoopbackUrl, providerHost, requiresProviderConfirmation } from '../src/key-detect.mjs'
 import { en, lang, pick, t, localize, connectionMessage, probeMessage } from './language.mjs'
-import { defaults, Session } from '../src/session.mjs'
+import { defaults, isMultiSentenceSummary, Session } from '../src/session.mjs'
 import {
   assertWorkflowScope,
   extractWorkflowDraft,
@@ -14,7 +14,7 @@ import {
   validateWorkflowStore,
 } from '../src/workflows.mjs'
 import { showReport } from './activity.mjs'
-import { icons } from './icons.mjs'
+import { icons, iconSvg } from './icons.mjs'
 import {
   API_PROVIDER_SPECS,
   CLI_PROVIDER_SPECS,
@@ -29,7 +29,8 @@ import {
   preferredSafetyMode,
   PROXY_PROTOCOL_ENDPOINTS,
   rewriteProxyEndpointSuffix,
-  safetyModeHint,
+  safetyModeIconName,
+  safetyModeShortLabel,
   saveSafetyMode,
   syncSavedConnectionMeta,
 } from './launch.mjs'
@@ -94,9 +95,14 @@ let lastRenderedState = { phase: 'idle' }
 let yieldActive = false
 let yieldNotice = null
 let progressBubble = null
+let detailsOpen = false
+let barFlashText = ''
+let barFlashPhase = ''
+let barFlashTimer = null
 let hideTimer = null
 let countdownTimer = null
 let blurNarrowTimer = null
+let modePopoverOpen = false
 
 const local = native
   ? null
@@ -168,11 +174,12 @@ async function call(op, data) {
   }
   switch (op) {
     case 'submit': {
-      const trigger = !local.isFollowUp(data) && parseWorkflowTrigger(data)
+      const trigger = (!local.isFollowUp(data) || local.state.phase === 'paused') && parseWorkflowTrigger(data)
       if (trigger) {
+        if (local.state.phase === 'paused') local.stop()
         return triggerLocalWorkflow(trigger.name, { params: trigger.inlineParams, voice: false, source: 'text' })
       }
-      return local.submit(data)
+      return local.submit(data, { replacePaused: true })
     }
     case 'workflowList':
       return readLocalWorkflows()
@@ -258,6 +265,7 @@ function setShellMode(mode, { fromHost = false } = {}) {
   }
   const next = mode === 'capsule' ? 'capsule' : 'panel'
   if (next === 'capsule') {
+    if (modePopoverOpen) closeModePopover(false)
     if (settingsOpen) closeSettings(false)
     if (wfPopoverMode) closeWorkflowPopover()
     $('feedback').hidden = true
@@ -280,24 +288,6 @@ function setShellMode(mode, { fromHost = false } = {}) {
 
 function maybeScheduleIdleNarrow() {
   clearTimeout(blurNarrowTimer)
-  if (!native || !cfg.desktop || !$('launch').hidden) return
-  blurNarrowTimer = setTimeout(() => {
-    if (
-      cfg.desktop &&
-      $('launch').hidden &&
-      !document.hasFocus() &&
-      phase === 'idle' &&
-      !micOn &&
-      pttState === 'idle' &&
-      globalPttState === 'idle' &&
-      !field.value.trim() &&
-      !settingsOpen &&
-      !wfPopoverMode &&
-      !recordingShortcutSlot
-    ) {
-      setShellMode('capsule')
-    }
-  }, 180)
 }
 
 function ensureExpandedSpotlight() {
@@ -312,7 +302,11 @@ $('panel').addEventListener('pointerdown', () => {
 })
 field.addEventListener('focus', () => {
   if (shellMode === 'capsule') ensureExpandedSpotlight()
+  refresh()
   syncSlashMenuForInput()
+})
+field.addEventListener('blur', () => {
+  refresh()
 })
 
 // --- `/` Workflow Popover (Slash Picker + 1-Click Delete + 1-Click Save + Params) ---
@@ -349,6 +343,7 @@ function closeWorkflowPopover() {
 }
 
 function setWorkflowPopoverMode(mode) {
+  if (modePopoverOpen) closeModePopover(false)
   if (settingsOpen) closeSettings(false)
   if (mode && !['thinking', 'running', 'review', 'paused'].includes(phase)) $('feedback').hidden = true
   ensureExpandedSpotlight()
@@ -574,13 +569,69 @@ $('saveWorkflowBtn').onclick = () => void openSaveLastWorkflowPopover()
 
 // --- Composer, Status & Review Rendering ---
 
+function stripBudgetSuffix(text, reportObj) {
+  const raw = typeof text === 'string' ? text : ''
+  const budget = reportObj?.budget ? ' · ' + reportObj.budget : ''
+  return budget && raw.endsWith(budget) ? raw.slice(0, -budget.length) : raw
+}
+
+function hasActivityDetails(reportObj) {
+  return Boolean(
+    reportObj &&
+      (reportObj.actions ||
+        reportObj.elapsedMs ||
+        reportObj.requests?.length ||
+        reportObj.steps?.length ||
+        reportObj.history?.length ||
+        reportObj.timeline?.length ||
+        reportObj.budget),
+  )
+}
+
+function clearBarFlash() {
+  clearTimeout(barFlashTimer)
+  barFlashTimer = null
+  barFlashText = ''
+  barFlashPhase = ''
+}
+
+function setBarFlash(text, flashPhase, durationMs = 3400) {
+  clearBarFlash()
+  if (!text) return
+  barFlashText = text
+  barFlashPhase = flashPhase
+  barFlashTimer = setTimeout(() => {
+    barFlashTimer = null
+    barFlashText = ''
+    barFlashPhase = ''
+    refresh()
+  }, durationMs)
+}
+
+function isMeaningfulYield(data) {
+  if (!data || !data.status || data.status === 'idle') return false
+  if (data.status === 'manual-required' && data.blockReason === 'auto-resume-disabled') return false
+  return true
+}
+
 function refresh() {
   const active = ['running', 'thinking', 'paused', 'review'].includes(phase)
+  const hasDraftTrimmed = Boolean(field.value.trim())
+  const pausedDisambig = phase === 'paused' && !$('wfDisambig').hidden
   $('pause').hidden = !cfg.desktop || !['running', 'thinking'].includes(phase)
+  if ($('barResume')) {
+    $('barResume').hidden = !cfg.desktop || phase !== 'paused' || hasDraftTrimmed || pausedDisambig
+    $('barResume').title = t('继续执行')
+    $('barResume').setAttribute('aria-label', $('barResume').title)
+  }
   $('stop').hidden = !active
+  if ($('modePill')) {
+    $('modePill').hidden = active
+    if (active && modePopoverOpen) closeModePopover(false)
+  }
   $('revise').disabled = field.value.length + revisionPrefix.length > field.maxLength
-  $('submit').hidden = active && !field.value.trim()
-  $('submit').disabled = !field.value.trim() || (!$('revise').hidden && field.value.trim() === revisionPrefix.trim())
+  $('submit').hidden = active && !hasDraftTrimmed
+  $('submit').disabled = !hasDraftTrimmed || (!$('revise').hidden && field.value.trim() === revisionPrefix.trim())
 
   const pttActive = pttState !== 'idle'
   const globalPttActive = globalPttState !== 'idle'
@@ -609,7 +660,7 @@ function refresh() {
     micOn,
     voiceReady,
     active,
-    paused: !$('pausedLabel').hidden,
+    paused: phase === 'paused',
     compact: shellMode === 'capsule',
     retryHint,
     partialTranscript,
@@ -624,6 +675,55 @@ function refresh() {
     liveTranscriptEl.textContent = liveText
     liveTranscriptEl.dataset.kind = composer.liveKind
     liveTranscriptEl.hidden = !liveText || (composer.liveKind === 'status' && composer.hasDraft)
+  }
+
+  let liveBarText = ''
+  if (cfg.desktop) {
+    const cleanRaw = stripBudgetSuffix(lastRenderedState?.text || '', lastRenderedState?.report)
+    if (phase === 'thinking' || phase === 'running') {
+      liveBarText = cleanRaw ? t(cleanRaw) : t(phase === 'thinking' ? '观察与规划' : '执行')
+    } else if (phase === 'review') {
+      liveBarText = cleanRaw ? t(cleanRaw) : t('待确认动作')
+    } else if (phase !== 'paused' && barFlashText) {
+      liveBarText = barFlashText
+    }
+  }
+  const showBarLive = Boolean(
+    cfg.desktop &&
+      shellMode !== 'capsule' &&
+      phase !== 'paused' &&
+      liveBarText &&
+      !composer.hasDraft &&
+      !composer.liveKind &&
+      (!active || document.activeElement !== field),
+  )
+  if ($('barStatus')) {
+    $('barStatus').textContent = showBarLive ? liveBarText : ''
+    $('barStatus').hidden = !showBarLive
+  }
+  if ($('barPausedBadge')) {
+    const showPausedBadge = Boolean(
+      cfg.desktop &&
+        shellMode !== 'capsule' &&
+        phase === 'paused' &&
+        !hasDraftTrimmed &&
+        !listeningNow &&
+        !composer.liveKind,
+    )
+    if ($('barPausedText')) $('barPausedText').textContent = t('已暂停')
+    $('barPausedBadge').hidden = !showPausedBadge
+  }
+  if ($('compose')) {
+    $('compose').dataset.barLive = showBarLive ? 'yes' : 'no'
+  }
+  const dotPhase = ['thinking', 'running', 'review'].includes(phase) ? phase : phase === 'paused' ? '' : barFlashPhase
+  const showBarDot = Boolean(cfg.desktop && dotPhase)
+  if ($('barDot')) {
+    $('barDot').hidden = !showBarDot
+    $('barDot').dataset.phase = dotPhase || ''
+  }
+  if ($('panel')) {
+    $('panel').dataset.phase = phase
   }
 }
 
@@ -649,11 +749,22 @@ function endListening({ keepRetryHint = false } = {}) {
 }
 
 function render(state = { phase: 'idle' }) {
+  const prevPhase = phase
   lastRenderedState = state
   clearTimeout(hideTimer)
   clearInterval(countdownTimer)
   countdownTimer = null
   phase = state.phase || 'idle'
+  if (['thinking', 'running'].includes(phase)) {
+    clearBarFlash()
+    detailsOpen = false
+  } else if (phase !== prevPhase && ['done', 'error', 'idle'].includes(phase)) {
+    detailsOpen = false
+  }
+  if (phase !== 'paused' && yieldActive) {
+    yieldActive = false
+    yieldNotice?.update(null, { lang })
+  }
   if (phase !== 'idle' && shellMode === 'capsule') {
     shellMode = 'panel'
     document.body.dataset.shellMode = 'panel'
@@ -664,10 +775,13 @@ function render(state = { phase: 'idle' }) {
     closeWorkflowPopover()
   }
 
-  showReport(state.report, { preserveOpen: ['thinking', 'running', 'review', 'paused'].includes(phase) })
-  const showRichProgress = Boolean(!state.followUp && (state.progress || state.report?.steps?.length))
-  if ($('progressHost')) $('progressHost').hidden = !showRichProgress
-  if (showRichProgress) progressBubble?.update(state)
+  const reportHasDetails = hasActivityDetails(state.report)
+  showReport(state.report, { preserveOpen: cfg.desktop ? detailsOpen : ['thinking', 'running', 'review', 'paused'].includes(phase) })
+  if (cfg.desktop && $('activity')) {
+    $('activity').hidden = !detailsOpen || !reportHasDetails
+    $('activity').open = Boolean(detailsOpen && reportHasDetails)
+  }
+  if ($('progressHost')) $('progressHost').hidden = true
 
   const review = phase === 'review'
   const feedback = $('feedback')
@@ -681,7 +795,8 @@ function render(state = { phase: 'idle' }) {
     $('followUpBanner').hidden = true
   }
 
-  if (state.stall && (state.stall.blocker || state.stall.suggestion || state.stall.locatingSuggestion)) {
+  const hasStall = Boolean(state.stall && (state.stall.blocker || state.stall.suggestion || state.stall.locatingSuggestion))
+  if (hasStall) {
     const parts = [state.stall.blocker, state.stall.suggestion, state.stall.locatingSuggestion].filter(Boolean)
     $('stallNotice').textContent = parts.map((p) => t(p)).join(' · ')
     $('stallNotice').hidden = false
@@ -689,25 +804,6 @@ function render(state = { phase: 'idle' }) {
     $('stallNotice').hidden = true
     $('stallNotice').textContent = ''
   }
-
-  feedback.dataset.phase = phase
-  feedback.hidden =
-    shellMode === 'capsule' ||
-    (!state.text && !state.progress && !state.stall && !yieldActive && !review)
-
-  if (state.text) {
-    $('status').textContent = t(state.text)
-  } else {
-    $('status').textContent = ''
-  }
-  $('review').hidden = !review
-  $('messageRecipient').hidden = !review || !state.messageReview
-
-  const canRevise = phase === 'paused' && state.canRevise === true
-  if (!$('revise').hidden && !canRevise && field.value === revisionPrefix) field.value = ''
-  $('revise').hidden = !canRevise
-  $('pausedLabel').hidden = !canRevise && !state.followUp
-  $('resumeLabel').textContent = t('继续执行')
 
   const disambigCandidates =
     phase === 'paused' && Array.isArray(state.workflowPause?.candidates) && state.workflowPause.candidates.length
@@ -735,13 +831,92 @@ function render(state = { phase: 'idle' }) {
     $('wfDisambigList').replaceChildren()
   }
 
+  const cleanStatus = state.text ? t(cfg.desktop ? stripBudgetSuffix(state.text, state.report) : state.text) : ''
+  const isLongAnswer = Boolean(state.answer || (phase === 'done' && isMultiSentenceSummary(cleanStatus)))
   if (phase === 'done') {
-    canSaveLastWorkflow = Boolean(state.canSaveWorkflow)
+    canSaveLastWorkflow = Boolean(state.canSaveWorkflow && !isLongAnswer)
   } else if (['running', 'thinking'].includes(phase)) {
     canSaveLastWorkflow = false
   }
+
+  if (state.text) {
+    $('status').textContent = state.answer ? state.answer : cleanStatus
+    if (phase === 'running' && !state.answer && cleanStatus && cleanStatus.length <= 48) {
+      $('status').title = t(state.text)
+    } else {
+      $('status').removeAttribute('title')
+    }
+  } else {
+    $('status').textContent = ''
+    $('status').removeAttribute('title')
+  }
+  $('review').hidden = !review
+  $('messageRecipient').hidden = !review || !state.messageReview
+
+  const canRevise = phase === 'paused' && state.canRevise === true
+  if (!$('revise').hidden && !canRevise && field.value === revisionPrefix) field.value = ''
+  $('revise').hidden = !canRevise
+  $('pausedLabel').hidden = !canRevise && !state.followUp
+  $('resumeLabel').textContent = t('继续执行')
+
+  const hasAnswer = isLongAnswer
+  const budgetBlocked = Boolean(state.progress?.budget?.blocked)
+  let showFeedback
+  if (shellMode === 'capsule') {
+    showFeedback = false
+  } else if (!cfg.desktop) {
+    showFeedback = Boolean(state.text || state.progress || hasStall || yieldActive || review)
+  } else if (review || phase === 'error') {
+    showFeedback = true
+  } else if (phase === 'thinking' || phase === 'running') {
+    showFeedback = hasStall
+  } else if (phase === 'paused') {
+    showFeedback = Boolean(
+      state.followUp ||
+        disambigCandidates ||
+        hasStall ||
+        yieldActive ||
+        state.checkpoint ||
+        state.awaitingRevision ||
+        budgetBlocked ||
+        !$('followUpBanner').hidden,
+    )
+  } else if (phase === 'done') {
+    showFeedback = Boolean(hasAnswer || canSaveLastWorkflow || state.disambiguate || detailsOpen)
+    if (!showFeedback && cleanStatus) {
+      setBarFlash(cleanStatus, 'done', 3400)
+    } else {
+      clearBarFlash()
+    }
+  } else {
+    showFeedback = false
+    if (phase === 'idle' && cleanStatus) {
+      setBarFlash(cleanStatus, 'idle', 2200)
+    } else {
+      clearBarFlash()
+    }
+  }
+
+  feedback.dataset.phase = phase
+  feedback.hidden = !showFeedback
+  if ($('statusHead')) {
+    $('statusHead').dataset.long = isLongAnswer ? 'yes' : 'no'
+    $('statusHead').hidden = review || (cfg.desktop && !cleanStatus && !hasAnswer && !canSaveLastWorkflow)
+  }
+  if ($('toggleDetailsBtn')) {
+    const canToggleDetails = Boolean(
+      cfg.desktop &&
+        reportHasDetails &&
+        !review &&
+        !isLongAnswer &&
+        (phase === 'done' || phase === 'error' || phase === 'paused'),
+    )
+    $('toggleDetailsBtn').hidden = !canToggleDetails
+    $('toggleDetailsBtn').textContent = t(detailsOpen ? '收起详情' : '详情')
+  }
+
   $('saveWorkflowBtn').hidden = !(phase === 'done' && canSaveLastWorkflow)
-  $('resume').hidden = phase !== 'paused' || Boolean(disambigCandidates)
+  $('resume').hidden = phase !== 'paused' || Boolean(disambigCandidates) || yieldActive
   $('dismiss').hidden = review || ['paused', 'running', 'thinking'].includes(phase)
   $('verifyInputOption').hidden = !review || !state.verifyInputAvailable
   if (!review || reviewId !== state.id) $('verifyInput').checked = false
@@ -798,9 +973,19 @@ function render(state = { phase: 'idle' }) {
   }
   reviewId = state.id
 
-  if (!state.report?.requests?.length && ['done', 'idle'].includes(phase) && !canSaveLastWorkflow && (state.text?.length || 0) < 28) {
+  if (cfg.desktop && phase === 'done' && !feedback.hidden && !isLongAnswer && !state.disambiguate) {
     hideTimer = setTimeout(() => {
-      if (!$('activity').open && phase === 'done') feedback.hidden = true
+      if (!detailsOpen && wfPopoverMode !== 'save' && phase === 'done') {
+        feedback.hidden = true
+        syncDockLayout()
+      }
+    }, 8000)
+  } else if (!state.report?.requests?.length && ['done', 'idle'].includes(phase) && !canSaveLastWorkflow && (state.text?.length || 0) < 28) {
+    hideTimer = setTimeout(() => {
+      if (!$('activity').open && phase === 'done') {
+        feedback.hidden = true
+        syncDockLayout()
+      }
     }, 5000)
   }
   refresh()
@@ -811,65 +996,200 @@ function report(e) {
   render({ phase: 'error', text: e?.message || String(e) })
 }
 
+function resolveFallbackLaunchStep(preferredStep) {
+  if (['welcome', 'desktop', 'shortcuts'].includes(preferredStep)) return preferredStep
+  const ready =
+    Boolean(caps.defaultVisionSlot) &&
+    caps.connection?.source !== 'locked' &&
+    !caps.connection?.unreadable
+  return ready ? 'shortcuts' : 'desktop'
+}
+
 function configure(settings) {
+  const wasDesktop = Boolean(cfg.desktop)
   cfg = { ...defaults, ...settings }
   region = cfg.region || null
   selectedDisplayId = cfg.displayId ?? null
   document.body.classList.toggle('desktop', Boolean(cfg.desktop))
   if (cfg.desktop) {
-    safetyMode = cfg.guide ? 'guide' : cfg.askPolicy === 'always' ? 'always' : 'smart'
-    saveSafetyMode(safetyMode)
+    if (!cfg.dryRun) {
+      safetyMode = cfg.guide ? 'guide' : cfg.askPolicy === 'always' ? 'always' : 'turbo'
+      saveSafetyMode(safetyMode)
+    } else if (cfg.guide) {
+      safetyMode = 'guide'
+    }
     if (launch && !$('launch').hidden) {
       launch.show(false)
     }
+  } else if (native && wasDesktop && launch && $('launch').hidden) {
+    closeModePopover(false)
+    closeSettings(false)
+    closeWorkflowPopover()
+    $('feedback').hidden = true
+    launch.show(true, resolveFallbackLaunchStep(settings?.launchStep))
   }
   refreshSafetyModeUi()
   refresh()
   syncDockLayout()
 }
 
-// --- 5-Item Single-Page Settings ---
+// --- Antigravity-Style 3-Tier Local Permissions Pill & Popover + 4-Item Settings ---
 
 function refreshSafetyModeUi() {
-  for (const btn of $('safetySegment').querySelectorAll('.segBtn[data-safety]')) {
-    const selected = btn.dataset.safety === safetyMode
-    btn.setAttribute('aria-checked', String(selected))
+  const pill = $('modePill')
+  if (!pill) return
+  pill.dataset.safety = safetyMode
+  const shortLabel = safetyModeShortLabel(safetyMode)
+  if ($('modePillLabel')) $('modePillLabel').textContent = shortLabel
+  if ($('modePillIcon')) {
+    const iconName = safetyModeIconName(safetyMode)
+    $('modePillIcon').dataset.icon = iconName
+    $('modePillIcon').innerHTML = iconSvg(iconName)
   }
-  $('safetyHint').textContent = safetyModeHint(safetyMode)
+  pill.removeAttribute('title')
+  pill.setAttribute('aria-label', `${t('操作权限')}: ${shortLabel}`)
+  pill.setAttribute('aria-expanded', String(modePopoverOpen))
+  if ($('modePopover')) {
+    for (const opt of $('modePopover').querySelectorAll('.modeOption[data-mode-option]')) {
+      opt.setAttribute('aria-checked', String(opt.dataset.modeOption === safetyMode))
+    }
+  }
+  if ($('modeTurboDesc')) {
+    $('modeTurboDesc').dataset.tip = t('发送消息、删除、支付、密码输入等')
+  }
 }
 
-for (const btn of $('safetySegment').querySelectorAll('.segBtn[data-safety]')) {
-  btn.onclick = async () => {
-    const next = btn.dataset.safety
-    if (!['smart', 'always', 'guide'].includes(next) || next === safetyMode) return
-    safetyMode = next
-    saveSafetyMode(next)
-    refreshSafetyModeUi()
-    if (native && cfg.desktop) {
-      try {
-        await call('configure', {
-          ...cfg,
-          desktop: true,
-          mode: 'vision',
-          modelSlot: caps.defaultVisionSlot || cfg.modelSlot,
-          guide: next === 'guide',
-          askPolicy: next === 'always' ? 'always' : 'smart',
-        })
-      } catch (e) {
-        report(e)
+function openModePopover() {
+  if (!$('modePopover') || !$('modePill') || $('modePill').hidden) return
+  if (settingsOpen) closeSettings(false)
+  if (wfPopoverMode) closeWorkflowPopover()
+  if (!['thinking', 'running', 'review', 'paused'].includes(phase)) $('feedback').hidden = true
+  ensureExpandedSpotlight()
+  modePopoverOpen = true
+  $('modePopover').hidden = false
+  refreshSafetyModeUi()
+  if (document.activeElement !== field) field.focus({ preventScroll: true })
+  syncDockLayout()
+}
+
+function closeModePopover(restoreFeedback = true) {
+  if (!modePopoverOpen) return
+  modePopoverOpen = false
+  if ($('modePopover')) $('modePopover').hidden = true
+  refreshSafetyModeUi()
+  if (restoreFeedback && !settingsOpen && !wfPopoverMode && lastRenderedState) {
+    render(lastRenderedState)
+  }
+  syncDockLayout()
+}
+
+async function selectSafetyMode(nextMode) {
+  if (nextMode !== 'always' && nextMode !== 'turbo' && nextMode !== 'guide') return
+  safetyMode = nextMode
+  saveSafetyMode(safetyMode)
+  closeModePopover(true)
+  refreshSafetyModeUi()
+  if (native && cfg.desktop) {
+    try {
+      await call('configure', {
+        ...cfg,
+        desktop: true,
+        mode: 'vision',
+        modelSlot: caps.defaultVisionSlot || cfg.modelSlot,
+        guide: safetyMode === 'guide',
+        askPolicy: safetyMode === 'always' ? 'always' : 'turbo',
+      })
+    } catch (e) {
+      report(e)
+    }
+  }
+}
+
+if ($('modePill')) {
+  $('modePill').addEventListener('mousedown', (e) => e.preventDefault())
+  $('modePill').onclick = () => {
+    if (modePopoverOpen) closeModePopover(true)
+    else openModePopover()
+  }
+}
+
+if ($('modePopover')) {
+  for (const opt of $('modePopover').querySelectorAll('.modeOption[data-mode-option]')) {
+    opt.addEventListener('mousedown', (e) => e.preventDefault())
+    opt.onclick = () => {
+      void selectSafetyMode(opt.dataset.modeOption)
+    }
+  }
+  $('modePopover').addEventListener('keydown', (e) => {
+    const opts = [...$('modePopover').querySelectorAll('.modeOption[data-mode-option]')]
+    const idx = opts.indexOf(document.activeElement)
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      opts[(idx + 1 + opts.length) % opts.length]?.focus({ preventScroll: true })
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      opts[(idx - 1 + opts.length) % opts.length]?.focus({ preventScroll: true })
+    }
+  })
+}
+
+document.addEventListener('pointerdown', (e) => {
+  if (
+    modePopoverOpen &&
+    !$('modePopover')?.contains(e.target) &&
+    !$('modePill')?.contains(e.target)
+  ) {
+    closeModePopover(true)
+  }
+})
+
+const providerSelect = $('provider')
+const nvidiaProviderOption = providerSelect?.querySelector('option[value="nvidia"]') || null
+const nvidiaNextOption =
+  nvidiaProviderOption?.nextElementSibling || providerSelect?.querySelector('option[value="codex"]') || null
+
+function isNvidiaConnectionActive(capsSnapshot = caps) {
+  if (capsSnapshot?.provider === 'nvidia') return true
+  if (/nvidia\.com/i.test(String(capsSnapshot?.endpoint || ''))) return true
+  if (
+    capsSnapshot?.connection?.source === 'locked' &&
+    /^NVIDIA\b/i.test(String(readSavedConnectionMeta()?.label || ''))
+  ) {
+    return true
+  }
+  return false
+}
+
+function syncNvidiaProviderOption({ detectedProvider = '' } = {}) {
+  if (!providerSelect || !nvidiaProviderOption) return
+  const show =
+    providerSelect.value === 'nvidia' ||
+    detectedProvider === 'nvidia' ||
+    isNvidiaConnectionActive(caps)
+  nvidiaProviderOption.hidden = !show
+  if (show) {
+    if (nvidiaProviderOption.parentElement !== providerSelect) {
+      if (nvidiaNextOption && nvidiaNextOption.parentElement === providerSelect) {
+        providerSelect.insertBefore(nvidiaProviderOption, nvidiaNextOption)
+      } else {
+        providerSelect.append(nvidiaProviderOption)
       }
     }
+  } else if (nvidiaProviderOption.parentElement === providerSelect) {
+    nvidiaProviderOption.remove()
   }
 }
 
 function setModelEditorOpen(open) {
   modelEditorOpen = Boolean(open)
+  if (modelEditorOpen) syncNvidiaProviderOption()
   $('modelEditor').hidden = !modelEditorOpen
   $('switchModelBtn').hidden = modelEditorOpen
   syncDockLayout()
 }
 
 function refreshModels() {
+  syncNvidiaProviderOption()
   const locked = caps.connection?.source === 'locked'
   const ready = Boolean(caps.defaultVisionSlot) && !locked && !caps.connection?.unreadable
   const savedMeta = locked ? readSavedConnectionMeta() : null
@@ -1055,6 +1375,7 @@ function refreshUpdate(next = updateState) {
 }
 
 function showSettings() {
+  if (modePopoverOpen) closeModePopover(false)
   if (wfPopoverMode) closeWorkflowPopover()
   if (!['thinking', 'running', 'review', 'paused'].includes(phase)) $('feedback').hidden = true
   ensureExpandedSpotlight()
@@ -1103,6 +1424,7 @@ $('settingsLanguage').onchange = () => {
 // --- Submission & Microphone ---
 
 async function submit(raw) {
+  if (modePopoverOpen) closeModePopover(false)
   const value = typeof raw === 'string' ? raw.trim() : ''
   if (!value) return
   if (isSlashWorkflowInput(value)) {
@@ -1127,6 +1449,7 @@ async function submit(raw) {
   }
   closeWorkflowPopover()
   field.value = ''
+  if (cfg.desktop && document.activeElement === field) field.blur()
   refresh()
   try {
     await call('submit', value)
@@ -1348,9 +1671,9 @@ function event(op, data) {
       openWorkflowParamPrompt(data)
       break
     case 'yieldState':
-      yieldActive = Boolean(data && data.status && data.status !== 'idle')
-      yieldNotice?.update(data, { lang })
-      if (yieldActive) $('feedback').hidden = false
+      yieldActive = isMeaningfulYield(data)
+      yieldNotice?.update(yieldActive ? data : null, { lang })
+      if (shellMode !== 'capsule') render(lastRenderedState)
       syncDockLayout()
       break
     case 'followUpManual': {
@@ -1373,9 +1696,23 @@ function event(op, data) {
       }
       break
     case 'windowFocus':
-      if (data === false) maybeScheduleIdleNarrow()
-      else clearTimeout(blurNarrowTimer)
+      document.body.dataset.winFocused = data === false ? 'no' : 'yes'
+      if (data === false && modePopoverOpen) closeModePopover(true)
       break
+    case 'openLaunch': {
+      closeModePopover(false)
+      closeSettings(false)
+      closeWorkflowPopover()
+      clearBarFlash()
+      $('feedback').hidden = true
+      const targetStep = resolveFallbackLaunchStep(data?.step)
+      launch?.show(true, targetStep)
+      if (data?.error && $('launchError')) {
+        $('launchError').textContent = t(data.error)
+        $('launchError').hidden = false
+      }
+      break
+    }
     case 'openSettings':
       if (!$('launch').hidden) {
         const ready =
@@ -1448,10 +1785,9 @@ if (native) {
     popoverDirection = caps.capsule.popoverDirection
     document.body.dataset.popoverDirection = popoverDirection
   }
-  if (caps.capsule?.mode === 'capsule' || caps.capsule?.mode === 'panel') {
-    setShellMode(caps.capsule.mode, { fromHost: true })
-  }
+  setShellMode('panel', { fromHost: true })
   refreshShortcuts()
+  refreshSafetyModeUi()
   refreshUpdate(updateState)
   new ResizeObserver(() => {
     syncDockLayout()
@@ -1485,12 +1821,25 @@ if (native) {
       Boolean(caps.defaultVisionSlot) &&
       caps.connection?.source !== 'locked' &&
       !caps.connection?.unreadable
-    const startPage = ready && isOnboardingDone()
-      ? 'shortcuts'
-      : caps.defaultVisionSlot || caps.connection?.source === 'locked' || caps.connection?.hasSaved
-        ? 'desktop'
-        : 'welcome'
-    launch.show(!caps.settings.desktop, startPage)
+    const waylandBlocked = Boolean(
+      caps.linuxSession?.wayland &&
+        ((!caps.linuxSession?.canRequestStop && !caps.linuxSession?.emergencyStop) ||
+          caps.linuxSession?.portalDisabled),
+    )
+    let enteredDesktop = false
+    if (!caps.settings.desktop && ready && isOnboardingDone() && !waylandBlocked) {
+      enteredDesktop = await launch.autoStartDesktop()
+    }
+    if (!enteredDesktop) {
+      const startPage = waylandBlocked
+        ? 'welcome'
+        : ready && isOnboardingDone()
+          ? 'shortcuts'
+          : caps.defaultVisionSlot || caps.connection?.source === 'locked' || caps.connection?.hasSaved
+            ? 'desktop'
+            : 'welcome'
+      launch.show(!caps.settings.desktop, startPage)
+    }
   }
   if (caps.settings.desktop) configure(caps.settings)
 }
@@ -1595,6 +1944,7 @@ if (native) {
       return
     }
     const det = inspectApiKey($('apiKey').value)
+    syncNvidiaProviderOption({ detectedProvider: det.provider || '' })
     if (p === 'proxy' && confirmedSettingsKeyProvider === 'proxy' && !hasValidCustomBaseUrl()) {
       confirmedSettingsKeyProvider = null
     }
@@ -1602,6 +1952,7 @@ if (native) {
     box.replaceChildren()
     const switchWithKey = (nextProvider) => {
       const currentKey = $('apiKey').value
+      syncNvidiaProviderOption({ detectedProvider: nextProvider })
       $('provider').value = nextProvider
       $('provider').onchange()
       $('apiKey').value = currentKey
@@ -2063,6 +2414,7 @@ if (native) {
   $('provider').onchange = () => {
     codexStatusVersion++
     settingsGenericCliVersion++
+    syncNvidiaProviderOption()
     const p = $('provider').value
     const codex = p === 'codex'
     const isGenericCli = genericCliProvider(p)
@@ -2319,7 +2671,11 @@ if (native) {
       .catch(report)
   }
 
+  window.addEventListener('focus', () => {
+    document.body.dataset.winFocused = 'yes'
+  })
   window.addEventListener('blur', () => {
+    document.body.dataset.winFocused = 'no'
     if (recordingShortcutSlot) {
       setRecordingSlot(null)
       refreshShortcuts()
@@ -2429,9 +2785,16 @@ $('compose').onsubmit = (e) => {
 }
 
 field.oninput = () => {
+  if (barFlashText) clearBarFlash()
   refresh()
   syncSlashMenuForInput()
 }
+field.addEventListener('compositionstart', () => {
+  if (barFlashText) {
+    clearBarFlash()
+    refresh()
+  }
+})
 
 const approveReview = () =>
   call('review', {
@@ -2442,9 +2805,28 @@ const approveReview = () =>
 
 $('allow').onclick = () => void approveReview().catch(report)
 $('deny').onclick = () => void call('review', { id: reviewId, accept: false }).catch(report)
+for (const btnId of ['barResume', 'pause', 'stop']) {
+  $(btnId)?.addEventListener('mousedown', (e) => e.preventDefault())
+}
+if ($('barResume')) {
+  $('barResume').onclick = () => void call('resume').catch(report)
+}
 $('pause').onclick = () => void call('pause').catch(report)
 $('stop').onclick = () => void call('stop').catch(report)
+if ($('toggleDetailsBtn')) {
+  $('toggleDetailsBtn').onclick = () => {
+    detailsOpen = !detailsOpen
+    if ($('activity')) {
+      const hasDetails = hasActivityDetails(lastRenderedState?.report)
+      $('activity').hidden = !detailsOpen || !hasDetails
+      $('activity').open = Boolean(detailsOpen && hasDetails)
+    }
+    $('toggleDetailsBtn').textContent = t(detailsOpen ? '收起详情' : '详情')
+    syncDockLayout()
+  }
+}
 $('dismiss').onclick = () => {
+  detailsOpen = false
   $('feedback').hidden = true
   syncDockLayout()
 }
@@ -2516,6 +2898,12 @@ document.addEventListener('keydown', (e) => {
     return
   }
   if (e.key === 'Escape') {
+    if (modePopoverOpen) {
+      e.preventDefault()
+      closeModePopover(true)
+      field.focus({ preventScroll: true })
+      return
+    }
     if (wfPopoverMode) {
       e.preventDefault()
       if (field.value.startsWith('/')) {
@@ -2537,12 +2925,6 @@ document.addEventListener('keydown', (e) => {
       refresh()
       return
     }
-    if (cfg.desktop && cfg.guide) {
-      e.preventDefault()
-      void call('escape').catch(report)
-      return
-    }
-    if (cfg.desktop) return
     e.preventDefault()
     void call('escape').catch(report)
     return
@@ -2559,7 +2941,7 @@ document.addEventListener('keydown', (e) => {
   ) {
     if (phase === 'paused') {
       e.preventDefault()
-      if ($('pausedLabel').hidden) void call('resume').catch(report)
+      if ($('pausedLabel').hidden && $('wfDisambig').hidden) void call('resume').catch(report)
     } else if (phase === 'review' && reviewId != null && document.activeElement === field) {
       e.preventDefault()
       void approveReview().catch(report)
@@ -2579,3 +2961,6 @@ window.addEventListener(
 
 refresh()
 document.body.dataset.ready = 'yes'
+if (native) {
+  call('uiReady').catch(() => {})
+}

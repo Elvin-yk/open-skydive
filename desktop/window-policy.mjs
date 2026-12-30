@@ -139,16 +139,21 @@ export function assertScreenUnlocked(powerMonitor, nativeLocked) {
   if (locked) throw Error('屏幕已锁定，请解锁后再开启桌面控制')
 }
 
-// Electron's "moved" event is unavailable on Linux. X11 "move" also reports
-// app-driven geometry changes, so establish a drag only on a changed position
-// with the primary button held, and suppress our layout/dodge writes.
+// Suppress app-driven geometry changes across ALL platforms (including macOS
+// AppKit bottom-left origin height resizes) and establish a user drag on macOS
+// and X11 only on a changed position while the physical primary button is held.
 const panelMoveGuards = new WeakMap()
 const samePosition = (a, b) => a && b && a.x === b.x && a.y === b.y
 
-export function watchCapsuleDrag(win, { x11 = false, isActive, primaryDown, onDragEnd, settleMs = 120, ackMs = 1000 }) {
+export function watchCapsuleDrag(
+  win,
+  { x11 = false, darwin = false, isActive, primaryDown, onDragEnd, settleMs = 120, ackMs = 1000 },
+) {
+  const buttonGated = Boolean(x11 || darwin)
   let timer = null
   let dragging = false
   let blocked = false
+  let applying = false
   let previous = win.getBounds()
   let disposed = false
   const active = () => !disposed && !win.isDestroyed() && win.isVisible() && !win.isMinimized?.() && isActive()
@@ -180,7 +185,7 @@ export function watchCapsuleDrag(win, { x11 = false, isActive, primaryDown, onDr
         blocked = false
         return
       }
-      if (x11) {
+      if (buttonGated) {
         const down = button()
         if (down === true) return schedule()
         if (down !== false) {
@@ -195,21 +200,32 @@ export function watchCapsuleDrag(win, { x11 = false, isActive, primaryDown, onDr
   }
   function beforeMove(next) {
     if (win.isDestroyed()) return
+    applying = true
     const current = win.getBounds()
-    // A resize alone has no position acknowledgement to wait for.
-    if (samePosition(current, next)) return
+    // A dimension-only resize has no async position acknowledgement to wait for,
+    // while `applying` suppresses synchronous OS move events during setBounds.
+    if (samePosition(current, next)) {
+      previous = current
+      return
+    }
     clear()
     previous = current
-    // A configure acknowledgement can arrive asynchronously from the WM.
-    // Do not start the quiet-period timer until the position actually changes.
-    // A rejected move expires without polling.
-    // Wake can apply geometry before it switches to active capsule mode.
     blocked = true
     timer = setTimeout(cancel, ackMs)
   }
+  function afterMove() {
+    applying = false
+    if (!win.isDestroyed() && !blocked) {
+      previous = win.getBounds()
+    }
+  }
   function onMove() {
     if (disposed || win.isDestroyed()) return cancel()
-    if (x11) {
+    if (applying && !blocked) {
+      previous = win.getBounds()
+      return
+    }
+    if (buttonGated) {
       const current = win.getBounds()
       const changed = !samePosition(previous, current)
       previous = current
@@ -220,7 +236,13 @@ export function watchCapsuleDrag(win, { x11 = false, isActive, primaryDown, onDr
       if (!active()) return cancel()
       if (!changed) return
       if (!dragging && button() !== true) return
-    } else if (!active()) return cancel()
+    } else {
+      if (blocked) {
+        schedule()
+        return
+      }
+      if (!active()) return cancel()
+    }
     dragging = true
     schedule()
   }
@@ -233,8 +255,8 @@ export function watchCapsuleDrag(win, { x11 = false, isActive, primaryDown, onDr
     for (const name of ['hide', 'minimize', 'close']) win.off(name, cancel)
     win.off('closed', dispose)
   }
-  const event = x11 ? 'move' : 'moved'
-  if (x11) panelMoveGuards.set(win, beforeMove)
+  const event = buttonGated ? 'move' : 'moved'
+  panelMoveGuards.set(win, { before: beforeMove, after: afterMove })
   win.on(event, onMove)
   for (const name of ['hide', 'minimize', 'close']) win.on(name, cancel)
   win.once('closed', dispose)
@@ -242,8 +264,13 @@ export function watchCapsuleDrag(win, { x11 = false, isActive, primaryDown, onDr
 }
 
 export function setPanelPosition(win, x, y) {
-  panelMoveGuards.get(win)?.({ x, y })
-  win.setPosition(x, y)
+  const guard = panelMoveGuards.get(win)
+  guard?.before({ x, y })
+  try {
+    win.setPosition(x, y)
+  } finally {
+    guard?.after()
+  }
 }
 
 // On macOS, calling setResizable(false) on a frameless BrowserWindow causes
@@ -253,33 +280,43 @@ export function setPanelPosition(win, x, y) {
 // bounds on darwin instead, while preserving setResizable() on other platforms.
 export function applyPanelBounds(win, bounds, { platform = process.platform, initial = false } = {}) {
   const { width, height } = bounds
-  panelMoveGuards.get(win)?.(bounds)
-  if (platform === 'darwin') {
-    win.setMinimumSize(1, 1)
-    win.setMaximumSize?.(0, 0)
+  const guard = panelMoveGuards.get(win)
+  guard?.before(bounds)
+  try {
+    if (platform === 'darwin') {
+      win.setMinimumSize(1, 1)
+      win.setMaximumSize?.(0, 0)
+      win.setBounds(bounds)
+      win.setMinimumSize(width, height)
+      win.setMaximumSize?.(width, height)
+      return
+    }
+    if (initial) {
+      win.setMinimumSize(300, 60)
+      win.setResizable(false)
+    }
     win.setBounds(bounds)
-    win.setMinimumSize(width, height)
-    win.setMaximumSize?.(width, height)
-    return
+  } finally {
+    guard?.after()
   }
-  if (initial) {
-    win.setMinimumSize(300, 60)
-    win.setResizable(false)
-  }
-  win.setBounds(bounds)
 }
 
 export function applyStudioBounds(win, bounds, minSize, platform = process.platform) {
-  panelMoveGuards.get(win)?.(bounds)
-  if (platform === 'darwin') {
-    // AppKit caches the previous locked panel size as its zoom target if (0, 0)
-    // is passed after applyPanelBounds; explicit unbounded DIP max unlocks zoom.
-    win.setMaximumSize?.(100000, 100000)
+  const guard = panelMoveGuards.get(win)
+  guard?.before(bounds)
+  try {
+    if (platform === 'darwin') {
+      // AppKit caches the previous locked panel size as its zoom target if (0, 0)
+      // is passed after applyPanelBounds; explicit unbounded DIP max unlocks zoom.
+      win.setMaximumSize?.(100000, 100000)
+      win.setMinimumSize(minSize.width, minSize.height)
+      win.setBounds(bounds)
+      return
+    }
+    win.setResizable(true)
     win.setMinimumSize(minSize.width, minSize.height)
     win.setBounds(bounds)
-    return
+  } finally {
+    guard?.after()
   }
-  win.setResizable(true)
-  win.setMinimumSize(minSize.width, minSize.height)
-  win.setBounds(bounds)
 }

@@ -99,8 +99,11 @@
             </div>
           </div>
           <p id="wizPermNotice" class="launchNote wizCenteredNote" role="status" hidden></p>
-          <div class="wizPermActions" id="wizPermActionsRow" hidden>
-            <button id="wizRecheckPerm" type="button" class="outline">重新检查</button>
+          <div class="wizFooter" id="wizPermActionsRow">
+            <button id="wizRecheckPerm" type="button" class="outline" hidden>重新检查</button>
+            <div class="wizFooterRight">
+              <button id="wizStep1Next" type="button" class="solid wizPrimaryCta">下一步</button>
+            </div>
           </div>
         </section>
 
@@ -167,11 +170,11 @@
                 <p id="launchCodexTestNote" class="launchNote">测试仅发送内置示例图片和短文本以验证连接。</p>
                 <p id="launchCodexTestResult" class="launchNote" role="status" hidden></p>
               </div>
-              <div id="launchCodexApplyBox" class="connFooterBar" hidden>
+              <div id="launchCodexApplyBox" class="connFooterBar">
                 <label id="launchCodexRememberRow" class="launchCheck"><input type="checkbox" id="launchCodexPersist" checked autocomplete="off">记住配置（推荐）</label>
                 <div class="connFooterBtns">
-                  <button id="launchCodexTest" type="button" class="outline">测试连接</button>
-                  <button id="launchCodexApply" type="button" class="solid">保存并应用</button>
+                  <button id="launchCodexTest" type="button" class="outline" disabled>测试连接</button>
+                  <button id="launchCodexApply" type="button" class="solid wizPrimaryCta" disabled>保存并应用</button>
                 </div>
               </div>
             </div>
@@ -194,14 +197,14 @@
                 <input id="launchCliModelId" type="text" maxlength="160" autocomplete="off" spellcheck="false" readonly placeholder="输入模型 ID">
                 <div id="launchCliPresets" class="modelPresetPills"></div>
               </div>
+              <p id="launchGenericCliTestResult" class="launchNote" role="status" hidden></p>
               <div class="connFooterBar">
                 <label id="launchGenericCliRememberRow" class="launchCheck"><input type="checkbox" id="launchGenericCliPersist" checked autocomplete="off">记住配置（推荐）</label>
                 <div class="connFooterBtns">
                   <button id="launchGenericCliTest" type="button" class="outline">测试连接</button>
-                  <button id="launchGenericCliApply" type="button" class="solid">保存并应用</button>
+                  <button id="launchGenericCliApply" type="button" class="solid wizPrimaryCta">保存并应用</button>
                 </div>
               </div>
-              <p id="launchGenericCliTestResult" class="launchNote" role="status" hidden></p>
             </div>
           </div>
 
@@ -280,17 +283,19 @@
               <input id="launchKey" type="password" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="粘贴 API 密钥">
               <div id="launchKeyDetect" class="keyDetect" role="status" hidden></div>
             </div>
+            <div class="connTestMetaRow">
+              <p id="launchTestNote" class="launchNote">测试仅发送内置示例图片和固定短文本以验证连接。</p>
+              <p id="launchTestResult" role="status" hidden></p>
+            </div>
             <div class="connFooterBar">
               <div class="connFooterLeft">
                 <label id="rememberRow" class="launchCheck"><input type="checkbox" id="launchPersist" checked autocomplete="off">记住配置（推荐）</label>
               </div>
               <div class="connFooterBtns">
                 <button id="launchTest" type="button" class="outline" aria-describedby="launchTestNote" disabled>测试连接</button>
-                <button id="launchSaveApiKey" type="button" class="solid" disabled>保存并下一步</button>
+                <button id="launchSaveApiKey" type="button" class="solid wizPrimaryCta" disabled>保存并下一步</button>
               </div>
             </div>
-            <p id="launchTestNote" class="launchNote">测试仅发送内置示例图片和固定短文本以验证连接。</p>
-            <p id="launchTestResult" role="status" hidden></p>
           </div>
 
           <div id="launchConnected" class="launchConnectedCard" hidden>
@@ -308,6 +313,11 @@
               </div>
             </div>
             <p id="launchLockedHint" class="launchNote lockedCardHint" hidden>密钥已加密保存在系统钥匙串中。点击「解锁已保存的连接」即可加载使用，也可直接更换其他模型。</p>
+          </div>
+          <div id="step2ConnectedFooter" class="wizFooter" hidden>
+            <div class="wizFooterRight">
+              <button id="wizStep2Next" type="button" class="solid wizPrimaryCta">下一步</button>
+            </div>
           </div>
         </section>
 
@@ -374,17 +384,59 @@
     <div id="panel" data-spotlight-mode="panel">
       <form id="compose">
         <button type="button" class="logo" id="config" title="设置" aria-label="设置"><i data-icon="tune"></i></button>
-        <input id="prompt" maxlength="2500" autocomplete="off" spellcheck="false" aria-label="发送指令" placeholder="说出或输入你想做的事…（输入 / 调出工作流）" data-status="idle" data-has-draft="false">
+        <span id="barDot" aria-hidden="true" hidden></span>
+        <div class="composeTrack">
+          <input id="prompt" maxlength="2500" autocomplete="off" spellcheck="false" aria-label="发送指令" placeholder="说出或输入你想做的事…（按两次 Esc 收起）" data-status="idle" data-has-draft="false">
+          <span id="barStatus" role="status" aria-live="polite" hidden></span>
+        </div>
         <span id="voiceTranscript" role="status" aria-live="polite" hidden></span>
         <span id="voiceStage" role="status" aria-live="polite" hidden></span>
+        <button type="button" id="modePill" class="modePill" data-safety="turbo" aria-haspopup="menu" aria-expanded="false" aria-controls="modePopover" aria-label="操作权限">
+          <i id="modePillIcon" data-icon="shieldAlert"></i><span id="modePillLabel">自动执行</span><i class="modePillCaret" data-icon="chevronDown"></i>
+        </button>
+        <span id="barPausedBadge" class="barPausedBadge" role="status" hidden><span class="barPausedDot" aria-hidden="true"></span><span id="barPausedText">已暂停</span></span>
         <button type="button" id="mic" class="icon" title="开始说话" aria-pressed="false">
           <i data-icon="mic"></i><span class="wave" hidden><b></b><b></b><b></b><b></b><b></b></span>
         </button>
         <button id="submit" type="submit" class="icon" title="发送"><i data-icon="up"></i></button>
+        <button id="barResume" type="button" class="icon" title="继续执行" aria-label="继续执行" hidden><i data-icon="play"></i></button>
         <button id="pause" type="button" class="icon" title="暂停执行" hidden><i data-icon="pause"></i></button>
         <button id="stop" type="button" class="icon" title="停止 (Esc)" hidden><i data-icon="stop"></i></button>
       </form>
     </div>
+
+    <section id="modePopover" class="spotlightPopover modePopover" role="menu" aria-label="操作权限" hidden>
+      <div class="modePopoverHead">操作权限</div>
+      <div class="modePopoverList">
+        <button type="button" class="modeOption" role="menuitemradio" data-mode-option="always" aria-checked="false">
+          <span class="modeOptionIcon" aria-hidden="true"><i data-icon="lock"></i></span>
+          <span class="modeOptionBody">
+            <span class="modeOptionTitleRow"><strong class="modeOptionTitle">每步确认</strong></span>
+            <small class="modeOptionDesc">每步都请你确认，再执行操作</small>
+          </span>
+          <span class="modeOptionCheck" aria-hidden="true"><i data-icon="check"></i></span>
+        </button>
+        <button type="button" class="modeOption" role="menuitemradio" data-mode-option="turbo" aria-checked="true">
+          <span class="modeOptionIcon" aria-hidden="true"><i data-icon="shieldAlert"></i></span>
+          <span class="modeOptionBody">
+            <span class="modeOptionTitleRow">
+              <strong class="modeOptionTitle">自动执行</strong>
+              <span class="modeOptionTag">默认</span>
+            </span>
+            <small class="modeOptionDesc" id="modeTurboDesc">AI 自动执行，仅敏感操作 ⓘ 前请你确认</small>
+          </span>
+          <span class="modeOptionCheck" aria-hidden="true"><i data-icon="check"></i></span>
+        </button>
+        <button type="button" class="modeOption" role="menuitemradio" data-mode-option="guide" aria-checked="false">
+          <span class="modeOptionIcon" aria-hidden="true"><i data-icon="circle"></i></span>
+          <span class="modeOptionBody">
+            <span class="modeOptionTitleRow"><strong class="modeOptionTitle">仅做指引</strong></span>
+            <small class="modeOptionDesc">AI 在屏幕上指给你看，你来动手操作</small>
+          </span>
+          <span class="modeOptionCheck" aria-hidden="true"><i data-icon="check"></i></span>
+        </button>
+      </div>
+    </section>
 
     <section id="wfPopover" class="spotlightPopover" aria-label="工作流" hidden>
       <div id="wfSlashView">
@@ -425,9 +477,10 @@
       <div id="yieldNotice" hidden></div>
       <div id="followUpBanner" class="followUpBanner" role="status" hidden></div>
       <div id="stallNotice" class="stallNotice" role="status" hidden></div>
-      <div id="progressHost"></div>
-      <div class="statusHead">
+      <div id="progressHost" hidden></div>
+      <div class="statusHead" id="statusHead">
         <span id="indicator"></span><span id="status"></span>
+        <button id="toggleDetailsBtn" type="button" class="ghostNavBtn compactDetailsBtn" hidden>详情</button>
         <button id="saveWorkflowBtn" type="button" class="outline compactBtn" hidden><i data-icon="save"></i><span>存为工作流</span></button>
         <button id="dismiss" class="icon" title="收起"><i data-icon="close"></i></button>
       </div>
@@ -486,7 +539,7 @@
                 <option value="ollama">Ollama · Local</option>
                 <option value="lmstudio">LM Studio · Local</option>
                 <option value="proxy">第三方 API 代理</option>
-                <option value="nvidia">NVIDIA NIM</option>
+                <option value="nvidia" hidden>NVIDIA NIM</option>
                 <option value="codex">Codex CLI</option>
                 <option value="claude-cli">Claude Code</option>
                 <option value="agy-cli">Antigravity CLI</option>
@@ -600,18 +653,6 @@
             <button id="resetShortcuts" type="button" class="setupLink" hidden>恢复默认</button>
           </div>
           <p id="shortcutError" class="launchNote" role="alert" hidden></p>
-        </section>
-
-        <section class="settingsCard" id="settingsItemSafety" aria-label="安全模式">
-          <div class="between settingsRow">
-            <span class="settingsItemTitle">安全模式</span>
-            <div id="safetySegment" class="segControl" role="radiogroup" aria-label="安全模式">
-              <button type="button" class="segBtn" role="radio" data-safety="smart" aria-checked="true">智能审批</button>
-              <button type="button" class="segBtn" role="radio" data-safety="always" aria-checked="false">每次确认</button>
-              <button type="button" class="segBtn" role="radio" data-safety="guide" aria-checked="false">仅画圈</button>
-            </div>
-          </div>
-          <small id="safetyHint" class="settingsSubtle">低风险点击自动执行，发送、删除与支付前必确认</small>
         </section>
 
         <section class="settingsCard" id="settingsItemGeneral" aria-label="通用">

@@ -710,7 +710,11 @@ export function createX11KeyStateReader(api) {
 export function openX11({ clipboard, screen }, display, api = x11Api()) {
   let closed = false
   let held = null
-  const scale = Number.isFinite(display?.scaleFactor) && display.scaleFactor > 0 ? display.scaleFactor : 1
+  let currentDisplay = display
+  const currentScale = () =>
+    Number.isFinite(currentDisplay?.scaleFactor) && currentDisplay.scaleFactor > 0
+      ? currentDisplay.scaleFactor
+      : 1
   const hasScreenMap =
     typeof screen?.dipToScreenPoint === 'function' && typeof screen?.screenToDipPoint === 'function'
   const toPhysical = (pos) => {
@@ -719,6 +723,7 @@ export function openX11({ clipboard, screen }, display, api = x11Api()) {
       if (!mapped || !Number.isFinite(mapped.x) || !Number.isFinite(mapped.y)) throw Error(inputError)
       return { x: Math.round(mapped.x), y: Math.round(mapped.y) }
     }
+    const scale = currentScale()
     return { x: Math.round(pos.x * scale), y: Math.round(pos.y * scale) }
   }
   const toDip = (pos) => {
@@ -727,6 +732,7 @@ export function openX11({ clipboard, screen }, display, api = x11Api()) {
       if (!mapped || !Number.isFinite(mapped.x) || !Number.isFinite(mapped.y)) throw Error(inputError)
       return { x: Math.round(mapped.x), y: Math.round(mapped.y) }
     }
+    const scale = currentScale()
     return { x: Math.round(pos.x / scale), y: Math.round(pos.y / scale) }
   }
   const escape = api.scanCode('escape')
@@ -775,6 +781,12 @@ export function openX11({ clipboard, screen }, display, api = x11Api()) {
   }
 
   return {
+    get display() {
+      return currentDisplay
+    },
+    set display(next) {
+      currentDisplay = next
+    },
     foreground,
     // The native snapshot is authoritative; Electron focus events may lag.
     focusState(panelHandle) {
@@ -796,14 +808,25 @@ export function openX11({ clipboard, screen }, display, api = x11Api()) {
       if (closed || !validWindow(id)) throw Error('无法确认目标窗口，已取消输入')
       api.activate(id)
     },
-    windowBounds(id) {
+    windowBounds(id, options) {
       if (closed || !validWindow(id)) return null
       try {
         const raw = api.windowRect?.(id)
         if (!raw || !(raw.width > 0 && raw.height > 0)) return null
-        if (display?.bounds && display.scaleFactor) {
-          return projectWindowBounds(raw, display, toPhysical(display.bounds))
+        if (options?.crossDisplay) {
+          if (typeof screen?.screenToDipRect === 'function') return screen.screenToDipRect(null, raw)
+          if (hasScreenMap) {
+            const topLeft = toDip({ x: raw.x, y: raw.y })
+            const bottomRight = toDip({ x: raw.x + raw.width, y: raw.y + raw.height })
+            const width = bottomRight.x - topLeft.x
+            const height = bottomRight.y - topLeft.y
+            return width > 0 && height > 0 ? { x: topLeft.x, y: topLeft.y, width, height } : null
+          }
         }
+        if (currentDisplay?.bounds && currentDisplay.scaleFactor) {
+          return projectWindowBounds(raw, currentDisplay, toPhysical(currentDisplay.bounds))
+        }
+        const scale = currentScale()
         return { ...toDip(raw), width: raw.width / scale, height: raw.height / scale }
       } catch {
         return null

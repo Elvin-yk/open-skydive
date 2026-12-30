@@ -3,24 +3,38 @@ import { untilAbort } from '../src/planning-turn.mjs'
 import { compareEvidence, inspectTarget, isTargetStable } from './capture.mjs'
 
 const pointerClicks = new Set(['click', 'doubleClick', 'rightClick'])
+const relaxedActions = new Set(['click', 'scroll', 'move'])
+
+function isRelaxedCandidate(candidate, isStrict) {
+  if (isStrict) return false
+  if (!candidate) return true
+  return (
+    relaxedActions.has(candidate.name) &&
+    (!candidate[actionRisk] || candidate[actionRisk] === 'low') &&
+    canAutoRunOrdinary(candidate)
+  )
+}
 
 // Pure stability check against the planning baseline. Never reads pixels on its own.
-export function checkStability({ baseline, current, action, focusChanged = false, strict = false, bodyFraction } = {}) {
+export function checkStability({
+  baseline,
+  current,
+  action,
+  focusChanged = false,
+  strict = false,
+  tolerateDynamicBody = false,
+  bodyFraction,
+} = {}) {
   if (focusChanged) return { stable: false, reason: 'focus', change: null }
   if (!baseline || !current) return { stable: false, reason: 'capture', change: null }
   if (current.sourceWidth !== baseline.sourceWidth || current.sourceHeight !== baseline.sourceHeight) {
     return { stable: false, reason: 'display', change: null }
   }
-  const relaxed =
-    !strict &&
-    (!action ||
-      (action.name === 'click' &&
-        (!action[actionRisk] || action[actionRisk] === 'low') &&
-        canAutoRunOrdinary(action)))
+  const relaxed = isRelaxedCandidate(action, strict)
   const change = compareEvidence(baseline, current, action, {
-    bodyFraction: bodyFraction ?? (relaxed ? 0.05 : 0.03),
+    bodyFraction: bodyFraction ?? (relaxed ? 0.25 : 0.03),
   })
-  if (change.body) return { stable: false, reason: 'body', change }
+  if (change.body && !(!strict && tolerateDynamicBody)) return { stable: false, reason: 'body', change }
   if (change.target) return { stable: false, reason: 'target', change }
   if (pointerClicks.has(action?.name)) {
     if (inspectTarget(baseline, baseline, action)) {
@@ -51,6 +65,7 @@ export async function verifyBatchStep({
   evidence = (f) => f,
   action,
   strict = false,
+  tolerateDynamicBody = false,
   captureTimeoutMs = 4000,
   bodyFraction,
 }) {
@@ -77,7 +92,7 @@ export async function verifyBatchStep({
   if (initialFocus !== undefined && initialFocus !== focus()) return { ok: false, reason: 'focus' }
   if (frame == null) return { ok: false, reason: 'capture' }
   const current = evidence(frame)
-  const result = checkStability({ baseline, current, action, strict, bodyFraction })
+  const result = checkStability({ baseline, current, action, strict, tolerateDynamicBody, bodyFraction })
   if (!result.stable) return { ok: false, reason: result.reason, change: result.change }
   return { ok: true, frame, evidence: current, change: result.change }
 }
@@ -94,6 +109,7 @@ export function watchPlanning({
   evidence,
   action,
   strict = () => false,
+  tolerateDynamicBody = () => false,
   invalidate,
   intervalMs = 100,
   captureTimeoutMs = 4000,
@@ -136,14 +152,10 @@ export function watchPlanning({
     if (current.sourceWidth !== baseline.sourceWidth || current.sourceHeight !== baseline.sourceHeight)
       return stale('display')
     const candidate = action()
-    const relaxed =
-      !strict() &&
-      (!candidate ||
-        (candidate.name === 'click' &&
-          (!candidate[actionRisk] || candidate[actionRisk] === 'low') &&
-          canAutoRunOrdinary(candidate)))
-    const change = compareEvidence(baseline, current, candidate, { bodyFraction: relaxed ? 0.08 : 0.03 })
-    if (change.body) return stale('body')
+    const isStrict = Boolean(strict())
+    const relaxed = isRelaxedCandidate(candidate, isStrict)
+    const change = compareEvidence(baseline, current, candidate, { bodyFraction: relaxed ? 0.28 : 0.03 })
+    if (change.body && !(!isStrict && tolerateDynamicBody())) return stale('body')
     if (change.target) return stale('target')
     // The broad change count ignores masks and small edits. Always check the
     // actual patch for a previously legible target.
@@ -187,6 +199,7 @@ export function watchPlanning({
   // Stop polling before our first input changes the screen. On-demand
   // checks still belong to the planning turn, including its abort signal.
   function verifyBatch(candidate, stepOptions = {}, owner = signal) {
+    const isStrict = Boolean(strict() || stepOptions.strict)
     return verifyBatchStep({
       signal: owner,
       read,
@@ -195,7 +208,8 @@ export function watchPlanning({
       baseline,
       evidence,
       action: candidate,
-      strict: strict() || Boolean(stepOptions.strict),
+      strict: isStrict,
+      tolerateDynamicBody: !isStrict && Boolean(stepOptions.tolerateDynamicBody ?? tolerateDynamicBody()),
       captureTimeoutMs: stepOptions.captureTimeoutMs ?? captureTimeoutMs,
       bodyFraction: stepOptions.bodyFraction,
     })

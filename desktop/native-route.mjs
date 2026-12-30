@@ -64,7 +64,8 @@ export function executionSettings(options, config, runtime) {
     axPlatform && desktop && native && !dryRun && AX_VISION_SLOTS.has(modelSlot) && options.axTree === true,
   )
   const canSmart = desktop && vision && !guide && !dryRun
-  const askPolicy = resolveAskPolicy(options, { canSmart, canTurbo: false, defaultPolicy: 'smart' })
+  const canTurbo = desktop && vision && !guide && !dryRun
+  const askPolicy = resolveAskPolicy(options, { canSmart, canTurbo, defaultPolicy: 'turbo' })
   return {
     mode: options.mode,
     modelSlot,
@@ -83,12 +84,12 @@ export function executionSettings(options, config, runtime) {
     axTree,
     askPolicy,
     reviseGoal: Boolean(vision && !guide && !dryRun),
-    autoOrdinary: Boolean(canSmart && askPolicy === 'smart'),
+    autoOrdinary: Boolean(canSmart && (askPolicy === 'smart' || askPolicy === 'turbo')),
     verifyGoal: false,
     incremental: false,
     continuous: false,
     prelocate: false,
-    turbo: false,
+    turbo: Boolean(canTurbo && askPolicy === 'turbo'),
     turboAutoSend: false,
     fastClicks: false,
     taskReview: false,

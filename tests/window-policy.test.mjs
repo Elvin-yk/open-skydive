@@ -382,3 +382,64 @@ test('capsule drag observer retains moved event behavior on non-X11 paths', asyn
     watch.dispose()
   }
 })
+
+test('macOS darwin capsule drag observer suppresses AppKit height-resize and programmatic move loops while persisting real primary-button drags', async () => {
+  const win = new EventEmitter()
+  let bounds = { x: 450, y: 41, width: 540, height: 64 }
+  let pressed = false
+  const persisted = []
+  win.isDestroyed = () => false
+  win.isVisible = () => true
+  win.getBounds = () => ({ ...bounds })
+  win.setMinimumSize = () => {
+    // Simulate AppKit Cocoa synchronous NSWindowDidMoveNotification during min/max/frame lock
+    win.emit('move')
+  }
+  win.setMaximumSize = () => {
+    win.emit('move')
+  }
+  win.setBounds = (next) => {
+    bounds = { ...bounds, ...next }
+    win.emit('move')
+  }
+  const watch = watchCapsuleDrag(win, {
+    darwin: true,
+    isActive: () => true,
+    primaryDown: () => pressed,
+    onDragEnd: (next) => persisted.push(next),
+    settleMs: 10,
+  })
+  try {
+    // 1. Opening/closing popovers (height resize 64 -> 260 -> 64), even while mouse is clicked!
+    pressed = true
+    applyPanelBounds(win, { x: 450, y: 41, width: 540, height: 260 }, { platform: 'darwin' })
+    applyPanelBounds(win, { x: 450, y: 41, width: 540, height: 64 }, { platform: 'darwin' })
+    pressed = false
+    await wait(35)
+    assert.deepEqual(persisted, [])
+
+    // 2. Programmatic moveToDisplay / dodgeForTarget must NEVER fire onDragEnd
+    applyPanelBounds(win, { x: 1890, y: 41, width: 540, height: 64 }, { platform: 'darwin' })
+    await wait(35)
+    assert.deepEqual(persisted, [])
+
+    // 3. Spurious AppKit move without physical primary button down is ignored
+    bounds = { ...bounds, y: 42 }
+    win.emit('move')
+    await wait(35)
+    assert.deepEqual(persisted, [])
+
+    // 4. Genuine user physical drag persists once upon button release
+    pressed = true
+    bounds = { ...bounds, x: 620, y: 180 }
+    win.emit('move')
+    await wait(25)
+    assert.deepEqual(persisted, [])
+    pressed = false
+    await wait(35)
+    assert.equal(persisted.length, 1)
+    assert.deepEqual(persisted[0], { x: 620, y: 180, width: 540, height: 64 })
+  } finally {
+    watch.dispose()
+  }
+})

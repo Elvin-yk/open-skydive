@@ -9,7 +9,13 @@ export const DEFAULT_TICK_MS = 250
 
 const TERMINAL_CANCEL_REASONS = new Set([
   'explicit-stop',
+  'user-stopped',
+  'escape',
   'escaped',
+  'manual-resume',
+  'new-instruction',
+  'action-dispatched',
+  'task-finished',
   'permission-revoked',
   'screen-locked',
   'control-closed',
@@ -772,7 +778,24 @@ export function createYieldController({
   }
 
   function cancel(cancelReason = 'user-cancelled', { yieldId } = {}) {
-    if (!active) return false
+    if (!active) {
+      if (
+        TERMINAL_CANCEL_REASONS.has(cancelReason) &&
+        lastState.status !== 'idle' &&
+        (yieldId == null || lastState.yieldId === yieldId)
+      ) {
+        lastState = {
+          ...lastState,
+          status: 'idle',
+          remainingMs: 0,
+          canCancel: false,
+          cancelReason,
+        }
+        emit({ type: 'cancelled', ...lastState })
+        return true
+      }
+      return false
+    }
     if (yieldId != null && active.yieldId !== yieldId) return false
     return cancelEntry(active, cancelReason)
   }
@@ -784,6 +807,7 @@ export function createYieldController({
     if (taskId != null && taskId !== trackedTaskId) return false
     if (taskVersion !== undefined && taskVersion !== trackedTaskVersion) return false
     if (active) cancelEntry(active, 'action-dispatched')
+    else if (lastState.status !== 'idle') cancel('action-dispatched')
     consecutiveCount = 0
     return true
   }
@@ -791,8 +815,10 @@ export function createYieldController({
   function noteTaskChanged({ taskId = null, taskVersion = 0, reason = 'task-changed' } = {}) {
     const taskDiffers = taskId !== trackedTaskId
     const versionDiffers = taskVersion !== trackedTaskVersion
-    if (active && (taskDiffers || versionDiffers)) {
-      cancelEntry(active, taskDiffers ? reason : 'task-revised')
+    if (taskDiffers || versionDiffers) {
+      const clearReason = taskDiffers ? reason : 'task-revised'
+      if (active) cancelEntry(active, clearReason)
+      else if (lastState.status !== 'idle') cancel(clearReason)
     }
     if (taskDiffers) {
       trackedTaskId = taskId
@@ -805,6 +831,16 @@ export function createYieldController({
 
   function noteHardStop(reason = 'explicit-stop') {
     if (active) cancelEntry(active, reason)
+    else if (lastState.status !== 'idle') {
+      lastState = {
+        ...lastState,
+        status: 'idle',
+        remainingMs: 0,
+        canCancel: false,
+        cancelReason: reason,
+      }
+      emit({ type: 'cancelled', ...lastState })
+    }
     trackedTaskId = null
     trackedTaskVersion = 0
     consecutiveCount = 0

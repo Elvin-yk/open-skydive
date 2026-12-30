@@ -216,7 +216,6 @@ export function createOverlayCaptureGuard({
   onExposureEnd,
   settleMs = 24,
   clearGraceMs = 30,
-  captionMs = 2500,
   now = () => performance.now(),
 } = {}) {
   let annotations = false
@@ -224,9 +223,6 @@ export function createOverlayCaptureGuard({
   let pointerVisible = false
   let controlNumbersVisible = false
   let recentlyClearedUntil = -Infinity
-  // The overlay hides a caption by itself, so it only counts for as long.
-  let captionUntil = -Infinity
-  let standingCaption = false
   let exposed = 0
   let depth = 0
   let hidden = false
@@ -247,27 +243,12 @@ export function createOverlayCaptureGuard({
   }
 
   function needsHide() {
-    return annotations || preview || pointerVisible || controlNumbersVisible || standingCaption || now() < Math.max(recentlyClearedUntil, captionUntil)
+    return annotations || preview || pointerVisible || controlNumbersVisible || now() < recentlyClearedUntil
   }
 
   function noteMark(action) {
     if (!action || typeof action !== 'object' || ['overlayVisibility', 'clearLive'].includes(action.name)) return
     const wasVisible = annotations || preview || pointerVisible || controlNumbersVisible
-    if (action.name === 'caption' && action.action === 'state') {
-      if (standingCaption && !action.state) recentlyClearedUntil = now() + clearGraceMs
-      standingCaption = Boolean(action.state)
-      return
-    }
-    if (action.name === 'caption') {
-      // The overlay starts its own timer later, once the message arrives.
-      captionUntil = now() + (action.ms ?? captionMs) + 500
-      return
-    }
-    if ((action.name === 'clear' || action.name === 'clearPreview') && now() < captionUntil) {
-      // Give the compositor the same grace as other marks to drop it.
-      recentlyClearedUntil = now() + clearGraceMs
-      captionUntil = -Infinity
-    }
     if (action.name === 'clear') {
       annotations = false
       preview = false
@@ -373,8 +354,6 @@ export function createOverlayCaptureGuard({
     pointerVisible = false
     controlNumbersVisible = false
     recentlyClearedUntil = -Infinity
-    captionUntil = -Infinity
-    standingCaption = false
     depth = 0
     hidden = false
     epoch++

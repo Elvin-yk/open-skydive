@@ -117,7 +117,7 @@ async function stubMacPermissions(app, granted) {
   }, granted)
 }
 
-export async function assertWizardStepGeometry(page, label, baselineStepsY = null) {
+export async function assertWizardStepGeometry(page, label, baseline = null) {
   const m = await page.evaluate(() => {
     const pane = document.querySelector('.launchPane')
     const card = document.querySelector('.launchContent')
@@ -126,6 +126,9 @@ export async function assertWizardStepGeometry(page, label, baselineStepsY = nul
     const cardRect = card.getBoundingClientRect()
     const hdrRect = hdr.getBoundingClientRect()
     const stepsRect = steps.getBoundingClientRect()
+
+    const activeCtas = [...card.querySelectorAll('.wizPrimaryCta')].filter((el) => el.offsetParent !== null)
+    const ctaRect = activeCtas.length === 1 ? activeCtas[0].getBoundingClientRect() : null
 
     const rows = []
     for (const sel of [
@@ -190,7 +193,12 @@ export async function assertWizardStepGeometry(page, label, baselineStepsY = nul
       cardBottom: cardRect.bottom,
       cardLeft: cardRect.left,
       cardRight: cardRect.right,
+      cardWidth: Math.round(cardRect.width),
+      cardHeight: Math.round(cardRect.height),
       cardCenter: cardRect.left + cardRect.width / 2,
+      ctaCount: activeCtas.length,
+      ctaRight: ctaRect ? Math.round(ctaRect.right) : null,
+      ctaBottom: ctaRect ? Math.round(ctaRect.bottom) : null,
       protoRows: new Set(protoPills).size,
       rows,
     }
@@ -212,12 +220,32 @@ export async function assertWizardStepGeometry(page, label, baselineStepsY = nul
     m.cardBottom <= m.vh + 1,
     `[${label}] .launchContent bottom clipped by viewport: cardBottom=${m.cardBottom} > innerHeight=${m.vh}`,
   )
-  if (baselineStepsY !== null) {
+  assert.equal(m.ctaCount, 1, `[${label}] expected exactly 1 visible bottom-right .wizPrimaryCta, got ${m.ctaCount}`)
+  if (baseline !== null) {
+    const base = typeof baseline === 'number' ? { stepsY: baseline } : baseline
     assert.equal(
       m.stepsY,
-      baselineStepsY,
-      `[${label}] #wizardSteps jumped vertically: expected Y=${baselineStepsY}, got Y=${m.stepsY}`,
+      base.stepsY,
+      `[${label}] #wizardSteps jumped vertically: expected Y=${base.stepsY}, got Y=${m.stepsY}`,
     )
+    if (base.cardWidth !== undefined) {
+      assert.equal(
+        m.cardWidth,
+        base.cardWidth,
+        `[${label}] .launchContent width jumped: expected ${base.cardWidth}, got ${m.cardWidth}`,
+      )
+      assert.equal(
+        m.cardHeight,
+        base.cardHeight,
+        `[${label}] .launchContent height jumped: expected ${base.cardHeight}, got ${m.cardHeight}`,
+      )
+    }
+    if (base.ctaRight !== null && base.ctaRight !== undefined) {
+      assert.ok(
+        Math.abs(m.ctaRight - base.ctaRight) <= 1 && Math.abs(m.ctaBottom - base.ctaBottom) <= 1,
+        `[${label}] primary CTA jumped: expected (${base.ctaRight}, ${base.ctaBottom}), got (${m.ctaRight}, ${m.ctaBottom})`,
+      )
+    }
   }
   for (const row of m.rows) {
     assert.ok(
@@ -245,7 +273,13 @@ export async function assertWizardStepGeometry(page, label, baselineStepsY = nul
       assert.ok(row.height <= 32, `[${label}] .apiBaseHeader wrapped: height=${row.height}`)
     }
   }
-  return m.stepsY
+  return {
+    stepsY: m.stepsY,
+    cardWidth: m.cardWidth,
+    cardHeight: m.cardHeight,
+    ctaRight: m.ctaRight,
+    ctaBottom: m.ctaBottom,
+  }
 }
 
 export async function runRealElectronUxVerification() {
@@ -267,10 +301,8 @@ export async function runRealElectronUxVerification() {
     await page.waitForSelector('body[data-ready=yes]')
 
     const initial = await readMainWindowState(app)
-    assert.ok(
-      initial.bounds.width >= 960 && initial.bounds.height >= 700,
-      `Expected full Studio bounds, got ${JSON.stringify(initial.bounds)}`,
-    )
+    assert.equal(initial.bounds.width, 760, `Expected compact 760x620 onboarding bounds, got ${JSON.stringify(initial.bounds)}`)
+    assert.equal(initial.bounds.height, 620, `Expected compact 760x620 onboarding bounds, got ${JSON.stringify(initial.bounds)}`)
     assert.equal(initial.resizable, true)
 
     // Minimize -> restore + app.emit('activate') -> display workArea change
@@ -291,9 +323,9 @@ export async function runRealElectronUxVerification() {
     assert.equal(afterWake.bounds.width, initial.bounds.width)
     assert.equal(afterWake.bounds.height, initial.bounds.height)
 
-    // Strict geometric hard assertions across BOTH 1040x760 and 1000x720 viewports
+    // Strict geometric hard assertions across BOTH default compact (760x620) and expanded (1000x720) viewports
     for (const [vw, vh] of [
-      [1040, 760],
+      [760, 620],
       [1000, 720],
     ]) {
       await app.evaluate(
@@ -366,7 +398,7 @@ export async function runRealElectronUxVerification() {
         dryRun: true,
         mode: 'vision',
         modelSlot: 'gemini',
-        askPolicy: 'smart',
+        askPolicy: 'turbo',
         guide: false,
       })
     })
@@ -376,36 +408,199 @@ export async function runRealElectronUxVerification() {
     assert.equal(await page.locator('.deskbar').count(), 0)
     assert.equal(await page.locator('#panelToolsMenu').count(), 0)
 
+    assert.equal(await page.locator('#modePill').isVisible(), true)
+    assert.equal(await page.locator('#modePill').getAttribute('title'), null, 'modePill must not show native OS hover tooltip')
+    assert.equal(await page.locator('#modePill').getAttribute('data-safety'), 'turbo')
+    assert.equal(await page.locator('#copyAnswerBtn').count(), 0)
+
     const inPanel = await readMainWindowState(app)
     assert.equal(inPanel.bounds.width, FULL_PANEL_WIDTH)
 
-    // Narrow to compact Spotlight capsule (336px) -> click/focus expands back to 540px
-    await page.evaluate(() => window.__setSpotlightMode('capsule'))
-    await page.waitForFunction(() => document.body.dataset.shellMode === 'capsule')
-    await page.waitForTimeout(120)
-    const inCapsule = await readMainWindowState(app)
-    assert.equal(inCapsule.bounds.width, SPOTLIGHT_COMPACT_WIDTH)
+    // Standby / blur MUST keep exact uniform 540px width (zero automatic shrink to 336px capsule)
+    await app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('index.html'))
+      win.blur()
+      win.webContents.send('event', 'windowFocus', false)
+    })
+    await page.waitForTimeout(280)
+    const afterBlur = await readMainWindowState(app)
+    assert.equal(afterBlur.bounds.width, FULL_PANEL_WIDTH, 'Unfocused standby width must match 540px launch width')
+    assert.equal(await page.evaluate(() => document.body.dataset.shellMode), 'panel')
+    assert.equal(await page.locator('#modePill').isVisible(), true)
 
-    await page.locator('#prompt').focus()
-    await page.waitForFunction(() => document.body.dataset.shellMode === 'panel')
-    await page.waitForTimeout(120)
-    const backToPanel = await readMainWindowState(app)
-    assert.equal(backToPanel.bounds.width, FULL_PANEL_WIDTH)
+    // Antigravity-style Local Permissions dropdown menu opens cleanly inside Spotlight window without clipping
+    await page.locator('#modePill').click()
+    assert.equal(await page.locator('#modePopover').isVisible(), true)
+    assert.equal(await page.locator('#modePopover .modeOption').count(), 3)
+    await page.waitForTimeout(80)
+    const withModeMenu = await readMainWindowState(app)
+    assert.ok(withModeMenu.bounds.height >= 220, 'Window expands vertically for Local Permissions menu')
+    await page.locator('#modePopover [data-mode-option="always"]').click()
+    assert.equal(await page.locator('#modePopover').isHidden(), true)
+    assert.equal(await page.locator('#modePill').getAttribute('data-safety'), 'always')
+    await page.locator('#modePill').click()
+    await page.locator('#modePopover [data-mode-option="guide"]').click()
+    assert.equal(await page.locator('#modePill').getAttribute('data-safety'), 'guide')
+    await page.locator('#modePill').click()
+    await page.locator('#modePopover [data-mode-option="turbo"]').click()
+    assert.equal(await page.locator('#modePill').getAttribute('data-safety'), 'turbo')
+    await page.waitForTimeout(80)
+    const backToSingleRow = await readMainWindowState(app)
+    assert.equal(backToSingleRow.bounds.width, FULL_PANEL_WIDTH)
 
-    // Open 5-item tab-less Settings popover inside Spotlight window
+    // Open 4-item tab-less Settings popover inside Spotlight window
     await page.locator('#config').click()
     assert.equal(await page.locator('#settings').isVisible(), true)
     assert.equal(await page.locator('#settingsTabs').count(), 0)
-    assert.equal(await page.locator('#settings .settingsCard').count(), 5)
+    assert.equal(await page.locator('#settingsItemSafety').count(), 0)
+    assert.equal(await page.locator('#settings .settingsCard').count(), 4)
     await page.locator('#closeSettings').click()
 
-    // Exit desktop control -> Studio bounds restored cleanly
+    // Single-bar Spotlight task execution & pause UX:
+    // 1) Dry-run URL navigation completes cleanly as a single bar without stuck takeover banners or expanded telemetry
+    await page.locator('#prompt').fill('打开 https://www.bilibili.com')
+    await page.locator('#prompt').press('Enter')
+    await page.waitForFunction(() => document.getElementById('feedback')?.dataset.phase === 'done')
+    assert.equal(await page.locator('#feedback').isHidden(), true)
+    assert.equal(await page.locator('#progressHost').isHidden(), true)
+    assert.equal(await page.locator('#yieldNotice').isHidden(), true)
+    assert.equal(await page.locator('#barStatus').isVisible(), true)
+
+    // 2) Running and ordinary takeover pause stay in the single-row Spotlight bar; done with workflow shows 1 compact line with details hidden by default
+    await app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('index.html'))
+      win.webContents.send('event', 'state', { phase: 'running', text: '点击热门', step: 0 })
+    })
+    assert.equal(await page.locator('#feedback').isHidden(), true)
+    assert.equal(await page.locator('#barStatus').innerText(), '点击热门')
+
+    await app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('index.html'))
+      win.webContents.send('event', 'yieldState', { status: 'manual-required', blockReason: 'auto-resume-disabled', yieldId: 'y-1' })
+      win.webContents.send('event', 'state', { phase: 'paused', text: '已由你接管', runningTaskTitle: '点击热门', step: 0 })
+    })
+    assert.equal(await page.locator('#feedback').isHidden(), true)
+    assert.equal(await page.locator('#barStatus').isHidden(), true, 'Paused state must keep #prompt clean without covering it with #barStatus')
+    assert.equal(await page.locator('#barPausedBadge').isVisible(), true)
+    assert.equal(await page.locator('#barResume').isVisible(), true)
+    assert.equal(await page.locator('#stop').isVisible(), true)
+
+    await app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('index.html'))
+      win.webContents.send('event', 'yieldState', { status: 'idle' })
+      win.webContents.send('event', 'state', {
+        phase: 'done',
+        text: '已点击热门。',
+        canSaveWorkflow: true,
+        report: { actions: 1, elapsedMs: 3200, requests: [{}], reported: 1, tokens: { input: 500, output: 30, total: 530 } },
+      })
+    })
+    assert.equal(await page.locator('#feedback').isVisible(), true)
+    assert.equal(await page.locator('#status').getAttribute('title'), null, 'Completed status must not set duplicate hover title')
+    assert.equal(await page.locator('#activity').isHidden(), true)
+    assert.equal(await page.locator('#toggleDetailsBtn').isVisible(), true)
+    await page.locator('#toggleDetailsBtn').click()
+    assert.equal(await page.locator('#activity').isVisible(), true)
+    await page.locator('#dismiss').click()
+    assert.equal(await page.locator('#feedback').isHidden(), true)
+
+    // 2b) Multi-sentence long-text Q&A summary card hides saveWorkflowBtn & toggleDetailsBtn, has no title tooltip, and keeps only clean top-right ✕
+    await app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('index.html'))
+      win.webContents.send('event', 'state', {
+        phase: 'done',
+        text: '本页共总结了三条更新要点。第一条是内联三档权限切换徽标，第二条是双屏焦点自动跟随，第三条是精简问答总结卡片。',
+        canSaveWorkflow: true,
+        report: { actions: 1, elapsedMs: 2800, requests: [{}], reported: 1 },
+      })
+    })
+    assert.equal(await page.locator('#feedback').isVisible(), true)
+    assert.equal(await page.locator('#status').getAttribute('title'), null)
+    assert.equal(await page.locator('#saveWorkflowBtn').isHidden(), true)
+    assert.equal(await page.locator('#toggleDetailsBtn').isHidden(), true)
+    assert.equal(await page.locator('#dismiss').isVisible(), true)
+    await page.locator('#dismiss').click()
+    assert.equal(await page.locator('#feedback').isHidden(), true)
+
+    // 3) Hide to tray / shortcut hide -> Wake (Dock activate & Tray reveal) MUST preserve 540x64 desktop:true Spotlight bar!
+    await stubMacPermissions(app, true)
+    await page.evaluate(() => window.sky.call('capsuleMode', 'tray'))
+    await page.waitForTimeout(140)
+    const hiddenToTray = await readMainWindowState(app)
+    assert.equal(hiddenToTray.visible, false)
+    assert.equal(hiddenToTray.bounds.width, FULL_PANEL_WIDTH, 'Hidden Spotlight window must NOT expand to 1040x760 Studio bounds')
+
+    // Wake #1: macOS Dock activate / tray reveal restores 540x64 desktop:true Spotlight bar
+    if (mac) {
+      await app.evaluate(({ app: electronApp }) => electronApp.emit('activate'))
+    } else {
+      await app.evaluate(({ BrowserWindow }) => {
+        const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('index.html'))
+        w?.show()
+      })
+    }
+    await page.waitForFunction(() => document.body.classList.contains('desktop') && document.getElementById('launch')?.hidden === true)
+    await page.waitForTimeout(160)
+    const wokenPanel = await readMainWindowState(app)
+    assert.equal(wokenPanel.visible, true)
+    assert.equal(wokenPanel.bounds.width, FULL_PANEL_WIDTH, `Expected 540px Spotlight bar after wake, got ${JSON.stringify(wokenPanel.bounds)}`)
+    assert.ok(wokenPanel.bounds.height <= 96, `Expected single-row Spotlight height after wake, got ${JSON.stringify(wokenPanel.bounds)}`)
+    assert.equal(await page.locator('#launch').isHidden(), true)
+    assert.equal(await page.locator('#panel').isVisible(), true)
+
+    // Wake #2: If OS permissions are revoked while hidden in background, wake switches cleanly to 1040x760 AND opens #launch Step 1 (never blank canvas!)
+    if (mac) {
+      await page.evaluate(() => window.sky.call('capsuleMode', 'tray'))
+      await page.waitForTimeout(140)
+      await stubMacPermissions(app, false)
+      await app.evaluate(({ app: electronApp }) => electronApp.emit('activate'))
+      await page.waitForFunction(() => !document.body.classList.contains('desktop') && document.getElementById('launch')?.hidden === false)
+      await page.waitForTimeout(160)
+      const fallbackStudio = await readMainWindowState(app)
+      assert.equal(fallbackStudio.visible, true)
+      assert.equal(fallbackStudio.bounds.width, 760)
+      assert.equal(fallbackStudio.bounds.height, 620)
+      assert.equal(await page.locator('#launch').isVisible(), true)
+      assert.equal(await page.locator('#welcome').isVisible(), true)
+      assert.equal(await page.locator('#wizStepTab1').getAttribute('aria-current'), 'step')
+
+      // Re-grant permissions -> re-enter Spotlight -> test window-close hide -> wake back to 540x64 Spotlight bar
+      await stubMacPermissions(app, true)
+      await page.evaluate(() =>
+        window.sky.call('configure', {
+          desktop: true,
+          dryRun: true,
+          mode: 'vision',
+          modelSlot: 'gemini',
+          askPolicy: 'smart',
+          guide: false,
+        }),
+      )
+      await page.waitForSelector('body.desktop')
+      await app.evaluate(({ BrowserWindow }) => {
+        const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('index.html'))
+        w.close()
+      })
+      await page.waitForTimeout(140)
+      assert.equal((await readMainWindowState(app)).visible, false)
+      await app.evaluate(({ app: electronApp }) => electronApp.emit('activate'))
+      await page.waitForFunction(() => document.body.classList.contains('desktop') && document.getElementById('launch')?.hidden === true)
+      await page.waitForTimeout(160)
+      const afterCloseWake = await readMainWindowState(app)
+      assert.equal(afterCloseWake.visible, true)
+      assert.equal(afterCloseWake.bounds.width, FULL_PANEL_WIDTH)
+      assert.equal(await page.locator('#launch').isHidden(), true)
+    }
+
+    // Exit desktop control -> compact 760x620 Studio bounds restored cleanly and #launch visible (never blank canvas)
     await page.evaluate(() => window.sky.call('configure', { mode: 'local', desktop: false }))
     await page.waitForTimeout(120)
     const restored = await readMainWindowState(app)
-    assert.ok(restored.bounds.width >= 960 && restored.bounds.height >= 700)
+    assert.equal(restored.bounds.width, 760)
+    assert.equal(restored.bounds.height, 620)
     assert.equal(restored.resizable, true)
-    assert.deepEqual(restored.min, [700, 620])
+    assert.deepEqual(restored.min, [760, 620])
+    assert.equal(await page.locator('#launch').isVisible(), true)
 
     assert.deepEqual(errors, [])
   } finally {
@@ -429,6 +624,7 @@ export async function runRealElectronUxVerification() {
       assert.equal(await page.locator('#welcome').isVisible(), true)
       assert.equal(await page.locator('#wizStepTab1').getAttribute('aria-current'), 'step')
       assert.equal(await page.locator('#wizRecheckPerm').isVisible(), true)
+      assert.equal(await page.locator('#wizStep1Next').isDisabled(), true)
       assert.equal(await page.locator('#wizAccReqBadge').isVisible(), true)
       assert.equal(await page.locator('#wizScreenReqBadge').isVisible(), true)
 
@@ -436,9 +632,12 @@ export async function runRealElectronUxVerification() {
       await page.locator('#wizRecheckPerm').click()
       await page.waitForFunction(() => document.getElementById('wizAccBtn')?.dataset.ready === 'yes')
       assert.equal(await page.locator('#wizRecheckPerm').isHidden(), true)
+      assert.equal(await page.locator('#wizStep1Next').isEnabled(), true)
       assert.equal(await page.locator('#wizAccReqBadge').isHidden(), true)
       assert.equal(await page.locator('#wizScreenReqBadge').isHidden(), true)
       await assertWizardStepGeometry(page, 'dirty-case3-step1-granted')
+      await page.locator('#wizStep1Next').click()
+      assert.equal(await page.locator('#launchDesktop').isVisible(), true)
     }
 
     const bootSnap = await page.evaluate(() => window.sky.call('boot'))
@@ -477,13 +676,18 @@ export async function runRealElectronUxVerification() {
       assert.equal(await page.locator('#launchSwitchConnection').isVisible(), true)
       const step2Y = await assertWizardStepGeometry(page, 'dirty-case1a-locked-no-meta')
 
-      // Unlock backfills skydive.savedConnectionMeta and shows clean "✓ 已连接" card
+      // Unlock backfills skydive.savedConnectionMeta and shows clean "✓ 已连接" card + bottom-right "下一步"
+      assert.equal(await page.locator('#wizStep2Next').isDisabled(), true)
       await page.locator('#launchUnlock').click()
       await page.waitForFunction(() => document.getElementById('launchModel')?.textContent?.includes('gemini-helium'))
       assert.equal(await page.locator('#launchModel').innerText(), 'Google · gemini-helium')
       assert.equal(await page.locator('#launchReady').isVisible(), true)
       assert.equal(await page.locator('#launchSwitchConnection').isVisible(), true)
+      assert.equal(await page.locator('#wizStep2Next').isEnabled(), true)
       await assertWizardStepGeometry(page, 'dirty-case1a-unlocked-ready', step2Y)
+      await page.locator('#wizStep2Next').click()
+      assert.equal(await page.locator('#wizardStep3').isVisible(), true)
+      await assertWizardStepGeometry(page, 'dirty-case1a-step3-after-next', step2Y)
       await app.close()
 
       // --- Case 1b: Restart with Keychain locked + populated skydive.savedConnectionMeta ---
@@ -532,7 +736,7 @@ export async function runRealElectronUxVerification() {
       await app.close()
     }
 
-    // --- Case 4: Permissions granted + Model unlocked & ready ---
+    // --- Case 4: Returning user (onboarding done) + Permissions granted + Model unlocked & ready -> cold-boots DIRECTLY into 540px Spotlight bar! ---
     app = await launchRealElectron(dirtyDir, {
       lang: 'zh-CN',
       env: { GEMINI_API_KEY: 'AIzaReadyConsoleFixture99', GEMINI_MODEL: 'gemini-helium' },
@@ -544,18 +748,33 @@ export async function runRealElectronUxVerification() {
       await stubMacPermissions(app, true)
       await page.reload()
       await page.waitForSelector('body[data-ready=yes]')
+      assert.equal(await page.evaluate(() => document.body.classList.contains('desktop')), true)
+      assert.equal(await page.locator('#launch').isHidden(), true)
+      assert.equal(await page.locator('#panel').isVisible(), true)
+      const directSpotlight = await readMainWindowState(app)
+      assert.equal(directSpotlight.bounds.width, FULL_PANEL_WIDTH)
+
+      // Also verify first-time user (onboarding NOT yet done) with env model still sees compact 760x620 wizard with zero-jump Step 2 "下一步" -> Step 3 "开始使用"
+      await page.evaluate(async () => {
+        localStorage.removeItem('macSetupV4')
+        localStorage.removeItem('skydive.onboarding.v5')
+        await window.sky.call('configure', { mode: 'local', desktop: false })
+      })
+      await page.reload()
+      await page.waitForSelector('body[data-ready=yes]')
       await page.locator('#wizStepTab2').click()
       assert.equal(await page.locator('#launchConnected').isVisible(), true)
       assert.equal(await page.locator('#launchModel').innerText(), 'Google · gemini-helium')
       assert.equal(await page.locator('#launchReady').innerText(), '✓ 已连接')
-      assert.equal(await page.locator('#launchSwitchConnection').isVisible(), true)
-      const readyY = await assertWizardStepGeometry(page, 'dirty-case4-step2-connected')
+      assert.equal(await page.locator('#wizStep2Next').isEnabled(), true)
+      const readyGeo = await assertWizardStepGeometry(page, 'dirty-case4-firsttime-step2-connected')
 
-      await page.locator('#wizStepTab3').click()
+      await page.locator('#wizStep2Next').click()
+      assert.equal(await page.locator('#wizardStep3').isVisible(), true)
       assert.equal(await page.locator('#wizFinishDesktop').isEnabled(), true)
       assert.equal(await page.locator('#wizFinishDesktop').innerText(), '开始使用')
       assert.equal(await page.locator('#wizNeedModelBtn').isHidden(), true)
-      await assertWizardStepGeometry(page, 'dirty-case4-step3-ready', readyY)
+      await assertWizardStepGeometry(page, 'dirty-case4-firsttime-step3-ready', readyGeo)
     }
     await app.close()
   } finally {

@@ -33,9 +33,47 @@ export function withdrawnAddress(text) {
   return tail >= 0 && withdrawn(address.slice(tail))
 }
 
+export const SAFE_SITE_ALIASES = Object.freeze({
+  b站: 'https://www.bilibili.com/',
+  'b 站': 'https://www.bilibili.com/',
+  bilibili: 'https://www.bilibili.com/',
+  哔哩哔哩: 'https://www.bilibili.com/',
+  github: 'https://github.com/',
+  youtube: 'https://www.youtube.com/',
+  油管: 'https://www.youtube.com/',
+  知乎: 'https://www.zhihu.com/',
+  zhihu: 'https://www.zhihu.com/',
+  百度: 'https://www.baidu.com/',
+  baidu: 'https://www.baidu.com/',
+  google: 'https://www.google.com/',
+  谷歌: 'https://www.google.com/',
+  bing: 'https://www.bing.com/',
+  必应: 'https://www.bing.com/',
+  v2ex: 'https://www.v2ex.com/',
+  小红书: 'https://www.xiaohongshu.com/',
+  微博: 'https://weibo.com/',
+  x: 'https://x.com/',
+  twitter: 'https://x.com/',
+  chatgpt: 'https://chatgpt.com/',
+})
+
 export function browserAddress(text) {
+  if (typeof text !== 'string') return null
   const { address, edge } = addressRequest(text)
-  if (!address || address.length > 2048 || delimiter.test(address)) return null
+  if (!address || address.length > 2048) return null
+  const siteKey = normalizeAppName(address)
+  const siteUrl = SAFE_SITE_ALIASES[siteKey]
+  if (
+    siteUrl &&
+    !APP_QUOTES_RE.test(text) &&
+    !withdrawn(text) &&
+    !declined(text) &&
+    !APP_NEGATION_RE.test(text) &&
+    !APP_CONDITION_OR_CHAIN_RE.test(text)
+  ) {
+    return { url: siteUrl, edge }
+  }
+  if (delimiter.test(address)) return null
   if (/%(?![a-f0-9]{2})|%(?:00|0a|0d)|[?]$/i.test(address)) return null
   const input = /^www\./i.test(address) ? 'https://' + address : address
   if (!/^https?:\/\/[^/]/i.test(input)) return null
@@ -44,23 +82,61 @@ export function browserAddress(text) {
   return { url: url.href, edge }
 }
 
-// Conservative 1-to-1 bilingual names for unambiguous system/common apps.
+// Conservative 1-to-1 bilingual names & common short names for unambiguous apps.
 // Still matched strictly against the scanned system directory (never guessed).
 export const SAFE_APP_ALIASES = Object.freeze({
+  chrome: Object.freeze(['google chrome']),
+  谷歌浏览器: Object.freeze(['google chrome']),
+  edge: Object.freeze(['microsoft edge']),
+  'edge 浏览器': Object.freeze(['microsoft edge']),
+  edge浏览器: Object.freeze(['microsoft edge']),
+  safari: Object.freeze(['safari']),
+  'safari 浏览器': Object.freeze(['safari']),
+  safari浏览器: Object.freeze(['safari']),
+  firefox: Object.freeze(['firefox', 'mozilla firefox']),
+  火狐: Object.freeze(['firefox', 'mozilla firefox']),
+  火狐浏览器: Object.freeze(['firefox', 'mozilla firefox']),
+  arc: Object.freeze(['arc']),
+  vscode: Object.freeze(['visual studio code']),
+  'vs code': Object.freeze(['visual studio code']),
+  cursor: Object.freeze(['cursor']),
+  终端: Object.freeze(['terminal']),
+  iterm: Object.freeze(['iterm', 'iterm2']),
+  iterm2: Object.freeze(['iterm', 'iterm2']),
+  活动监视器: Object.freeze(['activity monitor']),
   计算器: Object.freeze(['calculator']),
   备忘录: Object.freeze(['notes']),
   提醒事项: Object.freeze(['reminders']),
   日历: Object.freeze(['calendar']),
   通讯录: Object.freeze(['contacts']),
+  邮件: Object.freeze(['mail']),
+  信息: Object.freeze(['messages']),
+  照片: Object.freeze(['photos']),
+  音乐: Object.freeze(['music']),
+  播客: Object.freeze(['podcasts']),
+  地图: Object.freeze(['maps']),
+  词典: Object.freeze(['dictionary']),
   系统设置: Object.freeze(['system settings', 'system preferences']),
   系统偏好设置: Object.freeze(['system settings', 'system preferences']),
   访达: Object.freeze(['finder']),
   预览: Object.freeze(['preview']),
   文本编辑: Object.freeze(['textedit']),
+  pages: Object.freeze(['pages']),
+  'pages 文稿': Object.freeze(['pages']),
+  numbers: Object.freeze(['numbers']),
+  'numbers 表格': Object.freeze(['numbers']),
+  keynote: Object.freeze(['keynote']),
+  'keynote 讲演': Object.freeze(['keynote']),
+  word: Object.freeze(['microsoft word']),
+  excel: Object.freeze(['microsoft excel']),
+  ppt: Object.freeze(['microsoft powerpoint']),
+  powerpoint: Object.freeze(['microsoft powerpoint']),
   微信: Object.freeze(['wechat']),
   企业微信: Object.freeze(['wecom']),
   飞书: Object.freeze(['feishu', 'lark']),
   钉钉: Object.freeze(['dingtalk']),
+  腾讯会议: Object.freeze(['tencent meeting', 'voov meeting']),
+  qq: Object.freeze(['qq']),
   记事本: Object.freeze(['notepad']),
 })
 

@@ -33,7 +33,7 @@ test('computeComposerState never leaks transient voice status, retry hints, or p
     assert.equal(state.hasDraft, false, tc.label)
     assert.equal(state.liveKind, tc.kind, tc.label)
     assert.equal(state.liveTextKey, tc.key, tc.label)
-    assert.equal(state.placeholderKey, '说出或输入你想做的事…（输入 / 调出工作流）', tc.label)
+    assert.equal(state.placeholderKey, '说出或输入你想做的事…（按两次 Esc 收起）', tc.label)
     for (const forbidden of FORBIDDEN_PLACEHOLDER_STRINGS) {
       assert.equal(state.placeholderKey.includes(forbidden), false, `${tc.label} leaked "${forbidden}" into placeholder`)
     }
@@ -52,7 +52,7 @@ test('partial ASR transcripts and retry hints route to live region without touch
   assert.equal(partial.hasDraft, true)
   assert.equal(partial.liveKind, 'partial')
   assert.equal(partial.liveTextRaw, 'click Save')
-  assert.equal(partial.placeholderKey, '说出或输入你想做的事…（输入 / 调出工作流）')
+  assert.equal(partial.placeholderKey, '说出或输入你想做的事…（按两次 Esc 收起）')
   assert.equal(partial.placeholderKey.includes('click Save'), false)
 
   const hint = computeComposerState({
@@ -66,7 +66,7 @@ test('partial ASR transcripts and retry hints route to live region without touch
   assert.equal(hint.hasDraft, true)
   assert.equal(hint.liveKind, 'hint')
   assert.equal(hint.liveTextRaw, '请再说一遍，或输入完整指令')
-  assert.equal(hint.placeholderKey, '说出或输入你想做的事…（输入 / 调出工作流）')
+  assert.equal(hint.placeholderKey, '说出或输入你想做的事…（按两次 Esc 收起）')
   assert.equal(hint.placeholderKey.includes('或输入完整指令'), false)
 
   // Active and paused states keep static composer hints and accurate machine-readable status.
@@ -76,7 +76,7 @@ test('partial ASR transcripts and retry hints route to live region without touch
 
   const paused = computeComposerState({ native: true, active: true, paused: true })
   assert.equal(paused.status, 'paused')
-  assert.equal(paused.placeholderKey, '询问进度或原因…')
+  assert.equal(paused.placeholderKey, '输入新指令，或点右侧继续…')
 })
 
 test('ui/index.html and ui/app.mjs expose dedicated voiceTranscript live region and never assign partial transcript to #prompt.placeholder', () => {

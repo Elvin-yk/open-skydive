@@ -481,12 +481,14 @@ test('escape twice in a second exits, one press stops and invalidates a review',
   const pending = session.submit('click 30,40')
   const id = session.state.id
   session.escape(0)
+  assert.equal(session.state.text, '再按一次 Esc 收起')
   session.review(id, true)
   await pending
   session.escape(1001)
   assert.equal(exits, 0)
   session.escape(1600)
   assert.equal(exits, 1)
+  assert.equal(session.state.text, '')
   assert.deepEqual(actions, [])
 })
 test('memory is limited, resettable and does not contain screens', async () => {
@@ -494,6 +496,12 @@ test('memory is limited, resettable and does not contain screens', async () => {
   for (let i = 0; i < 7; i++) await session.submit('click 30,' + i)
   assert.equal(session.memory.length, 4)
   session.forget()
+  assert.equal(session.state.text, '已重置记忆')
+  assert.deepEqual(session.memory, [])
+  await session.submit('click 30,8')
+  assert.equal(session.memory.length, 1)
+  session.forget({ silent: true })
+  assert.equal(session.state.text, '')
   assert.deepEqual(session.memory, [])
 })
 test('interruption rejects a pending wait without dispatching the next click', async () => {

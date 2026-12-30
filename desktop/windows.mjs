@@ -385,6 +385,12 @@ export function openWindows({ screen }, display, api = user32(), now = () => per
   }
 
   return {
+    get display() {
+      return display
+    },
+    set display(next) {
+      display = next
+    },
     foreground,
     // Use a single native snapshot. Electron can still report the old focus
     // while Windows is dispatching activation messages to the approval panel.
@@ -437,7 +443,7 @@ export function openWindows({ screen }, display, api = user32(), now = () => per
         throw Error('无法确认目标窗口，已取消输入')
       // Control.restore also waits for an exact foreground match before typing.
     },
-    windowBounds(target) {
+    windowBounds(target, options) {
       if (closed || !target) return null
       try {
         const hwnd = BigInt(String(target).split(':')[0])
@@ -447,7 +453,7 @@ export function openWindows({ screen }, display, api = user32(), now = () => per
         if (!bounds) return null
         const { left, top, right, bottom } = bounds
         const rect = { x: left, y: top, width: right - left, height: bottom - top }
-        if (display?.bounds && display.scaleFactor && screen.dipToScreenPoint) {
+        if (!options?.crossDisplay && display?.bounds && display.scaleFactor && screen.dipToScreenPoint) {
           const { x, y } = display.bounds
           return projectWindowBounds(rect, display, screen.dipToScreenPoint({ x, y }))
         }

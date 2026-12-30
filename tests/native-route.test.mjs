@@ -25,19 +25,19 @@ const click = { name: 'click', x: 431, y: 729 }
 const done = { name: 'done', text: 'Done' }
 const signal = new AbortController().signal
 
-test('native vision welds single-brain fast execution with smart default approval', () => {
+test('native vision welds single-brain fast execution with Turbo default approval', () => {
   const cfg = executionSettings(desktop, config)
   assert.equal(cfg.modelSlot, 'deepseek')
   assert.equal(cfg.brain, 'single')
   assert.equal(cfg.speed, 'fast')
-  assert.equal(cfg.askPolicy, 'smart')
+  assert.equal(cfg.askPolicy, 'turbo')
   assert.equal(cfg.autoOrdinary, true)
   assert.equal(cfg.incremental, false)
   assert.equal(cfg.continuous, false)
   assert.equal(cfg.prelocate, false)
   assert.equal(cfg.localOcr, false)
   assert.equal(cfg.verifyGoal, false)
-  assert.equal(cfg.turbo, false)
+  assert.equal(cfg.turbo, true)
   assert.equal(cfg.fastClicks, false)
   assert.equal(cfg.taskReview, false)
   assert.equal(cfg.countdown, false)
@@ -205,12 +205,12 @@ test('executionSettings supports cross-platform axTree and enables localAx by de
   }
 })
 
-test('executionSettings unifies askPolicy (smart default, always explicit, legacy migration) and blocks turbo', () => {
+test('executionSettings defaults to Turbo 3-gear policy (turbo, always, guide) while enforcing guide/dryRun safety boundaries', () => {
   const visionCfg = loadConfig('/missing', { OPENAI_API_KEY: 'key-openai', SKYDIVE_MODEL: 'gpt-6.1-terra' })
   const fresh = executionSettings({ desktop: true, mode: 'vision', modelSlot: 'primary' }, visionCfg)
-  assert.equal(fresh.askPolicy, 'smart')
+  assert.equal(fresh.askPolicy, 'turbo')
   assert.equal(fresh.autoOrdinary, true)
-  assert.equal(fresh.turbo, false)
+  assert.equal(fresh.turbo, true)
 
   const always = executionSettings(
     { desktop: true, mode: 'vision', modelSlot: 'primary', askPolicy: 'always', autoOrdinary: true, turbo: true },
@@ -220,17 +220,28 @@ test('executionSettings unifies askPolicy (smart default, always explicit, legac
   assert.equal(always.turbo, false)
   assert.equal(always.autoOrdinary, false)
 
+  const guide = executionSettings(
+    { desktop: true, mode: 'vision', modelSlot: 'primary', askPolicy: 'turbo', guide: true },
+    visionCfg,
+  )
+  assert.equal(guide.guide, true)
+  assert.equal(guide.turbo, false)
+  assert.equal(guide.autoOrdinary, false)
+
+  const dry = executionSettings(
+    { desktop: true, mode: 'vision', modelSlot: 'primary', askPolicy: 'turbo', dryRun: true },
+    visionCfg,
+  )
+  assert.equal(dry.dryRun, true)
+  assert.equal(dry.turbo, false)
+
   assert.equal(
     executionSettings({ desktop: true, mode: 'vision', modelSlot: 'primary', autoOrdinary: 'off' }, visionCfg).askPolicy,
     'always',
   )
   assert.equal(
-    executionSettings({ desktop: true, mode: 'vision', modelSlot: 'primary', autoOrdinary: 'on' }, visionCfg).askPolicy,
-    'smart',
-  )
-  assert.equal(
     executionSettings({ desktop: true, mode: 'vision', modelSlot: 'primary', askPolicy: 'turbo' }, visionCfg).turbo,
-    false,
+    true,
   )
   assert.throws(
     () => executionSettings({ desktop: true, mode: 'vision', modelSlot: 'primary', askPolicy: 'yolo' }, visionCfg),

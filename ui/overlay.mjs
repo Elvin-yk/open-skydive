@@ -1,69 +1,4 @@
 import { ink } from './ink.mjs'
-import { lang, pick, t } from './language.mjs'
-
-let captionTimer = null
-const captionVerbs = {
-  click: () => pick('Clicking', '正在点击', 'Haciendo clic'),
-  doubleClick: () => pick('Double-clicking', '正在双击', 'Haciendo doble clic'),
-  rightClick: () => pick('Right-clicking', '正在右击', 'Haciendo clic derecho'),
-  move: () => pick('Moving the pointer', '正在移动指针', 'Moviendo el puntero'),
-  drag: () => pick('Dragging', '正在拖动', 'Arrastrando'),
-  scroll: () => pick('Scrolling', '正在滚动', 'Desplazando'),
-  type: () => pick('Typing', '正在输入', 'Escribiendo'),
-  key: () => pick('Pressing a key', '正在按键', 'Pulsando una tecla'),
-}
-
-// Control characters and direction overrides go; the joiners inside emoji stay.
-const oneLine = (text) => String(text ?? '').replace(/[\p{Cc}\s\u202a-\u202e\u2066-\u2069]+/gu, ' ').trim()
-
-// Cuts between whole characters, so an emoji is never left in half.
-function clip(text, max, fromEnd = false) {
-  if (text.length <= max) return text
-  const parts = [...new Intl.Segmenter().segment(text)].map((part) => part.segment)
-  if (fromEnd) parts.reverse()
-  let kept = '', size = 1
-  for (const part of parts) {
-    if ((size += part.length) > max) break
-    kept = fromEnd ? part + kept : kept + part
-  }
-  return fromEnd ? '…' + kept : kept + '…'
-}
-
-// Never includes typed text or key names, only the verb and the control's name.
-export function captionText(action) {
-  if (action?.action === 'reply') {
-    // The app writes its own results in Chinese. What a model said stays as it was said.
-    const own = !action.streaming && !action.literal && /\p{Script=Han}/u.test(action.text)
-    // A reply still being spoken shows its newest words; a finished one is read from the start.
-    return clip(oneLine(own ? t(action.text) : action.text), 90, action.streaming)
-  }
-  const verb = captionVerbs[action?.action]?.()
-  if (!verb) return ''
-  // Text recognition reads the border of a button as a bar.
-  const target = oneLine(action.target).replace(/^[|\s]+|[|\s]+$/g, '')
-  if (!target || action.action === 'type' || action.action === 'key') return verb
-  return verb + ' · ' + clip(target, 40)
-}
-
-function clearCaption(captionEl) {
-  if (captionTimer) {
-    clearTimeout(captionTimer)
-    captionTimer = null
-  }
-  showStanding(captionEl)
-}
-
-// What stays up when there is nothing momentary to say.
-function showStanding(captionEl) {
-  if (!captionEl) return
-  captionEl.hidden = !captionEl.standing
-  if (captionEl.dataset) delete captionEl.dataset.kind
-  if (captionEl.standing) captionEl.textContent = captionEl.standing
-}
-
-const standingText = {
-  listening: () => pick('Listening', '正在聆听', 'Escuchando'),
-}
 
 let clickTimer = null
 
@@ -179,7 +114,7 @@ export function applyOverlayAction(
   layer,
   pointerEl,
   action,
-  { draw = ink, body = globalThis.document?.body, numbersLayer = null, clickFadeMs = 480, caption = null, captionMs = 2500 } = {},
+  { draw = ink, body = globalThis.document?.body, numbersLayer = null, clickFadeMs = 480 } = {},
 ) {
   if (!action || typeof action !== 'object') return
   if (action.name === 'overlayVisibility') {
@@ -226,29 +161,8 @@ export function applyOverlayAction(
     }
     return
   }
-  if (action.name === 'caption' && action.action === 'state') {
-    if (!caption) return
-    caption.standing = standingText[action.state]?.() ?? ''
-    if (!captionTimer) showStanding(caption)
-    return
-  }
-  if (action.name === 'caption') {
-    const text = captionText(action)
-    clearCaption(caption)
-    if (!caption || !text) return
-    caption.textContent = text
-    if (caption.dataset) {
-      if (action.action === 'reply') caption.dataset.kind = 'reply'
-      else delete caption.dataset.kind
-    }
-    caption.hidden = false
-    captionTimer = setTimeout(() => clearCaption(caption), action.ms ?? captionMs)
-    captionTimer.unref?.()
-    return
-  }
   if (action.name === 'clear' || action.name === 'clearPreview') {
     clearVirtualPointer(pointerEl)
-    clearCaption(caption)
   }
   if (action.name === 'clear') {
     const target = ensureNumbersLayer(layer, numbersLayer)
@@ -258,12 +172,9 @@ export function applyOverlayAction(
 }
 
 if (typeof window !== 'undefined' && window.overlay?.listen) {
-  // The caption is announced as a status, so a screen reader needs its language.
-  document.documentElement.lang = { zh: 'zh-CN', es: 'es-419', pt: 'pt-BR' }[lang] ?? 'en'
   window.overlay.listen((a) =>
     applyOverlayAction(document.getElementById('ink'), document.getElementById('vpointer'), a, {
       numbersLayer: document.getElementById('control-numbers'),
-      caption: document.getElementById('caption'),
     }),
   )
 }

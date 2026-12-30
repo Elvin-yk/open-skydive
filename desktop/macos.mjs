@@ -139,13 +139,24 @@ function loadMacHidApi() {
     const cg = koffi.load('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')
     const keyState = cg.func('bool CGEventSourceKeyState(int, uint16_t)')
     const flagsState = cg.func('uint64_t CGEventSourceFlagsState(int)')
+    const buttonState = cg.func('bool CGEventSourceButtonState(int, uint32_t)')
     macHidApi = {
       isKeyDown: (keyCode) => Boolean(keyState(HID_SYSTEM_STATE, keyCode)),
       getFlags: () => BigInt(flagsState(HID_SYSTEM_STATE)),
+      isPrimaryButtonDown: () => Boolean(buttonState(HID_SYSTEM_STATE, 0)),
       screenLocked: macScreenLocked,
     }
   }
   return macHidApi
+}
+
+export function readMacPrimaryButton() {
+  if (process.platform !== 'darwin') return null
+  try {
+    return loadMacHidApi().isPrimaryButtonDown()
+  } catch {
+    return null
+  }
 }
 
 export function createMacKeyStateReader(api) {
@@ -502,6 +513,7 @@ export function openMac(platform, _display, api = macApi(platform)) {
     windowBounds: (id) => (!closed && typeof api.windowBounds === 'function' ? api.windowBounds(id) : null),
     topWindowInArea: (area) => (!closed && typeof api.topWindowInArea === 'function' ? api.topWindowInArea(area) : null),
     focusName: (id) => !closed && api.focusName?.(id),
+    bundleId: (id) => (!closed && api.bundleId?.(id)) || '',
     activate(id) {
       assertScreenUnlocked(platform.powerMonitor, api.screenLocked)
       if (

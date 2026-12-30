@@ -147,7 +147,9 @@ try {
     assert(await $('#wfPopover').isHidden())
     assert.equal(await $('#prompt').inputValue(), '')
 
-    // Tab-less 5-item single-page Settings
+    // Inline 3-gear safety mode pill & tab-less 4-item single-page Settings
+    assert(await $('#modePill').isVisible())
+    assert.equal(await $('#modePill').getAttribute('data-safety'), 'turbo')
     await $('#config').press('Enter')
     const focusedId = () => page.evaluate(() => document.activeElement?.id || '')
     assert.equal(await focusedId(), 'closeSettings')
@@ -155,11 +157,12 @@ try {
       '#settingsItemModel',
       '#settingsItemVoice',
       '#settingsItemShortcuts',
-      '#settingsItemSafety',
       '#settingsItemGeneral',
     ]) {
       assert(await $(id).isVisible())
     }
+    assert.equal(await page.locator('#settingsItemSafety').count(), 0)
+    assert.equal(await page.locator('#copyAnswerBtn').count(), 0)
     await page.keyboard.press('Escape')
     assert(await $('#settings').isHidden())
     assert.equal(await focusedId(), 'config')

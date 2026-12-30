@@ -14,27 +14,49 @@ import { migrateAskPolicy } from '../src/safety-floor.mjs'
 import { openMic, endMic } from './media.mjs'
 
 const SAFETY_MODE_KEY = 'skydive.safetyMode'
+export const SAFETY_MODES = Object.freeze(['always', 'turbo', 'guide'])
 
 export function preferredSafetyMode(storage = globalThis.localStorage) {
   try {
     const saved = storage?.getItem?.(SAFETY_MODE_KEY)
-    if (saved === 'smart' || saved === 'always' || saved === 'guide') return saved
+    if (saved === 'turbo' || saved === 'always' || saved === 'guide') return saved
+    if (saved === 'smart') return 'turbo'
+    const ask = storage?.getItem?.('askPolicy')
+    if (ask === 'always') return 'always'
+    if (storage?.getItem?.('autoOrdinary') === 'off') return 'always'
   } catch {}
-  return migrateAskPolicy(storage).policy === 'always' ? 'always' : 'smart'
+  return 'turbo'
 }
 
 export function saveSafetyMode(mode, storage = globalThis.localStorage) {
-  if (mode !== 'smart' && mode !== 'always' && mode !== 'guide') return
+  if (mode !== 'turbo' && mode !== 'always' && mode !== 'guide') return
   try {
     storage?.setItem?.(SAFETY_MODE_KEY, mode)
-    if (mode === 'smart' || mode === 'always') storage?.setItem?.('askPolicy', mode)
+    if (mode === 'turbo' || mode === 'always') storage?.setItem?.('askPolicy', mode)
   } catch {}
 }
 
+export function nextSafetyMode(mode) {
+  const idx = SAFETY_MODES.indexOf(mode)
+  return SAFETY_MODES[(idx + 1) % SAFETY_MODES.length]
+}
+
+export function safetyModeIconName(mode) {
+  if (mode === 'always') return 'lock'
+  if (mode === 'guide') return 'circle'
+  return 'shieldAlert'
+}
+
+export function safetyModeShortLabel(mode) {
+  if (mode === 'always') return pick('Confirm', '每步确认', 'Confirmar')
+  if (mode === 'guide') return pick('Guide', '仅做指引', 'Guía')
+  return pick('Auto', '自动执行', 'Auto')
+}
+
 export function safetyModeHint(mode) {
-  if (mode === 'always') return t('每一步点击、输入和按键前均需确认')
-  if (mode === 'guide') return t('仅在屏幕上画圈标注位置，不代为点击或输入')
-  return t('低风险点击自动执行，发送、删除与支付前必确认')
+  if (mode === 'always') return t('每步都请你确认，再执行操作')
+  if (mode === 'guide') return t('AI 在屏幕上指给你看，你来动手操作')
+  return t('AI 自动执行，仅敏感操作 ⓘ 前请你确认')
 }
 
 export function describeActiveModel(capsSnapshot) {
@@ -444,7 +466,7 @@ export function createLaunch({ call, connected, getCfg }) {
   let genericCliNotice = null
   let currentVoiceState = 'idle'
 
-  const mac = createMacStart({ call, show, getCaps: () => caps })
+  const mac = createMacStart({ call, show, getCaps: () => caps, autoStartDesktop })
 
   function clearSecrets() {
     if ($('launchKey')) $('launchKey').value = ''
@@ -645,7 +667,7 @@ export function createLaunch({ call, connected, getCfg }) {
       })
       if (!waylandBlocked) markPermCheckedOnce()
       if ($('wizRecheckPerm')) $('wizRecheckPerm').hidden = true
-      if ($('wizPermActionsRow')) $('wizPermActionsRow').hidden = true
+      if ($('wizStep1Next')) $('wizStep1Next').disabled = waylandBlocked || Boolean(caps.linuxSession?.wayland && caps.linuxSession?.portalDisabled)
       return
     }
     const current = caps
@@ -661,7 +683,7 @@ export function createLaunch({ call, connected, getCfg }) {
     const reqGranted = accGranted && screenGranted
     if (reqGranted) markPermCheckedOnce()
     if ($('wizRecheckPerm')) $('wizRecheckPerm').hidden = reqGranted
-    if ($('wizPermActionsRow')) $('wizPermActionsRow').hidden = reqGranted
+    if ($('wizStep1Next')) $('wizStep1Next').disabled = !reqGranted
     renderWizardPermRow('accessibility', accGranted, {
       btnId: 'wizAccBtn',
       repairId: 'wizAccRepair',
@@ -707,6 +729,19 @@ export function createLaunch({ call, connected, getCfg }) {
   if ($('wizScreenRepair')) $('wizScreenRepair').onclick = () => requestWizardPerm('screen', true)
   if ($('wizMicRepair')) $('wizMicRepair').onclick = () => requestWizardPerm('microphone', true)
   if ($('wizRecheckPerm')) $('wizRecheckPerm').onclick = () => permissions()
+  if ($('wizStep1Next')) {
+    $('wizStep1Next').onclick = () => {
+      if ($('wizStep1Next').disabled) return
+      markPermIfReady()
+      step('desktop')
+    }
+  }
+  if ($('wizStep2Next')) {
+    $('wizStep2Next').onclick = () => {
+      if ($('wizStep2Next').disabled) return
+      step('shortcuts')
+    }
+  }
 
   function syncWizardHeader(name) {
     const wizBar = $('wizardSteps')
@@ -1235,13 +1270,20 @@ export function createLaunch({ call, connected, getCfg }) {
     $('launchCodexImport').disabled = busy || codexPreparing || codexChecking || !asset
     $('launchCodexCancelPrepare').disabled = !codexPreparing
 
+    const setCodexApplyDisabled = (disabled) => {
+      applyBox.hidden = false
+      $('launchCodexTest').disabled = disabled
+      $('launchCodexApply').disabled = disabled
+      $('launchCodexPersist').disabled = busy
+    }
+
     if (codexPreparing) {
       status.dataset.error = 'no'
       status.textContent = t('正在准备官方登录组件…')
       prepBox.hidden = false
       reuseBox.hidden = true
       testBox.hidden = true
-      applyBox.hidden = true
+      setCodexApplyDisabled(true)
       loginBtn.hidden = true
       refreshBtn.disabled = true
       return
@@ -1253,7 +1295,7 @@ export function createLaunch({ call, connected, getCfg }) {
       prepBox.hidden = true
       reuseBox.hidden = true
       testBox.hidden = true
-      applyBox.hidden = true
+      setCodexApplyDisabled(true)
       loginBtn.hidden = true
       refreshBtn.disabled = true
       return
@@ -1267,7 +1309,7 @@ export function createLaunch({ call, connected, getCfg }) {
       prepBox.hidden = true
       reuseBox.hidden = true
       testBox.hidden = true
-      applyBox.hidden = true
+      setCodexApplyDisabled(true)
       loginBtn.hidden = false
       loginBtn.disabled = false
       loginBtn.textContent = t('取消登录')
@@ -1280,7 +1322,7 @@ export function createLaunch({ call, connected, getCfg }) {
       prepBox.hidden = false
       reuseBox.hidden = true
       testBox.hidden = true
-      applyBox.hidden = true
+      setCodexApplyDisabled(true)
       loginBtn.hidden = true
       return
     }
@@ -1294,7 +1336,7 @@ export function createLaunch({ call, connected, getCfg }) {
       prepBox.hidden = info.check !== 'app-server' || info.binarySource === 'env'
       reuseBox.hidden = true
       testBox.hidden = true
-      applyBox.hidden = true
+      setCodexApplyDisabled(true)
       loginBtn.hidden = true
       return
     }
@@ -1317,7 +1359,7 @@ export function createLaunch({ call, connected, getCfg }) {
     if (!info.loggedIn) {
       reuseBox.hidden = true
       testBox.hidden = true
-      applyBox.hidden = true
+      setCodexApplyDisabled(true)
       loginBtn.hidden = false
       loginBtn.disabled = busy
       loginBtn.textContent = t('登录 ChatGPT 账号')
@@ -1330,7 +1372,7 @@ export function createLaunch({ call, connected, getCfg }) {
       $('launchCodexReuseConfirm').disabled = busy
       $('launchCodexRelogin').disabled = busy
       testBox.hidden = true
-      applyBox.hidden = true
+      setCodexApplyDisabled(true)
       loginBtn.hidden = true
       return
     }
@@ -1340,10 +1382,7 @@ export function createLaunch({ call, connected, getCfg }) {
     reuseBox.hidden = true
     loginBtn.hidden = true
     testBox.hidden = false
-    applyBox.hidden = false
-    $('launchCodexTest').disabled = busy
-    $('launchCodexApply').disabled = busy
-    $('launchCodexPersist').disabled = busy
+    setCodexApplyDisabled(busy)
   }
 
   async function refreshLaunchCodexStatus({ preserveConfirmed = false } = {}) {
@@ -1753,7 +1792,7 @@ export function createLaunch({ call, connected, getCfg }) {
     if ($('launchUnreadableNotice')) $('launchUnreadableNotice').hidden = !unreadable || !editing
     if ($('launchDesktopTitle')) $('launchDesktopTitle').textContent = t('连接模型')
     if ($('step2HeaderRow')) $('step2HeaderRow').dataset.centered = !editing ? 'yes' : 'no'
-    if ($('launchDesktopLead')) $('launchDesktopLead').hidden = editing || ready
+    if ($('launchDesktopLead')) $('launchDesktopLead').hidden = editing
     $('launchAuthSwitch').hidden = !editing
     $('launchCliSection').hidden = !cliMode
     $('launchCredentials').hidden = !keyMode
@@ -1777,6 +1816,17 @@ export function createLaunch({ call, connected, getCfg }) {
     }
     for (const [id, name] of Object.entries(apiProviderButtons)) {
       $(id).setAttribute('aria-pressed', String(keyMode && provider === name))
+    }
+    if ($('launchNvidia')) {
+      const nvidiaActive =
+        caps?.provider === 'nvidia' ||
+        /nvidia\.com/i.test(String(caps?.endpoint || '')) ||
+        (locked && /^NVIDIA\b/i.test(String(readSavedConnectionMeta()?.label || '')))
+      $('launchNvidia').hidden = !(
+        provider === 'nvidia' ||
+        nvidiaActive ||
+        inspectApiKey($('launchKey')?.value || '').provider === 'nvidia'
+      )
     }
 
     $('launchKeyLabel').textContent = t('密钥')
@@ -1816,7 +1866,10 @@ export function createLaunch({ call, connected, getCfg }) {
     $('rememberRow').hidden = !canPersist
     $('launchCancelSwitch').hidden = !switching
 
-    $('launchConnected').hidden = needsKey || editing
+    const showConnectedCard = !(needsKey || editing)
+    $('launchConnected').hidden = !showConnectedCard
+    if ($('step2ConnectedFooter')) $('step2ConnectedFooter').hidden = !showConnectedCard
+    if ($('wizStep2Next')) $('wizStep2Next').disabled = busy || !ready
     $('launchConnected').dataset.locked = locked ? 'yes' : 'no'
     $('launchReady').hidden = !ready
     if ($('launchConnDot')) $('launchConnDot').hidden = !ready
@@ -1968,7 +2021,7 @@ export function createLaunch({ call, connected, getCfg }) {
       if (!modelSlot) return
       const safety = preferredSafetyMode()
       const guide = safety === 'guide'
-      const askPolicy = safety === 'always' ? 'always' : 'smart'
+      const askPolicy = safety === 'always' ? 'always' : 'turbo'
       await call('configure', {
         desktop: true,
         mode: 'vision',
@@ -2166,11 +2219,35 @@ export function createLaunch({ call, connected, getCfg }) {
     }
   }
 
+  async function autoStartDesktop() {
+    const modelSlot = caps?.defaultVisionSlot
+    if (!modelSlot || caps?.connection?.source === 'locked' || caps?.connection?.unreadable) return false
+    const safety = preferredSafetyMode()
+    const guide = safety === 'guide'
+    const askPolicy = safety === 'always' ? 'always' : 'turbo'
+    try {
+      const res = await call('configure', {
+        desktop: true,
+        mode: 'vision',
+        modelSlot,
+        guide,
+        askPolicy,
+        quick: true,
+      })
+      if (getCfg?.()?.desktop || res?.deferred) {
+        show(false)
+        return true
+      }
+    } catch {}
+    return false
+  }
+
   return {
     show,
     step,
     currentStep: () => currentStep,
     startMac: mac.start,
+    autoStartDesktop,
     permissions,
     stopCheck,
     codexProgress(progress) {

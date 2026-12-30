@@ -50,6 +50,7 @@ export function resolveAskPolicy(options = {}, { canSmart = true, canTurbo = fal
   if (options.autoOrdinary === true || options.autoOrdinary === 'on') return canSmart ? 'smart' : 'always'
   // Preserve explicit legacy grouping / fast-click test configurations when askPolicy is omitted.
   if (options.taskReview === true || options.fastClicks === true) return 'always'
+  if (canTurbo && defaultPolicy === 'turbo') return 'turbo'
   // Do not mistake an old UI's hidden-control boolean `autoOrdinary: false` for an explicit opt-out.
   return canSmart && defaultPolicy === 'smart' ? 'smart' : 'always'
 }

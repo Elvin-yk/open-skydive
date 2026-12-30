@@ -28,11 +28,11 @@ export function computeComposerState({
 
   const placeholderKey = active
     ? paused
-      ? '询问进度或原因…'
+      ? '输入新指令，或点右侧继续…'
       : '输入新的指令以调整…'
     : compact
       ? '说出或输入指令…'
-      : '说出或输入你想做的事…（输入 / 调出工作流）'
+      : '说出或输入你想做的事…（按两次 Esc 收起）'
 
   let liveKind = ''
   let liveTextKey = ''

@@ -81,7 +81,7 @@ test('Single-Row Spotlight, / workflow popover, and tab-less 5-item Settings ren
               gemini: { model: 'gemini-helium', endpoint: 'https://generativelanguage.googleapis.com' },
               displays: [{ id: '1', primary: true, bounds: { x: 0, y: 0, width: 1440, height: 900 }, scaleFactor: 2 }],
               connection: { canPersist: true, source: 'saved', unreadable: false, hasSaved: true },
-              settings: { mode: 'vision', desktop: true, guide: false, speed: 'fast', askPolicy: 'smart' },
+              settings: { mode: 'vision', desktop: true, guide: false, speed: 'fast', askPolicy: 'turbo' },
               shortcuts: {
                 supported: true,
                 globalPttSupported: true,
@@ -121,13 +121,39 @@ test('Single-Row Spotlight, / workflow popover, and tab-less 5-item Settings ren
     assert.equal(await page.locator('#wfSlashList .wfSlashRow').count(), 1)
     await page.locator('#prompt').fill('')
 
-    // Tab-less single-page 5-item Settings
+    // Antigravity-style Local Permissions pill + tight single-line dropdown menu (always / turbo / guide) & zero native title tooltip
+    assert.equal(await page.locator('#copyAnswerBtn').count(), 0)
+    assert.equal(await page.locator('#modePill').isVisible(), true)
+    assert.equal(await page.locator('#modePill').getAttribute('title'), null)
+    assert.equal(await page.locator('#modePill').getAttribute('data-safety'), 'turbo')
+    assert.equal(await page.locator('#modePopover').isHidden(), true)
+    await page.locator('#modePill').click()
+    assert.equal(await page.locator('#modePopover').isVisible(), true)
+    assert.equal(await page.locator('#modePopover .modeOption').count(), 3)
+    const popoverMetrics = await page.evaluate(() => {
+      const pop = document.getElementById('modePopover')
+      const descs = [...pop.querySelectorAll('.modeOptionDesc')].map((el) => el.offsetHeight)
+      return { width: pop.offsetWidth, maxDescHeight: Math.max(...descs) }
+    })
+    assert.ok(popoverMetrics.width <= 350, `Expected compact max-content popover (${locale}): ${popoverMetrics.width}px`)
+    assert.ok(popoverMetrics.maxDescHeight <= 22, `Expected single-line descriptions (${locale}): ${popoverMetrics.maxDescHeight}px`)
+    await page.locator('#modePopover [data-mode-option="always"]').click()
+    assert.equal(await page.locator('#modePopover').isHidden(), true)
+    assert.equal(await page.locator('#modePill').getAttribute('data-safety'), 'always')
+    await page.locator('#modePill').click()
+    await page.locator('#modePopover [data-mode-option="guide"]').click()
+    assert.equal(await page.locator('#modePill').getAttribute('data-safety'), 'guide')
+    await page.locator('#modePill').click()
+    await page.locator('#modePopover [data-mode-option="turbo"]').click()
+    assert.equal(await page.locator('#modePill').getAttribute('data-safety'), 'turbo')
+
+    // Tab-less single-page 4-item Settings (Safety card removed)
     await page.locator('#config').click()
     assert.equal(await page.locator('#settings').isVisible(), true)
     assert.equal(await page.locator('#settings [role=tablist]').count(), 0)
-    assert.equal(await page.locator('#settings .settingsCard').count(), 5)
+    assert.equal(await page.locator('#settingsItemSafety').count(), 0)
+    assert.equal(await page.locator('#settings .settingsCard').count(), 4)
     assert.equal(await page.locator('#settings [data-shortcut-slot]').count(), 2)
-    assert.equal(await page.locator('#safetySegment [data-safety]').count(), 3)
     assert.equal(await page.locator('#openAtLogin').isVisible(), true)
 
     assert.deepEqual(errors, [])

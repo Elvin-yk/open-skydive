@@ -552,6 +552,28 @@ test('user cancel stops countdown and emits cancelled event without reviving tas
 
   clock.advance(10_000)
   assert.equal(resumes, 0)
+
+  // Manual-required state (where active entry already retired) ignores non-terminal user-input / scroll
+  // so auto-resume-disabled never falsely flips into 'cancelled' banner, while terminal reasons reset to idle.
+  const manual = ctrl.beginYield({ taskId: 't-manual', taskVersion: 1, autoResume: false })
+  assert.equal(manual.status, 'manual-required')
+  assert.equal(manual.blockReason, 'auto-resume-disabled')
+  const eventsBeforeNonTerminal = events.length
+  for (const nonTerminal of ['user-input', 'scroll', 'manual-pause', 'user-cancelled']) {
+    assert.equal(ctrl.cancel(nonTerminal), false, nonTerminal)
+    assert.equal(ctrl.getState().status, 'manual-required', nonTerminal)
+    assert.equal(ctrl.getState().blockReason, 'auto-resume-disabled', nonTerminal)
+  }
+  assert.equal(events.length, eventsBeforeNonTerminal)
+  assert.equal(ctrl.cancel('manual-resume'), true)
+  assert.equal(ctrl.getState().status, 'idle')
+  assert.equal(events.at(-1).status, 'idle')
+
+  const manual2 = ctrl.beginYield({ taskId: 't-manual-2', taskVersion: 1, autoResume: false })
+  assert.equal(manual2.status, 'manual-required')
+  ctrl.noteHardStop('task-finished')
+  assert.equal(ctrl.getState().status, 'idle')
+  assert.equal(events.at(-1).status, 'idle')
 })
 
 test('real Session integration: passive yield auto-resume obtains a fresh observation before Session.resume(), blocks during review, and obeys Esc', async (t) => {

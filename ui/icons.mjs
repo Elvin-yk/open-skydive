@@ -30,12 +30,19 @@ const paths = {
   chevronDown: '<path d="m6.5 9.5 5.5 5.5 5.5-5.5" stroke-width="2"/>',
   check: '<path d="m5.5 12.5 4.2 4.2 8.8-9.2" stroke-width="2.2"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2.6"/><path d="M8 11V7.6a4 4 0 0 1 8 0V11"/>',
+  shield: '<path d="M12 3 5 6v5.4c0 4.6 3 8.5 7 9.6 4-1.1 7-5 7-9.6V6l-7-3Z"/>',
+  shieldAlert:
+    '<path d="M12 3 5 6v5.4c0 4.6 3 8.5 7 9.6 4-1.1 7-5 7-9.6V6l-7-3Z"/><path d="M12 8.2v4.3M12 15.8h.01" stroke-width="2.1"/>',
+}
+export function iconSvg(name) {
+  return (
+    '<svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">' +
+    (paths[name] || paths.shield) +
+    '</svg>'
+  )
 }
 export function icons() {
   for (const el of document.querySelectorAll('[data-icon]')) {
-    el.innerHTML =
-      '<svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">' +
-      paths[el.dataset.icon] +
-      '</svg>'
+    el.innerHTML = iconSvg(el.dataset.icon)
   }
 }

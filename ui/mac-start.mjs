@@ -71,18 +71,26 @@ export function isPermissionGranted(value) {
   return value === true || value === 'granted'
 }
 
-export function createMacStart({ call, show, getCaps }) {
+export function createMacStart({ call, show, getCaps, autoStartDesktop }) {
   async function start(boot = false) {
-    await call('macSurface', 'studio').catch(() => {})
     if (boot) {
       const access = await call('permissions').catch(() => null)
       const missingPerm =
         !access || !isPermissionGranted(access.accessibility) || !isPermissionGranted(access.screen)
+      const snap = getCaps?.()
+      const ready =
+        Boolean(snap?.defaultVisionSlot) &&
+        snap?.connection?.source !== 'locked' &&
+        !snap?.connection?.unreadable
+      if (!missingPerm && ready && isOnboardingDone() && typeof autoStartDesktop === 'function') {
+        markPermCheckedOnce()
+        if (await autoStartDesktop()) return
+      }
+      await call('macSurface', 'studio').catch(() => {})
       if (missingPerm) {
         show(true, 'welcome')
         return
       }
-      const snap = getCaps?.()
       if (
         hasPermCheckedOnce() ||
         snap?.defaultVisionSlot ||
@@ -90,13 +98,11 @@ export function createMacStart({ call, show, getCaps }) {
         snap?.connection?.hasSaved
       ) {
         markPermCheckedOnce()
-        const ready =
-          Boolean(snap?.defaultVisionSlot) &&
-          snap?.connection?.source !== 'locked' &&
-          !snap?.connection?.unreadable
         show(true, ready && isOnboardingDone() ? 'shortcuts' : 'desktop')
         return
       }
+    } else {
+      await call('macSurface', 'studio').catch(() => {})
     }
     show(true, 'welcome')
   }

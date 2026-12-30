@@ -627,6 +627,7 @@ export function toPoint({ x, y }, rect) {
 }
 
 export function describe(a) {
+  if (!a || typeof a !== 'object') return '操作'
   const names = {
     click: '点击',
     doubleClick: '双击',
@@ -650,12 +651,32 @@ export function describe(a) {
     const corners = { 'top-left': '左上角', 'top-right': '右上角', 'bottom-left': '左下角', 'bottom-right': '右下角' }
     return a.corner ? '移动控制条到' + corners[a.corner] : '移动控制条'
   }
-  if (a.name === 'done') return a.text
+  if (a.name === 'app') {
+    const verb = a.op === 'switch' ? '切换应用' : '打开应用'
+    const target = a.app?.name || a.query || a.label || ''
+    return target ? verb + '：' + target : verb
+  }
+  if (a.name === 'locate') {
+    const verb = names[a.gesture] || '定位'
+    return a.label ? verb + ' “' + a.label + '”' : verb
+  }
+  if (a.name === 'controlNumber') {
+    const verb = names[a.gesture] || '选择控件'
+    return a.number != null ? verb + ' #' + a.number : verb
+  }
+  if (a.name === 'clearControlNumbers' || (a.name === 'controlNumbers' && a.action === 'hide')) {
+    return '隐藏控件编号'
+  }
+  if (a.name === 'controlNumbers') {
+    return a.mode === 'grid' ? '显示网格编号' : '显示控件编号'
+  }
+  if (a.name === 'done') return a.text || '已完成'
+  const base = names[a.name] || a.review || a.note || a.label || a.name || '操作'
   return (
-    names[a.name] +
+    base +
     (a.x == null ? '' : ' (' + a.x + ', ' + a.y + ')') +
     (a.x2 == null ? '' : ' → (' + a.x2 + ', ' + a.y2 + ')') +
-    (a.label ? ' · ' + a.label : '')
+    (a.label && base !== a.label ? ' · ' + a.label : '')
   )
 }
 

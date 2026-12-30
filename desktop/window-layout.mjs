@@ -1,5 +1,6 @@
 import { readdirSync } from 'node:fs'
 import { posix } from 'node:path'
+import { normalizeAppName } from '../src/fast.mjs'
 import { macAxApi } from './ax-macos.mjs'
 
 const verbs = new Map([
@@ -70,9 +71,29 @@ export function windowLayout(driver, api = macAxApi()) {
     for (const id of saved.keys()) forget(id)
     api.close()
   }
-  async function run({ op, name, undo }, scope, choose, record) {
+  async function run(
+    { op, name, aliases = [], appId = '', allowCrossDisplay = false, onSwitchDisplay = null, undo },
+    scope,
+    choose,
+    record,
+  ) {
     const { area } = scope()
-    const visible = () =>
+    const targetNames = new Set(
+      [name, ...(Array.isArray(aliases) ? aliases : [])]
+        .map((v) => normalizeAppName(v))
+        .filter(Boolean),
+    )
+    const matchesApp = (pid) => {
+      const label = driver.focusName(pid) || ''
+      if (label && label.toLowerCase() === String(name).toLowerCase()) return true
+      const norm = normalizeAppName(label)
+      if (norm && targetNames.has(norm)) return true
+      if (appId && !String(appId).startsWith('bundle:') && typeof driver.bundleId === 'function') {
+        if (driver.bundleId(pid) === appId) return true
+      }
+      return false
+    }
+    const allVisible = () =>
       api
         .onScreenWindows()
         .filter(
@@ -80,12 +101,18 @@ export function windowLayout(driver, api = macAxApi()) {
             w.pid !== process.pid &&
             w.layer === 0 &&
             w.alpha > 0 &&
-            inside(w.rect, area) &&
-            driver.focusName(w.pid)?.toLowerCase() === name.toLowerCase(),
+            w.rect &&
+            w.rect.width >= 2 &&
+            w.rect.height >= 2 &&
+            matchesApp(w.pid),
         )
-    const list = visible().filter(w => !undo || (
+    const visible = () => allVisible().filter((w) => inside(w.rect, area))
+    const currentList = visible().filter(w => !undo || (
       undo.id === w.id && undo.pid === w.pid && same(undo.after, w.rect) && saved.get(w.id) === undo.original
     ))
+    const crossDisplaySearch = !currentList.length && op === 'switch' && allowCrossDisplay && !undo
+    const sourceVisible = crossDisplaySearch ? allVisible : visible
+    const list = crossDisplaySearch ? allVisible() : currentList
     if (!list.length) throw Error('当前屏幕没有匹配的可见窗口')
     const index = await choose(
       list.map(
@@ -97,8 +124,8 @@ export function windowLayout(driver, api = macAxApi()) {
     const { workArea } = scope()
     if (
       !item ||
-      !inside(workArea, area) ||
-      !visible().some((w) => w.pid === item.pid && w.id === item.id && same(w.rect, item.rect))
+      (!crossDisplaySearch && !inside(workArea, area)) ||
+      !sourceVisible().some((w) => w.pid === item.pid && w.id === item.id && same(w.rect, item.rect))
     )
       throw Error('窗口或工作区已变化')
     const refs = windows(item.pid)
@@ -112,6 +139,9 @@ export function windowLayout(driver, api = macAxApi()) {
       if (prior && (prior.pid !== item.pid || !api.equal(ref, prior.ref))) forget(item.id)
       const original = saved.get(item.id)
       if ((op === 'restore' || undo) && !original) throw Error('此窗口没有保存的布局')
+      if (crossDisplaySearch && !inside(item.rect, area)) {
+        await onSwitchDisplay?.(item.rect, item)
+      }
       scope()
       driver.activate(item.pid)
       if (!api.raiseWindow(ref)) throw Error('无法切换窗口')

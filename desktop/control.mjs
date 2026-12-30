@@ -337,6 +337,33 @@ export class Control {
     return sameDisplayMetrics(current, this.display)
   }
 
+  rebindDisplay(nextDisplayId) {
+    if (this.closed) throw Error('桌面控制已关闭')
+    if (this.capabilities.backend === 'wayland-portal') return { changed: false, display: this.display, area: this.area }
+    const resolved = resolveDisplay(this.screen, nextDisplayId)
+    const nextDisplay = {
+      ...resolved,
+      bounds: { ...resolved.bounds },
+      ...(resolved.workArea ? { workArea: { ...resolved.workArea } } : {}),
+      ...(resolved.size ? { size: { ...resolved.size } } : {}),
+    }
+    const changed = !sameDisplayMetrics(nextDisplay, this.display)
+    this.display = nextDisplay
+    this.area = viewport(this.display.bounds, null)
+    if (this.driver && typeof this.driver === 'object' && 'display' in this.driver) {
+      try {
+        this.driver.display = nextDisplay
+      } catch {}
+    }
+    if (changed) {
+      this.inAreaTarget = null
+      this.lostTarget = null
+      this.reviewTargets = new WeakMap()
+      this.desktopTargets = new WeakMap()
+    }
+    return { changed, display: this.display, area: this.area }
+  }
+
   moveSynthetic(pos, dragging = false) {
     const now = performance.now()
     this.synthetic = [...(this.synthetic ?? []).slice(-6), { x: pos.x, y: pos.y, time: now }]
@@ -442,10 +469,10 @@ export class Control {
     assertScreenUnlocked(this.powerMonitor, this.driver.screenLocked)
   }
 
-  targetWindowBounds(target = this.target) {
+  targetWindowBounds(target = this.target, options = undefined) {
     if (this.closed || !this.capabilities.focusTracking || target == null) return null
     try {
-      const rect = this.driver.windowBounds?.(target)
+      const rect = this.driver.windowBounds?.(target, options)
       return validRect(rect) ? { ...rect } : null
     } catch {
       return null

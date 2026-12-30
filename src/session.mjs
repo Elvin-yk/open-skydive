@@ -566,6 +566,7 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
             initialFocus: focus,
             baseline: task.evidence,
             strict: () => Boolean(turn.strictWatch),
+            tolerateDynamicBody: () => Boolean(task.dynamicBody && !turn.strictWatch),
           }),
         )
       }
@@ -834,6 +835,31 @@ function buildRecordedStep(a, approvalContext, cfg, host) {
   }
 }
 
+const SUBSTANTIVE_WORKFLOW_ACTIONS = new Set([
+  'click',
+  'doubleClick',
+  'rightClick',
+  'drag',
+  'type',
+  'key',
+])
+
+export function hasSubstantiveWorkflowSteps(steps) {
+  return Array.isArray(steps) && steps.some((s) => !s?.sensitiveFocused && SUBSTANTIVE_WORKFLOW_ACTIONS.has(s?.name))
+}
+
+export function isMultiSentenceSummary(text) {
+  if (typeof text !== 'string') return false
+  const s = text.trim()
+  if (!s) return false
+  if (s.includes('\n') || s.length >= 64) return true
+  const sentences = s
+    .split(/[。！？!?；;]+|\.\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+  return sentences.length >= 2
+}
+
 export class Session {
   constructor(
     host,
@@ -1020,8 +1046,8 @@ export class Session {
     this.task = null
   }
 
-  forget() {
-    this.stop('已重置记忆', 'cancelled')
+  forget({ silent = false } = {}) {
+    this.stop(silent ? '' : '已重置记忆', 'cancelled')
     this.memory.length = 0
     this.workflowPatterns.clear()
     this.lastCompletedTask = null
@@ -1033,12 +1059,12 @@ export class Session {
     this.host.invalidateControlNumbers?.('escape')
     if (now - this.escAt <= 1000 && now >= this.escAt) {
       this.escAt = -Infinity
-      this.stop(undefined, 'escape')
+      this.stop('', 'escape')
       this.host.exit?.()
       return
     }
     this.escAt = now
-    this.stop('再按一次 Esc 退出', 'escape')
+    this.stop('再按一次 Esc 收起', 'escape')
   }
 
   async observeRegion(observe) {
@@ -1513,10 +1539,14 @@ export class Session {
     let correction = this.config.reviseGoal
       ? (goalCorrection(text) ?? (draft || (!paused && route === 'revise') || awaitingRevision ? text : undefined))
       : undefined
-    const voiceReplace = paused && voice && route === 'replace' && Boolean(prev?.voiceBargeIn) && !prev?.awaitingRevision
+    const directReplace =
+      paused &&
+      ((voice && route === 'replace' && Boolean(prev?.voiceBargeIn)) ||
+        (!voice && options.replacePaused === true)) &&
+      !prev?.awaitingRevision
     if (paused && correction === undefined) {
       if (replacement) text = replacement[1]
-      else if (!voiceReplace && decision?.choice !== 'switch') {
+      else if (!directReplace && decision?.choice !== 'switch') {
         if (decision) {
           if (!this.state.canRevise || !this.config.reviseGoal || !canReviseTask(prev))
             return this.#answerPaused('clarify', text)
@@ -1794,6 +1824,7 @@ export class Session {
     const controller = (this.controller = new AbortController())
     let stale = 0
     let progress = task.history.length
+    task.dynamicBody = false
     for (;;) {
       try {
         await this.runTask(task, cfg, previous, controller.signal)
@@ -1820,6 +1851,7 @@ export class Session {
           }
           if (progress !== task.history.length) {
             stale = 0
+            task.dynamicBody = false
             progress = task.history.length
           }
           if (error.feedback) {
@@ -1833,6 +1865,7 @@ export class Session {
           } else {
             const limit = error.reason === 'body' || error.reason === 'target' ? 8 : 2
             if (++stale <= limit) {
+              if (error.reason === 'body') task.dynamicBody = true
               task.activity.retry?.()
               continue
             }
@@ -1924,12 +1957,14 @@ export class Session {
         if (!cfg.desktop || typeof this.host.runKnownApp !== 'function') {
           throw Error('应用打开或切换仅在桌面模式下可用')
         }
+        const autoApproveApp = !cfg.guide && !cfg.dryRun && (cfg.askPolicy === 'turbo' || cfg.turbo === true)
         const res = await untilAbort(
           this.host.runKnownApp(a, {
             guide: Boolean(cfg.guide),
             dryRun: Boolean(cfg.dryRun),
             signal,
             approve: async (req, sig) => {
+              if (autoApproveApp) return true
               await this.ask(req, sig, { required: true, countdownAllowed: false })
               return true
             },
@@ -2320,6 +2355,7 @@ export class Session {
     const result = ambiguousReceipt ? '未执行操作，结果未核实' : cleanDone
     if (!cfg.dryRun) this.remember(task, result)
     let canSaveWorkflow = false
+    const longSummary = Boolean(literalAnswer || (!ambiguousReceipt && isMultiSentenceSummary(cleanDone)))
     if (!task.workflow && task.recordedSteps?.length) {
       const focusNow = cfg.desktop && !cfg.guide ? this.host.focusToken?.() : undefined
       const appName = focusNow != null ? focusName(this.host, focusNow) : ''
@@ -2329,7 +2365,7 @@ export class Session {
         appHint: appName || '',
         steps: task.recordedSteps.slice(),
       }
-      canSaveWorkflow = task.recordedSteps.some((s) => !s.sensitiveFocused)
+      canSaveWorkflow = !longSummary && hasSubstantiveWorkflowSteps(task.recordedSteps)
     }
     task.approvedFocus = undefined
     if (cfg.dryRun) {

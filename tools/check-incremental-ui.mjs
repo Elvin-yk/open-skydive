@@ -263,7 +263,21 @@ export async function checkIncrementalUI(browser, origin, lang) {
     await $('#allow').click()
     assert(await $('#review').isHidden())
 
-    // 5. 5-Item Single-Page Settings: Safety Mode 3-segment capsule + Reset Shortcuts + Update check
+    // 5. Antigravity-style compact Local Permissions dropdown + 4-Item Single-Page Settings
+    assert.equal(await $('#modePill').getAttribute('data-safety'), 'turbo')
+    assert.equal(await $('#modePill').getAttribute('title'), null)
+    await $('#modePill').click()
+    assert(await $('#modePopover').isVisible())
+    await $('#modePopover [data-mode-option="always"]').click()
+    assert(await $('#modePopover').isHidden())
+    assert.equal(await $('#modePill').getAttribute('data-safety'), 'always')
+    await $('#modePill').click()
+    await $('#modePopover [data-mode-option="guide"]').click()
+    assert.equal(await $('#modePill').getAttribute('data-safety'), 'guide')
+    await $('#modePill').click()
+    await $('#modePopover [data-mode-option="turbo"]').click()
+    assert.equal(await $('#modePill').getAttribute('data-safety'), 'turbo')
+
     await $('#config').click()
     assert(await $('#settings').isVisible())
     assert.equal(await $('#settingsModelName').innerText(), 'OpenAI · gpt-6.1-terra')
@@ -271,8 +285,6 @@ export async function checkIncrementalUI(browser, origin, lang) {
     await $('#resetShortcuts').click()
     assert(await $('#resetShortcuts').isHidden())
 
-    await $('#safetySegment [data-safety="guide"]').click()
-    assert.equal(await $('#safetySegment [data-safety="guide"]').getAttribute('aria-checked'), 'true')
     await $('#openAtLogin').check()
     await $('#checkUpdate').click()
     assert(await $('#updateNote').isVisible())
