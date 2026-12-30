@@ -407,14 +407,33 @@ else
   ln -sfn "$INSTALL_DIR/open-skydive" "$BIN_DIR/open-skydive"
   APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
   mkdir -p "$APPS_DIR"
+  # Desktop entry values apply general backslash escapes before Exec
+  # parses the argument's own quoting and field codes.
+  desktop_value() {
+    sed -e ':a' -e '$!{N;ba;}' -e 's/\\/\\\\/g' -e 's/\t/\\t/g' -e 's/\r/\\r/g' -e 's/\n/\\n/g'
+  }
+  desktop_exec_arg() {
+    printf '%s' "$1" | sed -e 's/[\\"$`]/\\&/g' -e 's/%/%%/g' | desktop_value
+  }
+  DESKTOP_EXE="$INSTALL_DIR/open-skydive"
+  DESKTOP_ARG="$(desktop_exec_arg "$DESKTOP_EXE")"
+  # GIO may test the first token for executability before expanding
+  # field codes. Pass escaped paths as positional arguments to a fixed
+  # shell program; env would treat a path containing = as an assignment.
+  if [ "$DESKTOP_ARG" = "$DESKTOP_EXE" ]; then
+    DESKTOP_EXEC="$(printf '"%s"' "$DESKTOP_ARG")"
+  else
+    DESKTOP_EXEC="$(printf '/bin/sh -c "%s" open-skydive "%s"' "$(desktop_exec_arg 'exec "$1"')" "$DESKTOP_ARG")"
+  fi
+  DESKTOP_ICON="$(printf '%s' "$INSTALL_DIR/resources/app/assets/icon.png" | desktop_value)"
   cat > "$APPS_DIR/open-skydive.desktop" <<EOF
 [Desktop Entry]
 Version=1.0
 Type=Application
 Name=Open Skydive
 Comment=Control your desktop with text and voice
-Exec="$INSTALL_DIR/open-skydive"
-Icon=$INSTALL_DIR/resources/app/assets/icon.png
+Exec=$DESKTOP_EXEC
+Icon=$DESKTOP_ICON
 Terminal=false
 Categories=Utility;Accessibility;
 StartupWMClass=open-skydive
