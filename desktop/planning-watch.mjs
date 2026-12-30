@@ -243,5 +243,5 @@ export function watchPlanning({
   signal.addEventListener('abort', stop, { once: true })
   if (signal.aborted) stop()
   else schedule()
-  return { stop, check, isStable, verifyStep, verifyBatch }
+  return { stop, check, isStable, verifyStep, verifyBatch, waitForSample: () => flight }
 }

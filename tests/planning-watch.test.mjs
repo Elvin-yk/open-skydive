@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { isTargetUnmasked, visualEvidence } from '../desktop/capture.mjs'
 import { checkStability, verifyBatchStep, watchPlanning } from '../desktop/planning-watch.mjs'
-import { PlanningTurn } from '../src/planning-turn.mjs'
+import { PlanningTurn, StalePlan } from '../src/planning-turn.mjs'
 import { actionRisk, observedLabel, ocrTarget } from '../src/actions.mjs'
 import { defaults, Session } from '../src/session.mjs'
 
@@ -80,6 +80,65 @@ test('the final check acquires after an earlier in-flight sample and evaluates t
   await Promise.all([inFlight, final])
   assert.equal(calls, 2)
   assert.deepEqual(events, ['target'])
+})
+
+test('approval waits for a pending poll before the desktop target recheck', { timeout: 3000 }, async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const changed of [true, false]) {
+    const poll = Promise.withResolvers()
+    const review = Promise.withResolvers()
+    const events = []
+    let polling = false, plans = 0
+    const session = new Session({
+      focusToken: stable.focus,
+      preview() {},
+      watchPlanning(options) {
+        return watchPlanning({
+          ...stable,
+          ...options,
+          async read() {
+            if (!session.approval) return base
+            polling = true
+            await poll.promise
+            polling = false
+            return base
+          },
+        })
+      },
+      async plan(task) {
+        if (++plans > 1) {
+          await task.observeAfterInput(async () => 'after', String)
+          return [{ name: 'done', text: 'checked' }]
+        }
+        task.recordEvidence(base)
+        task.observe({ hash: 'before' })
+        task.watchFrame('screen')
+        return [click]
+      },
+      recheck() {
+        // Electron coalesces identical getSources requests until the first one settles.
+        events.push(polling ? 'reused' : 'fresh')
+        if (!polling && changed) throw new StalePlan('target')
+      },
+      perform() { events.push('click') },
+    }, (state) => {
+      if (state.phase === 'review') review.resolve(state.id)
+    })
+    session.config = { ...defaults, desktop: true, mode: 'vision', brain: 'single', askPolicy: 'always', quick: false }
+    const work = session.submit('Click the button')
+    const id = await review.promise
+    t.mock.timers.tick(stable.intervalMs)
+    assert.equal(polling, true)
+    session.review(id, true)
+    await new Promise(setImmediate)
+    assert.deepEqual(events, [])
+    poll.resolve()
+    await new Promise(setImmediate)
+    t.mock.timers.tick(500)
+    await work
+    assert.equal(session.state.phase, 'done')
+    assert.deepEqual(events, changed ? ['fresh'] : ['fresh', 'click'])
+  }
 })
 
 test('a stopped watcher can never invalidate the next plan even when capture ignores cancellation', async () => {

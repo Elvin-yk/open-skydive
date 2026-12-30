@@ -2659,7 +2659,12 @@ export class Session {
       if (a.name === 'movePanel') {
         task.turn.stopWatching()
       } else if (a.name !== 'wait') {
-        if (!recheckTarget && task.turn.watcher && (review || suffix || crossCheck)) {
+        if (recheckTarget) {
+          // Electron can reuse a pending screen read even after its caller aborts.
+          // Let the poll finish under its existing timeout before host.recheck.
+          await task.turn.watcher?.waitForSample?.()
+          signal.throwIfAborted()
+        } else if (task.turn.watcher && (review || suffix || crossCheck)) {
           if (task.turn.preview) {
             this.host.clearPreview?.()
             await delay(40, signal)
