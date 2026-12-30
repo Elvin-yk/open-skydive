@@ -22,7 +22,7 @@ This process applies to new PRs, including fixes, features, platform support, pe
 3. **Claim the work.** Once a maintainer approves the scope and adds `ready for PR`, comment with the part you want to take and wait for assignment. Reuse an existing `good first issue`. After two days without a PR or an update from the assignee, the work is open to others again.
 4. **Open one focused PR.** Link the approved issue with `Closes #123` for a complete fix or `Refs #123` for an agreed part of a larger issue. Keep at most **two PRs awaiting review** at a time unless a maintainer agrees to more.
 
-When you open, reopen or edit a PR, GitHub Actions checks the description for an open issue in this repository marked `ready for PR` and assigned to you. If none qualifies, it comments with the reason and closes the PR. After approval, update the description and reopen the same PR.
+GitHub Actions checks open PRs when CI is requested and on a 15-minute schedule. Each PR description must link to an open issue in this repository marked `ready for PR` and assigned to the PR author. If none qualifies, the bot explains why and closes the PR. After approval, update the description and reopen the same PR.
 
 Dependabot updates are exempt. For a typo, broken link or internal maintainer task, explain the exception and ask a maintainer to add `issue-exempt` to the PR before reopening it.
 
@@ -58,7 +58,7 @@ AI tools are welcome. You are responsible for every line you submit. Understand 
 3. **认领任务。** 维护者同意改动范围并标记 `ready for PR` 后，请留言说明想负责的部分，等维护者分配给你。已有 `good first issue` 时直接在原帖认领。认领后两天未提交 PR 也未更新进展，其他人可以重新认领。
 4. **一个 PR 只解决一个问题。** 在 PR 中关联获批的 Issue。完整解决问题时写 `Closes #123`，只完成约定的部分时写 `Refs #123`。除非维护者另行同意，每人同时最多有两个待审 PR。
 
-提交、重开或编辑 PR 时，GitHub Actions 会检查正文中是否关联了本仓库里仍开放、带有 `ready for PR` 标签且已分配给你的 Issue。未通过检查时，机器人会留言说明原因并关闭 PR。获得批准后，请更新正文并重新打开原 PR。
+GitHub Actions 会在 CI 触发时检查所有开放的 PR，并每 15 分钟定时复查。PR 正文必须关联本仓库里仍开放、带有 `ready for PR` 标签且已分配给 PR 作者的 Issue。未通过检查时，机器人会留言说明原因并关闭 PR。获得批准后，请更新正文并重新打开原 PR。
 
 Dependabot 更新自动豁免。修正错别字、修复失效链接或处理维护团队内部事务时，请说明原因，等维护者给 PR 加上 `issue-exempt` 标签后再重开。
 
