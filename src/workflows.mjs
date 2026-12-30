@@ -612,6 +612,9 @@ export function extractWorkflowDraft(taskRecord, { name, description = '', keepS
         : {}),
     }
 
+    // Stage parameters with their step: a discarded step must not leave
+    // required inputs or exceed the limit of the retained workflow.
+    const stepParams = []
     if (item.name === 'type') {
       const rawText = typeof item.text === 'string' ? item.text : ''
       if (!rawText || containsSecretOrSensitive(rawText)) {
@@ -621,7 +624,7 @@ export function extractWorkflowDraft(taskRecord, { name, description = '', keepS
       typeCounter++
       const paramName = uniqueParamName(deriveParamBaseName(step, typeCounter), usedParams)
       step.text = `{{${paramName}}}`
-      params.push({
+      stepParams.push({
         name: paramName,
         label: cleanTarget || paramName,
         defaultValue: keepSafeDefaults ? rawText.slice(0, MAX_PARAM_VALUE_LEN) : '',
@@ -646,6 +649,8 @@ export function extractWorkflowDraft(taskRecord, { name, description = '', keepS
       }
     }
 
+    if (POINTER_ACTIONS.has(step.name) && !step.target && !step.canvasTarget && !step.relativePos) continue
+
     if (item.messageReview && typeof item.messageReview === 'object') {
       const rec = String(item.messageReview.recipient || '').trim()
       const msg = String(item.messageReview.text || '').trim()
@@ -656,18 +661,18 @@ export function extractWorkflowDraft(taskRecord, { name, description = '', keepS
       if (rec && msg) {
         const recipient = uniqueParamName('收件人', usedParams)
         const text = uniqueParamName('消息内容', usedParams)
-        params.push({ name: recipient, label: '收件人', defaultValue: '', required: true })
-        params.push({ name: text, label: '消息内容', defaultValue: '', required: true })
+        stepParams.push({ name: recipient, label: '收件人', defaultValue: '', required: true })
+        stepParams.push({ name: text, label: '消息内容', defaultValue: '', required: true })
         step.messageReview = { recipient: `{{${recipient}}}`, text: `{{${text}}}` }
       }
     }
 
-    if (POINTER_ACTIONS.has(step.name) && !step.target && !step.canvasTarget && !step.relativePos) continue
     if (steps.length >= MAX_WORKFLOW_STEPS) {
       warnings.push(`步骤数量超过上限，仅保留前 ${MAX_WORKFLOW_STEPS} 步。`)
       break
     }
     steps.push(step)
+    params.push(...stepParams)
   }
 
   if (excludedSensitiveCount > 0) {

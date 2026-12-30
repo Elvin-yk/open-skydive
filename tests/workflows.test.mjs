@@ -1665,3 +1665,41 @@ test('pending parameter replay uses the exact definition whose revision was chec
   assert.equal(starts[0].steps[0].text, 'Original Sample')
   assert.equal(reads, 2)
 })
+
+test('workflow extraction never keeps parameters of discarded steps', async () => {
+  const waits = count => Array.from({ length: count }, () => ({ name: 'wait', ms: 60 }))
+  const types = count => Array.from({ length: count }, (_, i) => ({ name: 'type', target: 'Field ' + i, text: 'sample entry ' + i }))
+  const message = { name: 'click', target: 'Send message', messageReview: { recipient: 'Recipient example', text: 'Test body' } }
+  const unlocatable = { ...message, target: undefined }
+  const make = steps => extractWorkflowDraft({ steps }, { name: 'Synthetic practice' })
+
+  for (const discarded of [types(1)[0], message]) {
+    const { workflow, warnings } = make([...waits(40), discarded])
+    assert.equal(workflow.steps.length, 40)
+    assert.ok(warnings.some(w => w.includes('40')))
+    assert.deepEqual(workflow.params, [])
+    assert.deepEqual(extractPlaceholders(workflow), [])
+    const submitted = []
+    const runner = createWorkflowRunner({
+      session: { config: { desktop: false }, submitWorkflow(task) { submitted.push(task.steps); return Promise.resolve() } },
+      store: { get: () => workflow },
+      onEvent: () => assert.fail('no parameter prompt for an unused parameter'),
+    })
+    const result = runner.trigger(workflow.id)
+    assert.equal(result.status, 'started')
+    await result.promise
+    assert.equal(submitted[0].length, 40)
+  }
+
+  const retained = [...types(24), ...waits(16)]
+  const { workflow: prefix } = make(retained)
+  const { workflow: truncated } = make([...retained, ...types(1)])
+  assert.deepEqual(truncated.steps, prefix.steps)
+  assert.deepEqual(truncated.params, prefix.params)
+
+  // An unlocatable pointer is ignored, not a phantom pair of required fields.
+  const { workflow: valid } = make([unlocatable, message, ...waits(1)])
+  assert.deepEqual(valid.params.map(p => p.name), extractPlaceholders(valid))
+  assert.equal(valid.params.length, 2)
+  assert.equal(valid.steps.length, 2)
+})
