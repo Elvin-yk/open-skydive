@@ -36,17 +36,17 @@ export function permissionRecoverySteps(platform, detail = '', isEn = en) {
   const extra = detail ? (isEn ? ` (${detail})` : `（${detail}）`) : ''
   if (platform === 'darwin') {
     return isEn
-      ? `Grant Accessibility (and Screen Recording for visual verification) in System Settings → Privacy & Security, then restart or recheck${extra}. You can keep using Dry-run mode or switch to the offline practice canvas right away.`
-      : `请打开「系统设置 → 隐私与安全性 → 辅助功能」（如需画面核验，同时开启「屏幕录制」），勾选 Open Skydive 后重启或点击重新检测${extra}。现在也可继续使用「预演模式」或回到「离线练习画布」。`
+      ? `Grant Accessibility (and Screen Recording for visual verification) in System Settings → Privacy & Security, then restart or recheck${extra}. You can keep using Dry-run mode or return to the startup wizard.`
+      : `请打开「系统设置 → 隐私与安全性 → 辅助功能」（如需画面核验，同时开启「屏幕录制」），勾选 Open Skydive 后重启或点击重新检测${extra}。现在也可继续使用「预演模式」或返回启动向导。`
   }
   if (platform === 'win32') {
     return isEn
-      ? `Make sure Open Skydive runs at the same privilege level as the target window and the screen is unlocked${extra}. You can continue in Dry-run mode or switch to the offline practice canvas.`
-      : `请确认 Open Skydive 与目标窗口使用相同权限级别并保持屏幕已解锁${extra}。你也可以继续使用「预演模式」或回到「离线练习画布」。`
+      ? `Make sure Open Skydive runs at the same privilege level as the target window and the screen is unlocked${extra}. You can continue in Dry-run mode or return to the startup wizard.`
+      : `请确认 Open Skydive 与目标窗口使用相同权限级别并保持屏幕已解锁${extra}。你也可以继续使用「预演模式」或返回启动向导。`
   }
   return isEn
-    ? `Real desktop control on Linux requires an X11 session (or a Wayland session with desktop input and emergency stop enabled)${extra}. You can continue in Dry-run mode or open the offline practice canvas.`
-    : `Linux 真实桌面控制需要 X11 会话（或在 Wayland 下授予桌面输入并确认全局停止快捷键）${extra}。你也可以继续使用「预演模式」或回到「离线练习画布」。`
+    ? `Real desktop control on Linux requires an X11 session (or a Wayland session with desktop input and emergency stop enabled)${extra}. You can continue in Dry-run mode or return to the startup wizard.`
+    : `Linux 真实桌面控制需要 X11 会话（或在 Wayland 下授予桌面输入并确认全局停止快捷键）${extra}。你也可以继续使用「预演模式」或返回启动向导。`
 }
 
 export function createDesktopTrial({
@@ -428,8 +428,8 @@ export function createDesktopTrial({
         )
         setStatus(
           en
-            ? 'Real desktop input is unavailable; you can continue in Dry-run mode or use the practice canvas.'
-            : '无法启用真实桌面输入控制，可继续使用预演模式或回到离线练习画布。',
+            ? 'Real desktop input is unavailable; you can continue in Dry-run mode or return to the startup wizard.'
+            : '无法启用真实桌面输入控制，可继续使用预演模式或返回启动向导。',
           'error',
         )
         return false

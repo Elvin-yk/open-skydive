@@ -226,18 +226,18 @@ let acting,
       pick('Always confirm before clicking external links.', '点击外部链接前先询问确认。', 'Confirmar siempre antes de abrir enlaces externos.'),
     ],
     apps: {
-      'Practice Canvas': [
-        pick('Keep poster titles concise.', '海报标题保持简短。', 'Mantener títulos breves en el póster.'),
+      Notes: [
+        pick('Keep summaries concise.', '总结保持简短。', 'Mantener los resúmenes breves.'),
       ],
     },
-    activeApp: 'Practice Canvas',
+    activeApp: 'Notes',
     skipOnce: false,
     canUndo: false,
     binding: {
-      app: 'Practice Canvas',
-      notes: [pick('Keep poster titles concise.', '海报标题保持简短。', 'Mantener títulos breves en el póster.')],
+      app: 'Notes',
+      notes: [pick('Keep summaries concise.', '总结保持简短。', 'Mantener los resúmenes breves.')],
       globalNotes: [pick('Always confirm before clicking external links.', '点击外部链接前先询问确认。', 'Confirmar siempre antes de abrir enlaces externos.')],
-      recipient: pick('Local offline practice', '本机离线练习', 'Práctica local sin conexión'),
+      recipient: pick('Local mode', '本地模式', 'Modo local'),
       skipOnce: false,
     },
   },
@@ -1067,7 +1067,7 @@ function incrementalOptions(model, desktop) {
     $('incremental').checked = false
     return
   }
-  const data = t(!model?.textOnly ? '当前截图' : desktop ? '当前 OCR 文字和位置' : '当前画布控件和文字')
+  const data = t(!model?.textOnly ? '当前截图' : '当前 OCR 文字和位置')
   const info = en
     ? `If enabled, the same model may receive stable transcript fragments and ${data} before you finish speaking. Extra API charges may apply.`
     : `开启后，可能在您说完前将稳定的转写片段和${data}发给同一模型，可能额外计费。`
@@ -1340,13 +1340,9 @@ function notice() {
                   ? `${CLI_PROVIDER_SPECS[mode].label} (${endpoint})`
                   : model.ollamaCloud ? 'Ollama Cloud (' + endpoint + ')' : endpoint
     if (model.textOnly) {
-      const data = desktop
-        ? en
-          ? 'text and positions from local OCR of ' + area + ' (requires Tesseract)'
-          : '本机 Tesseract 从' + area + '提取的文字和位置'
-        : en
-          ? 'canvas controls and text'
-          : '练习画布的控件与文字'
+      const data = en
+        ? 'text and positions from local OCR of ' + area + ' (requires Tesseract)'
+        : '本机 Tesseract 从' + area + '提取的文字和位置'
       parts.push(
         en
           ? 'Sends ' + data + ', instructions and recent actions to ' + endpoint + '. No images.'
@@ -1388,10 +1384,8 @@ function notice() {
     if (verifier)
       parts.push(
         en
-          ? 'When model verification is needed, ' + verifier.name + ' (' + verifier.endpoint + ') receives your goal and current ' +
-            (desktop ? 'OCR text' : 'canvas state') + ' to check completion.'
-          : '需要模型核验时，会将任务目标和当前' + (desktop ? 'OCR 文字' : '画布状态') +
-            '发给 ' + verifier.name + '（' + verifier.endpoint + '）核对是否完成。',
+          ? 'When model verification is needed, ' + verifier.name + ' (' + verifier.endpoint + ') receives your goal and current OCR text to check completion.'
+          : '需要模型核验时，会将任务目标和当前 OCR 文字发给 ' + verifier.name + '（' + verifier.endpoint + '）核对是否完成。',
       )
     if (endpoint?.startsWith('http:') || verifier?.endpoint.startsWith('http:'))
       parts.push(
@@ -1405,17 +1399,11 @@ function notice() {
       '请选择桌面并应用，再在 Live 中连接千问，单独开启画面共享。桌面输入需要审批。',
       'Selecciona Escritorio y aplica los cambios. Conecta Qwen en Live y activa la pantalla compartida por separado. Cada acción requiere aprobación.',
     ))
-  } else if (desktop) {
+  } else {
     parts.push(
       en
         ? 'Local mode works offline. Coordinates run from 0 to 1000. Try “mark 500,500 Center”.'
         : '本地模式不连接模型。坐标范围为 0 到 1000，例如“圈出 500,500 中心”。',
-    )
-  } else {
-    parts.push(
-      en
-        ? 'Try “Use forest then change title to The Summit”. Local mode works offline.'
-        : '可试试“换成松林，然后把标题改成 远山”。本地模式不连接模型。',
     )
   }
   if (mode === 'valen')
@@ -3889,7 +3877,17 @@ refreshModels()
 if (native) {
   syncSavedConnectionMeta(caps)
   if (caps.macOnboarding && !caps.settings.desktop) await launch.startMac(true)
-  else launch.show(!caps.settings.desktop, caps.standby ? 'compact' : caps.defaultVisionSlot || caps.connection?.source === 'locked' ? 'desktop' : 'welcome')
+  else
+    launch.show(
+      !caps.settings.desktop,
+      caps.standby
+        ? 'compact'
+        : caps.defaultVisionSlot ||
+            caps.connection?.source === 'locked' ||
+            caps.connection?.hasSaved
+          ? 'desktop'
+          : 'welcome',
+    )
   if (caps.settings.mode !== 'local' || caps.settings.desktop) configure(caps.settings)
   $('openaiModel').prepend(
     ...OPENAI_MODELS.map((id) => new Option(id === DEFAULT_OPENAI_MODEL ? id + ' · ' + t('推荐') : id, id)),
@@ -4376,7 +4374,7 @@ if (native) {
             (s.models ?? []).map((m) => ({ ...m, provider: s.provider, baseUrl: s.baseUrl })),
           )
       if (!models.length) {
-        status.textContent = t('未检测到运行中的本机服务，或尚未拉取模型。可手动填写地址，或先进入练习画布。')
+        status.textContent = t('未检测到运行中的本机服务，或尚未拉取模型。请确认服务已启动或手动填写地址。')
         return
       }
       status.textContent = en
@@ -6634,7 +6632,7 @@ function bindPreferences() {
         app: offlinePrefsState.activeApp,
         notes: appNotes.slice(),
         globalNotes: offlinePrefsState.global.slice(),
-        recipient: pick('Local offline practice', '本机离线练习', 'Práctica local sin conexión'),
+        recipient: pick('Local offline mode', '本机离线模式', 'Modo local sin conexión'),
         skipOnce: offlinePrefsState.skipOnce,
       }
       return { ...offlinePrefsState }
@@ -6763,9 +6761,9 @@ function bindOneShotGuide() {
               status: 'guiding',
               suggestions: [],
               instruction: pick(
-                'Click Dusk or Forest below the poster. Guide mode highlights without taking control.',
-                '点击海报下方的“日落”或“松林”按钮。只教我模式只提示，不代操作。',
-                'Haz clic en Atardecer o Bosque debajo del póster. El modo guía solo sugiere.',
+                'Guide mode highlights the next target on screen without taking control.',
+                '只教我模式仅在屏幕高亮目标位置，不代为点击或输入。',
+                'El modo guía solo resalta el siguiente elemento en pantalla sin tomar el control.',
               ),
               language: lang,
             }),
@@ -6777,8 +6775,8 @@ function bindOneShotGuide() {
           mode: 'suggestWindow',
           message: '',
           suggestions: [
-            { id: 's1', title: pick('Switch to Dusk theme', '切换为日落配色', 'Cambiar a tema Atardecer'), prompt: t('把配色换成日落') },
-            { id: 's2', title: pick('Circle Favorite button', '圈出收藏按钮', 'Marcar botón Favorito'), prompt: t('圈出收藏按钮') },
+            { id: 's1', title: pick('Scroll down a little', '向下滚动一点', 'Desplazar un poco hacia abajo'), prompt: t('向下滚动一点') },
+            { id: 's2', title: pick('Mark screen center', '标出屏幕中心', 'Marcar el centro de la pantalla'), prompt: 'mark 500,500 Center' },
           ],
           language: lang,
         })
@@ -7000,9 +6998,9 @@ function bindSetupJourney() {
           out.textContent = res?.summary || JSON.stringify(res || {})
         } else {
           out.textContent = pick(
-            `Browser practice mode · lang=${lang} · theme=${document.documentElement.dataset.theme} · shell=${shellMode}`,
-            `浏览器离线练习模式 · 语言=${lang} · 主题=${document.documentElement.dataset.theme} · 形态=${shellMode}`,
-            `Modo práctica navegador · idioma=${lang} · tema=${document.documentElement.dataset.theme} · modo=${shellMode}`,
+            `Browser local mode · lang=${lang} · theme=${document.documentElement.dataset.theme} · shell=${shellMode}`,
+            `浏览器本地模式 · 语言=${lang} · 主题=${document.documentElement.dataset.theme} · 形态=${shellMode}`,
+            `Modo local navegador · idioma=${lang} · tema=${document.documentElement.dataset.theme} · modo=${shellMode}`,
           )
         }
         out.hidden = false

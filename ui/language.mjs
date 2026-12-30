@@ -1867,6 +1867,11 @@ const translations = {
   "录制示范": "Record demonstration",
   "允许在本机核验本次输入，以便中断后继续": "Verify this input locally so interrupted tasks can resume",
   "填写 API Base": "Enter API Base",
+  "未检测到运行中的本机服务，或尚未拉取模型。请确认服务已启动或手动填写地址。": "No running local service or models found. Make sure the service is running or enter an endpoint manually.",
+  "Keep summaries concise.": "Keep summaries concise.",
+  "Local mode": "Local mode",
+  "Guide mode highlights the next target on screen without taking control.": "Guide mode highlights the next target on screen without taking control.",
+  "Mark screen center": "Mark screen center",
 }
 const spanishTranslations = {
   "The attached summary was revoked, so the request was not sent again": "El resumen adjunto fue revocado, así que la solicitud no se volvió a enviar",
@@ -3523,6 +3528,11 @@ const spanishTranslations = {
   "Record demonstration": "Grabar demostración",
   "Verify this input locally so interrupted tasks can resume": "Verificar esta entrada localmente para poder continuar tras una interrupción",
   "Enter API Base": "Ingresar API Base",
+  "No running local service or models found. Make sure the service is running or enter an endpoint manually.": "No se encontraron servicios ni modelos locales activos. Verifica que el servicio esté iniciado o ingresa una dirección manualmente.",
+  "Keep summaries concise.": "Mantener los resúmenes breves.",
+  "Local mode": "Modo local",
+  "Guide mode highlights the next target on screen without taking control.": "El modo guía solo resalta el siguiente elemento en pantalla sin tomar el control.",
+  "Mark screen center": "Marcar el centro de la pantalla",
 }
 
 const spanishSetupErrors = {

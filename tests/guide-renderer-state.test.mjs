@@ -9,7 +9,7 @@ test('the browser guide shows a next-step instruction when the goal is submitted
   f.find((node) => node.tagName === 'INPUT').value = 'Show me how to switch the theme'
   f.find((node) => node.tagName === 'FORM').dispatch('submit', { preventDefault() {} })
   assert.equal(f.find((node) => node.className === 'osg-status-line').hidden, false)
-  assert.match(f.find((node) => node.className === 'osg-message').textContent, /Click Dusk or Forest/)
+  assert.match(f.find((node) => node.className === 'osg-message').textContent, /Guide mode highlights/)
 })
 
 test('stopping a guide closes it and the native acknowledgement does not reopen it', async () => {

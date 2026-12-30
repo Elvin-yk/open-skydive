@@ -923,6 +923,10 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
       error.hidden = true
     if (!onDesktop) return
     box.replaceChildren()
+    if ($('launchDesktop').classList.contains('connecting')) {
+      box.hidden = true
+      return
+    }
     if (!access.screen || !access.accessibility) {
       box.hidden = false
       for (const [name, label] of [['accessibility', '辅助功能'], ['screen', '屏幕录制']]) {
@@ -2054,6 +2058,7 @@ export function createLaunch({ call, connected, settings, practice, micDevice, g
     if ($('launchScopeGrid')) $('launchScopeGrid').hidden = !showScopeFooter
     $('launchStart').hidden = !showScopeFooter
     $('launchDesktop').classList.toggle('connecting', choosingModel)
+    if (choosingModel && $('launchPermissions')) $('launchPermissions').hidden = true
     $('launchOptions').hidden = !showScopeFooter
     $('quickCommand').hidden = !ready
     const saveBtnLabel = switching ? t('保存并应用') : t('保存并下一步')

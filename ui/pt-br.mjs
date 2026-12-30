@@ -2015,4 +2015,9 @@ export const ptBR = {
   "Record demonstration": "Gravar demonstração",
   "Verify this input locally so interrupted tasks can resume": "Verificar esta entrada localmente para retomar caso seja interrompida",
   "Enter API Base": "Informar API Base",
+  "No running local service or models found. Make sure the service is running or enter an endpoint manually.": "Nenhum serviço ou modelo local em execução foi encontrado. Verifique se o serviço está ativo ou informe um endereço manualmente.",
+  "Keep summaries concise.": "Manter os resumos breves.",
+  "Local mode": "Modo local",
+  "Guide mode highlights the next target on screen without taking control.": "O modo guia apenas destaca o próximo elemento na tela sem assumir o controle.",
+  "Mark screen center": "Marcar o centro da tela",
 }

@@ -67,7 +67,7 @@ export function clearSavedConnectionMeta(storage = globalThis.localStorage) {
   } catch {}
 }
 
-export function createMacStart({ call, show }) {
+export function createMacStart({ call, show, getCaps }) {
   async function start(boot = false) {
     await call('macSurface', 'studio').catch(() => {})
     if (boot) {
@@ -77,7 +77,14 @@ export function createMacStart({ call, show }) {
         show(true, 'welcome')
         return
       }
-      if (hasPermCheckedOnce()) {
+      const snap = getCaps?.()
+      if (
+        hasPermCheckedOnce() ||
+        snap?.defaultVisionSlot ||
+        snap?.connection?.source === 'locked' ||
+        snap?.connection?.hasSaved
+      ) {
+        markPermCheckedOnce()
         show(true, 'desktop')
         return
       }
