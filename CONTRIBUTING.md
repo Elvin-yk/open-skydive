@@ -22,7 +22,9 @@ This process applies to new PRs, including fixes, features, platform support, pe
 3. **Claim the work.** Once a maintainer approves the scope and adds `ready for PR`, comment with the part you want to take and wait for assignment. Reuse an existing `good first issue`. After two days without a PR or an update from the assignee, the work is open to others again.
 4. **Open one focused PR.** Link the approved issue with `Closes #123` for a complete fix or `Refs #123` for an agreed part of a larger issue. Keep at most **two PRs awaiting review** at a time unless a maintainer agrees to more.
 
-Typo and broken-link fixes, Dependabot updates and internal maintainer housekeeping can skip the issue step. [Maintainers](REVIEW.md) may close premature PRs and invite the author to return after approval.
+When you open, reopen or edit a PR, GitHub Actions checks the description for an open issue in this repository marked `ready for PR` and assigned to you. If none qualifies, it comments with the reason and closes the PR. After approval, update the description and reopen the same PR.
+
+Dependabot updates are exempt. For a typo, broken link or internal maintainer task, explain the exception and ask a maintainer to add `issue-exempt` to the PR before reopening it.
 
 AI tools are welcome. You are responsible for every line you submit. Understand the whole change, reproduce bugs yourself and explain how you verified the result. Leave out speculative safeguards, unnecessary abstractions and unrelated refactors.
 
@@ -56,7 +58,9 @@ AI tools are welcome. You are responsible for every line you submit. Understand 
 3. **认领任务。** 维护者同意改动范围并标记 `ready for PR` 后，请留言说明想负责的部分，等维护者分配给你。已有 `good first issue` 时直接在原帖认领。认领后两天未提交 PR 也未更新进展，其他人可以重新认领。
 4. **一个 PR 只解决一个问题。** 在 PR 中关联获批的 Issue。完整解决问题时写 `Closes #123`，只完成约定的部分时写 `Refs #123`。除非维护者另行同意，每人同时最多有两个待审 PR。
 
-修正错别字、修复失效链接、Dependabot 更新和维护团队的日常维护工作可以免提 Issue。[维护者](REVIEW.md)可以关闭提前提交的 PR，待方案获批后再邀请作者继续。
+提交、重开或编辑 PR 时，GitHub Actions 会检查正文中是否关联了本仓库里仍开放、带有 `ready for PR` 标签且已分配给你的 Issue。未通过检查时，机器人会留言说明原因并关闭 PR。获得批准后，请更新正文并重新打开原 PR。
+
+Dependabot 更新自动豁免。修正错别字、修复失效链接或处理维护团队内部事务时，请说明原因，等维护者给 PR 加上 `issue-exempt` 标签后再重开。
 
 欢迎使用 AI 工具。你需要理解并对提交的每一行代码负责，亲自复现故障并说明如何验证结果。请避免基于猜测的防御性改动、不必要的抽象和无关重构。
 
