@@ -139,6 +139,8 @@ test('pointer benchmark rejects a missing or duplicated click even when the curs
 
 test('compareWithBaseline supports v0.6.2 frozen baseline format and blocks cross-hardware speedup deltas', async () => {
   const report = await runBenchmarkSuite({ skipSpeech: true })
+  // Virtual machines may report an unknown CPU, which intentionally disables comparisons.
+  report.environment.cpu = 'Test CPU X01'
 
   const sameHwBaseline = {
     capturedAt: '2026-12-19T14:10:28.590Z',
