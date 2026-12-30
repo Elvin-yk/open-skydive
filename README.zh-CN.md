@@ -8,11 +8,11 @@
 <h3 align="center">随时可接管的开源桌面 AI 助手 · macOS、Windows 与 Linux</h3>
 
 <p align="center">
-  动口或打字跨应用协作——蓝色虚拟指针先瞄准再点击，关键操作由你把关，轻按 <kbd>Esc</kbd> 即可瞬间拿回控制权。
+  一键呼出极简 Spotlight 悬浮栏，动口或打字跨应用协作——蓝色虚拟指针先瞄准再点击，轻按 <kbd>Esc</kbd> 瞬间拿回控制权。
 </p>
 
 <p align="center">
-  <a href="https://github.com/Valen-Team/open-skydive/releases/tag/v0.6.7"><img src="https://img.shields.io/badge/%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC-v0.6.7-3964FE?style=flat" alt="v0.6.7"></a>
+  <a href="https://github.com/Valen-Team/open-skydive/releases/tag/v0.7.0"><img src="https://img.shields.io/badge/%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC-v0.7.0-3964FE?style=flat" alt="v0.7.0"></a>
   <img src="https://img.shields.io/badge/macOS-Apple%20%E8%8A%AF%E7%89%87%20%C2%B7%20Apple%20%E5%85%AC%E8%AF%81-34C759?logo=apple&amp;logoColor=white" alt="macOS Apple 芯片已公证">
   <img src="https://img.shields.io/badge/Windows-x64-0078D4" alt="Windows x64">
   <img src="https://img.shields.io/badge/Linux-X11%20%7C%20Wayland-E95420?logo=linux&amp;logoColor=white" alt="Linux X11 | Wayland">
@@ -21,20 +21,19 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.6.7/Open-Skydive-0.6.7-mac-arm64.dmg"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-macOS%20DMG-0A84FF?style=for-the-badge&amp;logo=apple&amp;logoColor=white" height="44" alt="下载 macOS DMG"></a>
-  <a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.6.7/Open-Skydive-0.6.7-windows-x64.exe"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows%20EXE-0078D4?style=for-the-badge" height="44" alt="下载 Windows EXE"></a>
-  <a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.6.7/open-skydive_0.6.7_amd64.deb"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Linux%20DEB-E95420?style=for-the-badge&amp;logo=linux&amp;logoColor=white" height="44" alt="下载 Linux DEB"></a>
-  <a href="https://valen-team.github.io/open-skydive/demo/?lang=zh"><img src="https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E4%BD%93%E9%AA%8C-%E5%85%8D%E5%AE%89%E8%A3%85-1E232C?style=for-the-badge" height="44" alt="在线免安装体验"></a>
+  <a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.7.0/Open-Skydive-0.7.0-mac-arm64.dmg"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-macOS%20DMG-0A84FF?style=for-the-badge&amp;logo=apple&amp;logoColor=white" height="44" alt="下载 macOS DMG"></a>
+  <a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.7.0/Open-Skydive-0.7.0-windows-x64.exe"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Windows%20EXE-0078D4?style=for-the-badge" height="44" alt="下载 Windows EXE"></a>
+  <a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.7.0/open-skydive_0.7.0_amd64.deb"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Linux%20DEB-E95420?style=for-the-badge&amp;logo=linux&amp;logoColor=white" height="44" alt="下载 Linux DEB"></a>
+  <a href="https://valen-team.github.io/open-skydive/demo/?lang=zh"><img src="https://img.shields.io/badge/%E7%95%8C%E9%9D%A2%E9%A2%84%E8%A7%88-%E5%9C%A8%E7%BA%BF%E5%85%8D%E5%AE%89%E8%A3%85-1E232C?style=for-the-badge" height="44" alt="浏览器在线界面预览"></a>
   <br>
-  <sub>另提供：<a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.6.7/Open-Skydive-0.6.7-mac-arm64.pkg">macOS PKG</a> · <a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.6.7/open-skydive-linux-x64.tar.gz">Linux 便携包</a> · <a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.6.7/SHA256SUMS.txt">SHA-256 校验和</a></sub>
+  <sub>另提供：<a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.7.0/Open-Skydive-0.7.0-mac-arm64.pkg">macOS PKG</a> · <a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.7.0/open-skydive-linux-x64.tar.gz">Linux 便携包</a> · <a href="https://github.com/Valen-Team/open-skydive/releases/download/v0.7.0/SHA256SUMS.txt">SHA-256 校验和</a></sub>
 </p>
 
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong> ·
-  <a href="#capsule-skywing">悬浮胶囊与 Skywing</a> ·
   <a href="#download">安装上手</a> ·
   <a href="#privacy">模型与隐私</a> ·
-  <a href="#mcp">MCP 桥接</a> ·
+  <a href="#mcp">MCP 工具</a> ·
   <a href="https://valen-team.github.io/zh-Hans/open-skydive/">完整文档</a> ·
   <a href="https://github.com/Valen-Team">by Valen Team ↗</a>
 </p>
@@ -42,65 +41,38 @@
 <a id="product-demo"></a>
 
 <p align="center">
-  <img src="docs/media/hero-zh.gif" alt="Open Skydive：悬浮胶囊离线听写、蓝色虚拟指针预瞄保存草稿、人工确认卡片与 Skywing 桌面伙伴实时联动。" width="100%">
-  <br>
-  <sub>离线语音听写、蓝色指针预瞄、人工审批确认与 Skywing 实时陪伴 · <a href="docs/media/quote-to-draft-zh.mp4?raw=true">观看 64 秒真实桌面实录（中文字幕 MP4）→</a></sub>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-070-zh-dark.gif">
+    <img src="docs/media/hero-070-zh-light.gif" width="100%" alt="Open Skydive v0.7.0 跨应用实操演示：左侧对比供应商报价、蓝色虚拟指针在右侧自动填写邮件、按 Esc 拦截直接发送并一句话改存为草稿。">
+  </picture>
 </p>
 
-<details>
-<summary>展开查看实录动图、报价明细与复现步骤</summary>
-
-<p align="center">
-  <a href="docs/media/quote-to-draft-zh.mp4?raw=true"><img src="docs/media/quote-to-draft-zh.gif" alt="Open Skydive 对比左侧四家报价、填写右侧决策记录，并在用户确认后保存草稿。"></a>
-  <br>
-  <sub>macOS 源码版 <a href="https://github.com/Valen-Team/open-skydive/tree/96e2dae8996cb273b390736597a993f429371a70"><code>96e2dae</code></a> 真实录制。</sub>
-</p>
-
-团队需在 2 个工作日内以含运费 400 美元以内采购 8 套工具包。**Cedar**（45 × 8 + 27 = **387 美元**，2 个工作日）是唯一同时满足交期与预算的供应商（Oak 需 3 天；Juniper 434 美元；Pine 424 美元）。
-
-并排打开 [quotes.html](tools/fixtures/quotes.html) 与 [decision.html](tools/fixtures/decision.html)（同目录保留 [decision.js](tools/fixtures/decision.js)），用**框选工作区**仅框住这两个窗口，选择**单脑** + **每次询问**，输入：
-
-> Compare quotes for 8 kits. Pick the cheapest within $400 shipped and 2 business days. Fill Decision Log. Include delivery in the reason (max 45 chars). Save draft.
-
-</details>
-
-> **[v0.6.7](docs/releases/v0.6.7.md) 更新**：新增暂停任务按需恢复与示例值本地工作流演练，并改进桌面操作结果核验、离线听写、表格处理与日历时间解析。
+> **[v0.7.0](docs/releases/v0.7.0.md) 更新**：全面收敛为 `448 × 42` Spotlight 双行悬浮栏架构，内置三档内联权限切换、11 家云端/本机服务商与 4 款 CLI 免密登录、多显示器光标自动跟随，以及收起后后台零截屏零收音。
 
 ---
 
 ## 为什么选择 Open Skydive？
 
-- **下载即说，零环境门槛。** 三平台原生安装包内置 `134 MB` Apache-2.0 中英离线流式语音识别（并可选按需下载 Qwen3-ASR 0.6B / Whisper Base）。滚动、1–48 控件编号、指向并说话、快捷算术、直达网址与本地 OCR 全部零云端延迟运行——不用终端、无需 API Key 即可直接试用。
-- **看得见、拦得住，底线清晰。** 点击前先由蓝色虚拟指针预瞄落点。遇到陌生软件可切换**只标注，不操作（只教我）**，只高亮不代点；协作模式提供**每次询问**、**智能审批**与仅本次生效的 **Turbo** 三档，付款、删除、发布、授权、终端命令、敏感输入框与多行文本在任意档位均强制人工确认，按 <kbd>Esc</kbd> 秒级中断。
-- **可选 Valen-Decision 4B 双脑复核。** 日常可用**单脑**轻量执行；开启**双脑**后，**Valen-Decision 4B** 在无标记截图上独立校验语音意图、点击坐标、风险等级与画面结果，双脑意见不一致即自动拦截点击。
-- **默认隐私，办公文档绝不改坏原件。** 全程零遥测；设为**排除**的敏感应用在截图中自动黑屏，并阻断辅助功能、OCR 与 MCP 读取。可选本机 Excel / CSV / Word / PPT / PDF 工具运行在独立 Python 环境中，自动剥离 API 密钥、只读打开源文件、拦截带宏写入（`.xlsm` / `.pptm` / VBA），经预览确认后另存新副本。
+- **极简 Spotlight 悬浮栏，收起即零采集。** 日常仅呈现一条 `448 × 42` 单行输入框，随鼠标自动跟随当前活跃屏幕，执行时仅在下方浮出紧凑状态胶囊；连按两次 <kbd>Esc</kbd> 收起至托盘后，**立即释放录屏、透明遮罩与麦克风**，后台零静默采集。
+- **100% 本机离线语音与高频秒开。** 三平台安装包内置 `134 MB` Apache-2.0 中英离线流式语音识别（设置内可按需下载 Qwen3-ASR 与多语言 Whisper Base），麦克风音频绝不上传云端；常用应用、高频网站、页面滚动、1–48 控件编号与快捷键均在本地直达执行。
+- **三档内联权限 + 硬安全底线。** 悬浮栏内一键切换 **`自动执行`（默认） / `每步确认` / `仅做指引`**（只在屏幕上画圈指引位置，不代为点击）。付款、删除、发布、系统权限、终端命令与敏感输入始终强制人工确认；按 <kbd>Esc</kbd> 或晃动鼠标即可瞬间接管，并直接在输入框下达新指令。
+- **API、本机模型与 CLI 免密登录全覆盖。** 原生直连 **Gemini、OpenAI、Anthropic、DeepSeek、Kimi、GLM、Doubao、OpenRouter**、本机 **Ollama / LM Studio** 及支持 `Chat Completions / Responses / Anthropic Messages` 三协议切换的第三方网关；也可直接免密复用本机已登录的 **Codex CLI、Claude Code、Antigravity CLI 或 OpenCode** 账号。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/modes-070-zh-dark.png">
+    <img src="docs/media/modes-070-zh-light.png" width="100%" alt="三种真实桌面协作模式：GitHub PR 自动执行、云存储桶删除前强制确认把关、营收看板导出 SVG 仅画圈指引不代点。">
+  </picture>
+</p>
 
 ### 它能帮你干哪些真活
 
 | 场景 | 直接说或输入 |
 | --- | --- |
-| **跨应用比价填表** | 对比左边的 8 套工具包报价，选含运费 2800 元内且 2 个工作日内到货最便宜的一家，填进右侧采购单并存为草稿。 |
-| **只教我，不代点** | 告诉我这个图表怎么导出成 SVG，只在屏幕上标出下一步，不要替我点击。 |
-| **本机处理办公文档** | 在 `budget.xlsx` 里标出超预算的行并新增汇总表，先给我看修改预览，再另存为新副本。 |
-| **提取日历草稿** | 读取这封邮件里的会议时间和时区，帮我生成一条日历草稿。 |
-| **中途改口与叫停** | 等等，标题照旧，改选晚场，填好后先别发送。 |
-
----
-
-<a id="capsule-skywing"></a>
-
-## 悬浮胶囊与 Skywing 桌面伙伴
-
-把完整面板收窄为一条轻巧的悬浮胶囊，实时展示语音转写、步骤进度、内联审批卡与一键**停止**；搭配可选原创桌面伙伴 **Skywing**，随任务实时切换 7 种状态，鼠标靠近自动避让，不想被打扰时可开启点击穿透或深色模式。
-
-<p align="center">
-  <img src="docs/media/capsule-skywing-zh.gif" width="100%" alt="悬浮胶囊四种实时状态、浅/深色主题与 Skywing 桌面伙伴七种实时状态联动动画">
-</p>
-
-| 组件 | 核心体验 |
-| --- | --- |
-| **悬浮胶囊** | 紧凑 / 标准 / 大号尺寸、浅色 / 深色主题、回复气泡、步骤历史抽屉与一键隐藏到托盘（立即停止收音、截屏、实时语音与 MCP 桥接）。 |
-| **Skywing 桌面伙伴** | 原创 7 态视觉反馈、指针自动避让、静态图模式、点击穿透及自定义本地皮肤导入。 |
+| **跨应用比价填表** | 对比左边的 8 套工具包报价，选含运费 400 美元内且 2 个工作日内到货最便宜的一家，填进右侧采购单并保存草稿。 |
+| **应用与高频站点秒开** | 打开 Chrome 进入 B 站热门，找到第一条技术评测视频并全屏播放。 |
+| **仅做指引，不代点** | 切到**仅做指引**：在屏幕上标出这个图表导出 SVG 的按钮位置，我自己来点。 |
+| **中途接管与改口** | 按 <kbd>Esc</kbd> 或移动鼠标接管后直接在输入框追问：标题保留不变，把时间改选到晚场。 |
 
 ---
 
@@ -108,16 +80,16 @@
 
 ## 下载与三步上手
 
-三平台桌面安装包均已内置 Electron、原生键鼠驱动与 `134 MB` 中英文离线语音包。
+三平台桌面安装包均已内置 Electron、原生键鼠驱动与 `134 MB` 中英文离线流式语音包。
 
-| 平台 | 下载 v0.6.7 | 说明 |
+| 平台 | 下载 v0.7.0 | 说明 |
 | --- | --- | --- |
-| **macOS · Apple 芯片** | [DMG](https://github.com/Valen-Team/open-skydive/releases/download/v0.6.7/Open-Skydive-0.6.7-mac-arm64.dmg) · [PKG](https://github.com/Valen-Team/open-skydive/releases/download/v0.6.7/Open-Skydive-0.6.7-mac-arm64.pkg) | Developer ID 签名与 Apple 公证。控制桌面需开启[录屏与辅助功能权限](docs/packaging.md#macos-first-launch)。 |
-| **Windows · x64** | [EXE](https://github.com/Valen-Team/open-skydive/releases/download/v0.6.7/Open-Skydive-0.6.7-windows-x64.exe) | 安装到当前用户（无需管理员权限）。SignPath 证书审核中暂未签名，请核对 [SHA-256](https://github.com/Valen-Team/open-skydive/releases/download/v0.6.7/SHA256SUMS.txt)；目标窗口需为普通权限。 |
-| **Linux · x64** | [DEB](https://github.com/Valen-Team/open-skydive/releases/download/v0.6.7/open-skydive_0.6.7_amd64.deb) · [便携包 `.tar.gz`](https://github.com/Valen-Team/open-skydive/releases/download/v0.6.7/open-skydive-linux-x64.tar.gz) | 完整桌面控制推荐 **X11**（`libX11`、`libXtst`）。[Wayland](docs/getting-started.zh-CN.md#linux) 通过 XDG 门户默认仅标注。 |
-| **浏览器（免安装）** | [在线打开](https://valen-team.github.io/open-skydive/demo/?lang=zh) · [离线 HTML](https://github.com/Valen-Team/open-skydive/releases/download/v0.6.7/open-skydive.html) | 免权限、免密钥体验「夜航现场」练习画布。 |
+| **macOS · Apple 芯片** | [DMG](https://github.com/Valen-Team/open-skydive/releases/download/v0.7.0/Open-Skydive-0.7.0-mac-arm64.dmg) · [PKG](https://github.com/Valen-Team/open-skydive/releases/download/v0.7.0/Open-Skydive-0.7.0-mac-arm64.pkg) | Developer ID 签名与 Apple 公证。首次启动按引导开启[录屏与辅助功能权限](docs/packaging.md#macos-first-launch)。 |
+| **Windows · x64** | [EXE](https://github.com/Valen-Team/open-skydive/releases/download/v0.7.0/Open-Skydive-0.7.0-windows-x64.exe) | 安装到当前用户（无需管理员权限）。SignPath 证书审核中暂未签名，请核对 [SHA-256](https://github.com/Valen-Team/open-skydive/releases/download/v0.7.0/SHA256SUMS.txt)；目标窗口需为普通权限。 |
+| **Linux · x64** | [DEB](https://github.com/Valen-Team/open-skydive/releases/download/v0.7.0/open-skydive_0.7.0_amd64.deb) · [便携包 `.tar.gz`](https://github.com/Valen-Team/open-skydive/releases/download/v0.7.0/open-skydive-linux-x64.tar.gz) | 完整桌面控制推荐 **X11**（`libX11`、`libXtst`）。[Wayland](docs/getting-started.zh-CN.md#linux) 通过 XDG 门户默认仅标注。 |
+| **浏览器界面预览** | [在线界面预览](https://valen-team.github.io/open-skydive/demo/?lang=zh) · [单文件 HTML](https://github.com/Valen-Team/open-skydive/releases/download/v0.7.0/open-skydive.html) | 免安装在线预览三步引导向导与 Spotlight 悬浮栏交互。 |
 
-**从 v0.6.6 升级** · 在 **设置 → 检查更新** 按提示操作，或退出应用后用上方对应安装包覆盖安装，保留原有用户数据目录（[全部版本](https://github.com/Valen-Team/open-skydive/releases) · [签名与排障](docs/packaging.md)）。
+**从 v0.6.x 升级** · 在悬浮栏 **设置（⚙）→ 检查更新** 按提示操作，或退出应用后用 v0.7.0 安装包覆盖安装并保留原有用户数据目录（[版本说明](docs/releases/v0.7.0.md) · [全部版本](https://github.com/Valen-Team/open-skydive/releases)）。
 
 <details>
 <summary>通过终端一行命令或 Homebrew 安装</summary>
@@ -138,50 +110,55 @@ irm https://raw.githubusercontent.com/Valen-Team/open-skydive/main/scripts/insta
 
 </details>
 
-<a id="workflow"></a>
 <a id="first-run"></a>
-<a id="local"></a>
 
-1. **免密钥先试手感。** 打开应用点**一键体验**或**无需账号，试用真实桌面**（也可直接体验[中文在线画布](https://valen-team.github.io/open-skydive/demo/?lang=zh)）。想试本地指令，可打开[徒步手册](docs/field-guide-zh.html?raw=true)，在**本地指令**模式下框选窗口并输入 `查找，然后输入“日落山脊”`。
-2. **接入你的模型。** 点**连接真实桌面**，按需选择 ChatGPT / Codex、API 密钥、本机 Ollama / LM Studio 或自定义接口。初次建议选**单脑** + **每次询问**（或先开**只标注，不操作**）。
-3. **只共享需要的区域。** 用**框选工作区**框住目标窗口，确认前核对蓝色指针落点，随时按 <kbd>Esc</kbd> 中断（1 秒内连按两次退出桌面控制）。
+1. **开启系统权限。** 按启动向导第 1 步开启录屏与辅助功能权限（麦克风权限按需可选）。
+2. **连接视觉模型。** 选择任一云端 API 服务商、一键扫描本机 `127.0.0.1` 的 **Ollama / LM Studio**，或切换到 **CLI 账号免密登录** 直接复用 Codex、Claude Code、Antigravity 或 OpenCode。
+3. **呼出悬浮栏开用。** 按 <kbd>Ctrl</kbd>+<kbd>Space</kbd>（Windows 为 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd>）唤出或收起 Spotlight 悬浮栏；需要限定视野时在托盘菜单点**框选区域…**；任务完成后可一键**存为工作流**，下次输入 `/` 直接重放。
 
 ---
 
 <a id="connections"></a>
 <a id="privacy"></a>
-<a id="qwen-live"></a>
 
-## 模型、隐私与常用控制
+## 模型、隐私与快捷键
 
-| 连接方式 / 模式 | 配置方式 | 会发往外部的数据 |
+| 连接方式 | 配置方式 | 会发往外部的数据 |
 | --- | --- | --- |
-| **离线画布、本地指令与离线语音** | 开箱内置（免账号、免密钥） | **无。** 语音转写、控件编号、指向并说话与本地 OCR 均留在本机。 |
-| **本机视觉模型（Ollama / LM Studio）** | 一键扫描 `127.0.0.1`（选**单脑**） | 关闭云端功能后，**数据不出本机**。 |
-| **ChatGPT / Codex 账号** | 官方 Codex CLI 登录（隔离私有目录） | 选区截图与任务上下文走你的 ChatGPT / Codex 额度（只读会话）。 |
-| **OpenAI · DeepSeek · Gemini · Claude · OpenRouter · NVIDIA NIM · 自定义接口** | API 密钥（可选系统加密保存） | 仅将选区截图、指令与近期操作发给你选的那一家。 |
-| **双脑复核（Valen 4B）** | 执行模式中可选开启 | 无标记截图与转写发往托管 `Valen 4B`（或自建 `VALEN_API_URL`）。 |
-| **实时语音（Gemini Live · OpenAI Realtime · 千问实时会话）** | 默认关闭（**设置 → 实时语音**） | 麦克风音频发往所选云端实时引擎；共享屏幕需单独授权。 |
+| **内置离线语音与本地指令** | 开箱内置（免账号、免密钥） | **无。** 麦克风音频、离线语音转写、控件编号与本地 OCR 全部留在本机。 |
+| **本机视觉模型（Ollama / LM Studio）** | 一键扫描本机 `127.0.0.1` | 连接本机回环地址时，**数据不出本机**。 |
+| **CLI 账号免密登录（Codex · Claude Code · Antigravity · OpenCode）** | 直接复用本机已登录 CLI（免填 Key） | 当前共享屏幕/选区截图与任务上下文走你已登录的 CLI 会话（自动拦截外部工具调用）。 |
+| **云端 API 与第三方网关** | API 密钥（勾选记住时由系统钥匙串加密保存） | 仅将当前共享屏幕/选区截图、指令与近期步骤发给你所选的那一家接口。 |
 
-框选限制截图与指针范围，确认键盘输入前请留意当前聚焦窗口。配置参考：[模型连接说明](docs/getting-started.zh-CN.md#model-setup) · [千问实时会话](docs/getting-started.zh-CN.md#qwen-live) · [数据流向矩阵](docs/getting-started.zh-CN.md#source-capabilities) · [隐私策略](https://valen-team.github.io/zh-Hans/open-skydive/start/models-and-privacy/#privacy-policy) · [`.env.example`](.env.example)
+全程零遥测。需要限制模型可见区域时，通过托盘菜单**框选区域…**即可只共享指定窗口范围。参考：[快速上手](docs/getting-started.zh-CN.md) · [隐私策略](https://valen-team.github.io/zh-Hans/open-skydive/start/models-and-privacy/#privacy-policy) · [`.env.example`](.env.example)
 
 <details>
-<summary>展开查看：日常快捷键、斜杠指令与常见问题</summary>
+<summary>展开预览：11 家 API/本机服务商与 CLI 免密登录连接面板</summary>
 
-| 你想 | 这样做 |
+<br>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/connect-070-zh-dark.png">
+    <img src="docs/media/connect-070-zh-light.png" width="720" alt="Open Skydive v0.7.0 模型连接面板：11 家 API 与本机服务商及 4 款 CLI 免密登录。">
+  </picture>
+</p>
+
+</details>
+
+<details>
+<summary>展开查看：默认快捷键、工作流重放与常见问题</summary>
+
+| 操作 | 默认快捷键 / 方式 |
 | --- | --- |
-| **语音或打字下指令** | 点胶囊/控制栏，或按住全局说话快捷键（macOS/X11 默认 `Cmd/Ctrl+Shift+Space`，Windows 默认 `Ctrl+Alt+Space`）。 |
-| **中断 / 退出控制** | 按一次 <kbd>Esc</kbd>（或点**停止**）中断当前步骤；1 秒内连按两次 <kbd>Esc</kbd> 退出桌面控制。 |
-| **中途改口 / 追问** | 暂停后直接说改动要求，或问“刚才点了哪里”，核对新画面后再继续。 |
-| **控件编号与九宫格** | 按 <kbd>Cmd/Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd>（或说 `显示编号`）标出 1–48 号控件，或说 `显示九宫格`。 |
-| **常用斜杠指令** | `/budget`、`/undo`、`/watch`、`/window`、`/handoff`、`/mcp`、`/prefs`。 |
-| **切换界面语言** | 顶部栏直接切换**简体中文**、**English**、**Español** 与 **Português (Brasil)**。 |
+| **唤出 / 收起悬浮栏** | macOS 与 Linux 默认 <kbd>Ctrl</kbd>+<kbd>Space</kbd> · Windows 默认 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd>（可在 **⚙ 设置** 自定义）。 |
+| **全局按住说话** | macOS 与 Linux 按住 <kbd>Cmd/Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> · Windows 按住 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd>（可自定义）。 |
+| **紧急停止 / 收起回托盘** | 按一次 <kbd>Esc</kbd> 立即中断当前动作；连按两次 <kbd>Esc</kbd> 收起悬浮栏并释放全部采集。 |
+| **保存与重放工作流** | 任务完成后点击胶囊上的**存为工作流**；在输入框输入 `/` 即可选工作流填参重放。 |
+| **控件编号与网格定位** | 输入 `显示编号`（标出 `1–48` 号无障碍控件）或 `显示九宫格`。 |
+| **切换界面语言** | 在 **⚙ 设置** 中即时切换**简体中文**、**English**、**Español** 与 **Português (Brasil)**。 |
 
-<a id="faq"></a>
-
-- **是否免费开源？** 基于 Apache 2.0 协议免费开源。离线画布、本地指令、内置离线语音与本机 Ollama / LM Studio 均零费用；云端模型使用你自己的 API Key 或 ChatGPT / Codex 额度。
-- **需要先装 Node.js、Python 或 Codex CLI 吗？** 不需要。桌面安装包已内置运行环境与离线语音；可选本机文档工具与官方 Codex 登录组件均在设置中按需安装。
-- **可选语音包从 GitHub 下载较慢？** 默认 `134 MB` 中英语音包已内置，断网可用；可选语音包支持断点续传、设置内离线导入 `.tar.bz2`，或启动前设置 `SKYDIVE_GITHUB_MIRRORS=auto`。
+- **是否免费开源？** 基于 Apache 2.0 协议免费开源。内置离线语音与本机 Ollama / LM Studio 完全免费；云端 API 与 CLI 免密登录使用你自己的密钥或账号额度。
+- **需要先装 Node.js 或 Python 吗？** 不需要。桌面安装包已内置运行环境与 `134 MB` 中英流式 Zipformer 语音包；可选的 Qwen3-ASR 与多语言 Whisper Base 语音包可在 **⚙ 设置** 内按需下载。
 
 </details>
 
@@ -191,21 +168,21 @@ irm https://raw.githubusercontent.com/Valen-Team/open-skydive/main/scripts/insta
 
 <a id="mcp"></a>
 
-### 零监听端口的私有本地 MCP 桥
+### 本地视觉与 OCR MCP 服务（`stdio`）
 
-将桌面能力安全接入 **Claude Code**、**Codex**、**Cursor** 与 **OpenCode**。本机自动发现默认走用户私有的 Unix 域套接字（macOS / Linux）或命名管道（Windows），**不开启任何 TCP 监听端口**；外部编程助手仅能看到你共享的区域，所有操作仍受桌面审批门控。
+通过标准 `stdio`（零 TCP 监听端口）向 **Claude Code**、**Codex**、**Cursor** 或 **OpenCode** 提供本机 Tesseract OCR、局部帧差分检测与可选 Valen 视觉核验工具：
 
 ```sh
 node desktop/mcp.mjs --status
 node desktop/mcp.mjs --print-config claude   # 或 codex | cursor | opencode
 ```
 
-在**设置 → 语音与操作选项**开启**允许本机 MCP 自动发现**（设置 `SKYDIVE_MCP_BRIDGE_ONLY=1` 可将抓屏严格限定在已共享区域）。v0.6.5+ 安装包内置 `--skydive-mcp` 与 `/mcp` 注册。详见[客户端配置指南](skills/open-skydive/SKILL.md)与 [MCP 权限说明](docs/mcp.md)。
+详见[客户端配置指南](skills/open-skydive/SKILL.md)与 [MCP 说明](docs/mcp.md)。
 
 <a id="build"></a>
 
 <details>
-<summary>从源码运行（需要 Node.js 22.12+ 与 npm）</summary>
+<summary>从源码运行与测试（需要 Node.js 22.12+ 与 npm）</summary>
 
 ```sh
 git clone https://github.com/Valen-Team/open-skydive.git
@@ -214,8 +191,8 @@ npm ci
 npx install-electron
 npm start
 
-# 环境自检（不截屏、不打印密钥）
-node tools/doctor.mjs --json
+# 运行单元与集成测试套件
+npm test
 ```
 
 [完整文档](https://valen-team.github.io/zh-Hans/open-skydive/) · [测试指南](docs/testing.md) · [性能实测](docs/performance.md) · [从源码打包](docs/packaging.md#build-from-source) · [Hugging Face Space](https://huggingface.co/spaces/Valen-Team/Open-Skydive?lang=zh)
@@ -236,7 +213,7 @@ node tools/doctor.mjs --json
     <td width="50%" valign="top" align="center">
       <a href="https://github.com/Valen-Team/Valen/blob/main/README_zh.md"><img src="https://raw.githubusercontent.com/Valen-Team/.github/main/profile/assets/project-valen.svg" width="280" alt="Valen-Decision"></a><br>
       <strong><a href="https://github.com/Valen-Team/Valen/blob/main/README_zh.md">Valen-Decision →</a></strong><br>
-      探索 Open Skydive 双脑模式背后独立复核语音意图与点击坐标的开源决策模型。
+      探索面向智能体实时状态判断与多模态视觉核验的开源轻量决策模型。
     </td>
     <td width="50%" valign="top" align="center">
       <a href="https://github.com/Valen-Team/Roller/blob/main/README_zh-CN.md"><img src="https://raw.githubusercontent.com/Valen-Team/.github/main/profile/assets/project-roller.svg" width="280" alt="Roller"></a><br>
@@ -257,7 +234,7 @@ node tools/doctor.mjs --json
 
 ## 社区与贡献
 
-**你最想交给它哪件事？** 欢迎[反馈问题或提出功能建议](https://github.com/Valen-Team/open-skydive/issues/new/choose)（请使用示例数据，并遮挡截图与诊断报告中的隐私信息）。
+**你最想交给它哪件事？** 欢迎[反馈问题或提出功能建议](https://github.com/Valen-Team/open-skydive/issues/new/choose)（请使用示例数据，并遮挡截图中的隐私信息）。
 
 [贡献指南](CONTRIBUTING.md#简体中文) · [Pull Request](https://github.com/Valen-Team/open-skydive/pulls) · [行为准则](CODE_OF_CONDUCT.md#简体中文) · [私下报告安全漏洞](SECURITY.md#私下报告安全漏洞) · [Discord](https://discord.gg/TcVX8ks7bw) · [微信交流群](https://valen-team.github.io/zh-Hans/community/)
 
