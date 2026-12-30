@@ -236,16 +236,15 @@ async function attachStream(rate, options, run, requestedId, acquired) {
 
   const context = (audioContext = new AudioContext({ sampleRate: rate }))
   await context.audioWorklet.addModule(new URL('./audio-worklet.js', import.meta.url))
-  if (run !== deviceRun) {
-    detachActiveMedia()
-    return false
-  }
+  // The newer open already closed this capture; the active one is not ours.
+  if (run !== deviceRun) return false
   const source = context.createMediaStreamSource(stream)
   const processor = new AudioWorkletNode(context, 'microphone', { numberOfOutputs: 1, channelCount: 1 })
   const silent = context.createGain()
   silent.gain.value = 0
 
   let readyEmitted = false
+  let staleMarkers = 0
   const initialMuted = Boolean(track.muted)
   const openedAt = Date.now()
   emitHealth(options, {
@@ -284,7 +283,7 @@ async function attachStream(rate, options, run, requestedId, acquired) {
   }
 
   const markReadyIfLive = () => {
-    if (readyEmitted || micHealth.muted) return
+    if (readyEmitted || micHealth.muted || context.state !== 'running') return
     readyEmitted = true
     if (readinessTimer != null) {
       clearTimeout(readinessTimer)
@@ -303,6 +302,8 @@ async function attachStream(rate, options, run, requestedId, acquired) {
 
   processor.port.onmessage = ({ data }) => {
     if (run !== deviceRun) return
+    if (data === null) return void staleMarkers--
+    if (staleMarkers) return
     const nonZero = hasNonZeroSample(data)
     micHealth.lastFrameAt = Date.now()
     if (nonZero) {
@@ -330,16 +331,21 @@ async function attachStream(rate, options, run, requestedId, acquired) {
 
   track.onunmute = () => {
     if (run !== deviceRun) return
-    emitHealth(options, { muted: false, state: readyEmitted ? 'ready' : 'warming-device', reason: 'awaiting-audio' })
+    emitHealth(options, { muted: false, state: readyEmitted ? 'ready' : 'warming-device', reason: readyEmitted ? '' : 'awaiting-audio' })
     options?.onUnmuted?.({ deviceId: activeDeviceId, label: activeLabel })
-    if (micHealth.nonZeroFrames > 0 || options?.acceptZeroPcm === true) markReadyIfLive()
-    else armReadinessTimeout()
+    // Signal ready only on a frame from the new unmuted interval.
+    if (!readyEmitted) armReadinessTimeout()
   }
 
   context.onstatechange = () => {
     if (run !== deviceRun) return
     if (context.state === 'suspended' || context.state === 'interrupted') {
+      readyEmitted = false
+      // Audio queued before the interruption may arrive after the resume.
+      staleMarkers++
+      processor.port.postMessage(null)
       emitHealth(options, { ready: false, state: 'warming-device', reason: 'context-' + context.state })
+      armReadinessTimeout()
       context.resume?.().catch?.(() => {})
     }
   }
@@ -359,10 +365,7 @@ async function attachStream(rate, options, run, requestedId, acquired) {
 
   source.connect(processor).connect(silent).connect(context.destination)
   await context.resume()
-  if (run !== deviceRun) {
-    detachActiveMedia()
-    return false
-  }
+  if (run !== deviceRun) return false
   armReadinessTimeout()
   return true
 }

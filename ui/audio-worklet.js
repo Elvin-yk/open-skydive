@@ -4,6 +4,11 @@ class Microphone extends AudioWorkletProcessor {
     super()
     this.buffer = new Float32Array(Math.floor(sampleRate / 100))
     this.at = 0
+    // Echo a marker so the page can tell frames queued before it from new ones.
+    this.port.onmessage = () => {
+      this.at = 0
+      this.port.postMessage(null)
+    }
   }
   process(inputs) {
     const samples = inputs[0]?.[0]

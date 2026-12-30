@@ -64,18 +64,24 @@ test('10 ms audio packets preserve every sample across audio render quanta', () 
     let worklet
     const packets = []
     runInNewContext(script, {
-      AudioWorkletProcessor: class {},
+      AudioWorkletProcessor: class {
+        port = { postMessage: (chunk) => packets.push(chunk && [...chunk]) }
+      },
       sampleRate,
       registerProcessor: (_, Processor) => {
         worklet = new Processor()
       },
     })
-    worklet.port = { postMessage: (chunk) => packets.push([...chunk]) }
     const input = Float32Array.from({ length: sampleRate / 5 }, (_, i) => i)
     for (let i = 0; i < input.length; i += 128) worklet.process([[input.subarray(i, i + 128)]])
     assert.equal(packets.length, 20)
     assert.ok(packets.every((packet) => packet.length === sampleRate / 100))
     assert.deepEqual(packets.flat(), [...input])
+    // A marker comes back after the queued frames and drops the unfinished one.
+    worklet.process([[input.subarray(0, 64)]])
+    worklet.port.onmessage({ data: null })
+    worklet.process([[input.subarray(0, sampleRate / 100)]])
+    assert.deepEqual(packets.slice(20), [null, [...input.subarray(0, sampleRate / 100)]])
   }
 })
 
