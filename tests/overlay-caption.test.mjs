@@ -33,6 +33,43 @@ test('marks arriving during a capture that hid nothing are reported as unguarded
   assert.equal(guard.unguarded(), false)
 })
 
+test('a cancelled protected preview cannot block marks or release a later capture after reset', async () => {
+  const guard = createOverlayCaptureGuard({ isAlive: () => true })
+  const preview = { beginExposed: guard.beginExposed, endExposed: guard.endExposed }
+  const old = Promise.withResolvers()
+  const next = Promise.withResolvers()
+  const owner = new AbortController()
+  const reading = withOverlayHidden(preview, () => old.promise, owner.signal)
+  await new Promise(setImmediate)
+  assert.equal(guard.unguarded(), true)
+  owner.abort(Error('capture timeout'))
+  await assert.rejects(reading, /capture timeout/)
+  assert.equal(guard.unguarded(), false)
+  guard.reset()
+  const current = withOverlayHidden(guard, () => next.promise)
+  await new Promise(setImmediate)
+  old.resolve('late')
+  await new Promise(setImmediate)
+  assert.equal(guard.unguarded(), true)
+  next.resolve('current')
+  assert.equal(await current, 'current')
+  assert.equal(guard.unguarded(), false)
+})
+
+test('cancelling an ordinary read keeps new marks out of the pending native capture', async () => {
+  const guard = createOverlayCaptureGuard({ isAlive: () => true })
+  const frame = Promise.withResolvers()
+  const owner = new AbortController()
+  const reading = withOverlayHidden(guard, () => frame.promise, owner.signal)
+  await new Promise(setImmediate)
+  owner.abort()
+  await new Promise(setImmediate)
+  assert.equal(guard.unguarded(), true)
+  frame.resolve('discarded')
+  await reading
+  assert.equal(guard.unguarded(), false)
+})
+
 test('a capture that hid nothing stays unguarded while a later one hides the overlay', async () => {
   const guard = createOverlayCaptureGuard({ isAlive: () => true, hideWindow() {}, restoreWindow() {}, settleMs: 0 })
   const first = Promise.withResolvers()

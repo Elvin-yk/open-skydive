@@ -409,6 +409,9 @@ export async function withOverlayHidden(overlay, captureFn, signal) {
     hid = Boolean(await hideWork)
     if (hid) cover()
     signal?.throwIfAborted()
+    // Only a protected preview has no hide hook. Ordinary reads must keep
+    // blocking new ink until the native capture completes, even on abort.
+    if (!overlay.hideForCapture && signal) return await untilAbort(captureFn(), signal)
     return await captureFn()
   } finally {
     cover()
