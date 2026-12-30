@@ -1,6 +1,6 @@
 cask "open-skydive" do
-  version "0.6.7"
-  sha256 "59461e68544f4f85719d89f6d4ef09e5e28f459d951fbcd699b66c034ab8041a"
+  version "0.7.0"
+  sha256 "1a4f64c6e40e3648656bfff0af001327dd8fc5850001c14e394e9306be8df1b0"
 
   url "https://github.com/Valen-Team/open-skydive/releases/download/v#{version}/Open-Skydive-#{version}-mac-arm64.dmg"
   name "Open Skydive"
