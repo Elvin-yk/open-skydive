@@ -108,7 +108,7 @@ test('applyPanelBounds locks exact dimensions via min/max on macOS without calli
   const studioBounds = { x: 300, y: 100, width: 1120, height: 820 }
   applyStudioBounds(win, studioBounds, { width: 680, height: 620 }, 'darwin')
   assert.deepEqual(calls, [
-    ['max', 0, 0],
+    ['max', 100000, 100000],
     ['min', 680, 620],
     ['bounds', studioBounds],
   ])

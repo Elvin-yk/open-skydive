@@ -272,7 +272,9 @@ export function applyPanelBounds(win, bounds, { platform = process.platform, ini
 export function applyStudioBounds(win, bounds, minSize, platform = process.platform) {
   panelMoveGuards.get(win)?.(bounds)
   if (platform === 'darwin') {
-    win.setMaximumSize?.(0, 0)
+    // AppKit caches the previous locked panel size as its zoom target if (0, 0)
+    // is passed after applyPanelBounds; explicit unbounded DIP max unlocks zoom.
+    win.setMaximumSize?.(100000, 100000)
     win.setMinimumSize(minSize.width, minSize.height)
     win.setBounds(bounds)
     return
