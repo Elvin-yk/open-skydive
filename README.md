@@ -170,7 +170,9 @@ Zero telemetry is collected. Use **Tray → Select Workspace…** to crop what t
 
 ### Local Vision & OCR MCP Server (`stdio`)
 
-Expose local Tesseract OCR, region frame-delta detection, and optional Valen visual checks to **Claude Code**, **Codex**, **Cursor**, or **OpenCode** over standard `stdio` with zero listening TCP ports:
+In **v0.7.0**, run the standalone MCP server from a source checkout with **Node.js 22.12+**. Claude Code, Codex, Cursor and OpenCode can use local Tesseract OCR and optional Valen visual checks. The desktop app has no MCP bridge, `--skydive-mcp` launcher or auto-discovery switch, even when started from source.
+
+**Standalone tools can capture the entire screen** regardless of the area selected in the desktop app. To share only a region, crop it first and pass the file as `image_path`. Run these commands from the repository root to check permissions and preview the client configuration.
 
 ```sh
 node desktop/mcp.mjs --status

@@ -19,7 +19,7 @@ mdx:
 - **下载即说，零环境门槛。** 三平台原生安装包内置 `134 MB` Apache-2.0 中英离线流式语音识别（并可选按需下载 Qwen3-ASR 0.6B / Whisper Base）。滚动、1–48 控件编号、指向并说话、快捷算术、直达网址与本地 OCR 全部零云端延迟运行——不用终端、无需 API Key 即可直接试用。
 - **看得见、拦得住，底线清晰。** 点击前先由蓝色虚拟指针预瞄落点。遇到陌生软件可切换**只标注，不操作（只教我）**，只高亮不代点；协作模式提供**每次询问**、**智能审批**与仅本次生效的 **Turbo** 三档，付款、删除、发布、授权、终端命令、敏感输入框与多行文本在任意档位均强制人工确认，按 **Esc** 秒级中断。
 - **可选 Valen-Decision 4B 双脑复核。** 日常可用**单脑**轻量执行；开启**双脑**后，**Valen-Decision 4B** 在无标记截图上独立校验语音意图、点击坐标、风险等级与画面结果，双脑意见不一致即自动拦截点击。
-- **默认隐私，办公文档绝不改坏原件。** 全程零遥测；设为**排除**的敏感应用在截图中自动黑屏，并阻断辅助功能、OCR 与 MCP 读取。可选本机 Excel / CSV / Word / PPT / PDF 工具运行在独立 Python 环境中，自动剥离 API 密钥、只读打开源文件、拦截带宏写入（`.xlsm` / `.pptm` / VBA），经预览确认后另存新副本。
+- **默认隐私，办公文档绝不改坏原件。** 全程零遥测。独立 MCP 服务不受桌面应用排除规则限制。可选本机 Excel / CSV / Word / PPT / PDF 工具运行在独立 Python 环境中，自动剥离 API 密钥、只读打开源文件、拦截带宏写入（`.xlsm` / `.pptm` / VBA），经预览确认后另存新副本。
 
 | 场景 | 直接说或输入 |
 | --- | --- |
@@ -37,14 +37,14 @@ mdx:
 
 | 组件 | 亮点 |
 | --- | --- |
-| **悬浮胶囊** | 小 / 中 / 大三档尺寸、浅色与深色主题、实时回复气泡、步骤历史抽屉，以及一键收进托盘（立即停止麦克风、截屏、实时语音与 MCP 桥）。 |
+| **悬浮胶囊** | 小 / 中 / 大三档尺寸、浅色与深色主题、实时回复气泡、步骤历史抽屉，以及一键收进托盘（立即停止麦克风、应用内截屏与实时语音）。 |
 | **Skywing 桌面伙伴** | 原创 7 种实时动态状态、自动避让鼠标、静态模式、点击穿透切换与自定义本地皮肤导入。 |
 
 <Cards>
 <Card title="在线体验 Demo" href="pathname:///open-skydive/demo/" icon="zap">直接在浏览器打开交互画布，免下载、免账号、免 API Key 体验「夜航现场」海报和选座练习。</Card>
 <Card title="快速上手与语音实录" href="/open-skydive/start/quickstart/" icon="rocket">从离线画布、免密钥桌面试用、悬浮胶囊、只教我模式、本机文档处理开始，复现桌面语音操作。</Card>
 <Card title="模型、单双脑与隐私" href="/open-skydive/start/models-and-privacy/" icon="bot">连接本机或云端模型，配置应用级允许/仅观察/排除隐私规则与窗口遮挡，了解三档审批与数据流向。</Card>
-<Card title="接入 Coding Agent（MCP）" href="/open-skydive/start/mcp/" icon="wrench">通过零依赖 stdio MCP 配合私有 Unix 套接字 / 命名管道自动发现，让 Claude Code、Codex、Cursor 或 OpenCode 受控看屏与操作桌面。</Card>
+<Card title="接入 Coding Agent（MCP）" href="/open-skydive/start/mcp/" icon="wrench">通过源码中的独立服务使用 OCR 和视觉核验。服务可能截取整个屏幕，只想分享局部时请传入裁剪好的图片。</Card>
 <Card title="安装包与系统权限" href="/open-skydive/start/packaging/" icon="list-checks">下载校验内置 134 MB 中英离线语音包（另支持可选 838 MB Qwen3-ASR 0.6B 与 198 MB Whisper 包）的三平台安装包，支持一行命令、Homebrew、空闲自动更新与 Ubuntu DEB 升级。</Card>
 <Card title="性能与全双工基准" href="/open-skydive/reference/performance/" icon="trophy">30 项公开基准套件、全双工流式语音、单双脑决策基准、打包版 Chrome 实测、X11 点击延迟与本地 OCR 复用耗时。</Card>
 <Card title="测试与实录复现" href="/open-skydive/reference/testing/" icon="database">自动化测试套件、语音回放与独立 Chromium 浏览器及桌面工作流录像复现命令。</Card>

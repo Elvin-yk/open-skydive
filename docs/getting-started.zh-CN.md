@@ -102,14 +102,16 @@
 
 ### 本地视觉与 OCR MCP 服务（`stdio`）
 
-通过标准 `stdio`（零 TCP 监听端口）向 **Claude Code**、**Codex**、**Cursor** 或 **OpenCode** 提供本机 Tesseract OCR、局部帧差分检测与可选 Valen 视觉核验工具：
+**v0.7.0** 需要用 **Node.js 22.12+** 从源码目录启动独立 MCP 服务，供 Claude Code、Codex、Cursor 或 OpenCode 使用本机 Tesseract OCR 和可选的 Valen 视觉核验。安装包和从源码启动的桌面应用都已移除 MCP 桌面桥、`--skydive-mcp` 启动参数和自动发现开关。
+
+**独立服务可能截取整个屏幕**，不受桌面应用选区限制。只想分享局部时，请先裁剪图片，再通过 `image_path` 传入文件。在仓库根目录运行以下命令可查看权限并预览客户端配置。
 
 ```sh
 node desktop/mcp.mjs --status
 node desktop/mcp.mjs --print-config claude   # 或 codex | cursor | opencode
 ```
 
-运行 `--status` 可查看 `permissions.observe`（`standalone-full-screen` 或 `desktop-shared`；设置 `SKYDIVE_MCP_BRIDGE_ONLY=1` 可禁止无桥接时的整屏截取）。完整配置见 [MCP 说明](mcp.md) 与 [客户端配置 Skill](../skills/open-skydive/SKILL.md)。
+`permissions.observe` 默认为 `standalone-full-screen`。如需禁止独立服务截屏，请在 MCP 服务进程的环境中设置 `SKYDIVE_MCP_BRIDGE_ONLY=1`，再用 `--status` 确认该字段为 `blocked-bridge-unavailable`。完整配置见 [MCP 说明](mcp.md) 与 [客户端配置 Skill](../skills/open-skydive/SKILL.md)。
 
 <a id="linux"></a>
 
@@ -129,7 +131,7 @@ node desktop/mcp.mjs --print-config claude   # 或 codex | cursor | opencode
 | **本机视觉模型（`127.0.0.1` Ollama / LM Studio）** | 连接本机回环地址时的全部截图、提示词与动作 | **无** |
 | **CLI 账号免密登录（`Codex` · `Claude Code` · `Antigravity` · `OpenCode`）** | 登录凭据由各 CLI 在本机管理；自动禁用外部 CLI 工具执行 | 当前共享屏幕/选区截图与任务上下文走你已登录的 CLI 会话 |
 | **云端 API 与第三方网关** | 系统钥匙串加密保存的密钥（勾选记住时） | 仅将当前共享屏幕/选区截图、指令与近期步骤发给你所选的接口 |
-| **本地 `stdio` MCP（`desktop/mcp.mjs`）** | 本机抓屏与 Tesseract OCR（`skydive_observe`） | 仅在调用 `skydive_locate` / `skydive_decide` / `skydive_verify` 时发往所配 Valen 服务（可通过 `VALEN_API_URL` 指向本地部署） |
+| **本地 `stdio` MCP（`desktop/mcp.mjs`）** | `skydive_observe` 将图片和可选的本机 OCR 结果返回给客户端 | `skydive_locate`、`skydive_decide`、`skydive_verify` 默认将提示词和输入的图片发往 Valen。可通过 `VALEN_API_URL` 指向本地服务。 |
 
 | 平台 | 桌面控制能力 | 离线语音（内置 `134 MB`） | 11 家 API/本机服务商 + 4 款 CLI 免密登录 | 安装与分发形态 |
 | --- | --- | --- | --- | --- |

@@ -170,7 +170,9 @@ irm https://raw.githubusercontent.com/Valen-Team/open-skydive/main/scripts/insta
 
 ### 本地视觉与 OCR MCP 服务（`stdio`）
 
-通过标准 `stdio`（零 TCP 监听端口）向 **Claude Code**、**Codex**、**Cursor** 或 **OpenCode** 提供本机 Tesseract OCR、局部帧差分检测与可选 Valen 视觉核验工具：
+**v0.7.0** 需要用 **Node.js 22.12+** 从源码目录启动独立 MCP 服务，供 Claude Code、Codex、Cursor 或 OpenCode 使用本机 Tesseract OCR 和可选的 Valen 视觉核验。安装包和从源码启动的桌面应用都已移除 MCP 桌面桥、`--skydive-mcp` 启动参数和自动发现开关。
+
+**独立服务可能截取整个屏幕**，不受桌面应用选区限制。只想分享局部时，请先裁剪图片，再通过 `image_path` 传入文件。在仓库根目录运行以下命令可查看权限并预览客户端配置。
 
 ```sh
 node desktop/mcp.mjs --status

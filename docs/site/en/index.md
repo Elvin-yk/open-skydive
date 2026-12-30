@@ -19,7 +19,7 @@ Speak or type across any app on macOS, Windows and Linux. Watch the blue virtual
 - **Install and speak right away.** Native packages bundle a `134 MB` Apache-2.0 Mandarin/English streaming recognizer (plus optional Qwen3-ASR 0.6B and Whisper Base packs). Scrolling, `1–48` control numbers, point-and-speak, quick math, URL opens and local OCR run on device—no terminal, no runtime setup and no API key required to try.
 - **See every click, keep a hard safety floor.** A click-through blue virtual pointer previews targets before touching your cursor. Switch to **Guide only** to highlight steps without clicking, or choose **Ask every time**, **Smart** or session-only **Turbo**. Payments, deletions, publishing, permissions, terminal commands, sensitive fields and multiline text always require explicit approval—and **Esc** interrupts instantly.
 - **Optional Dual-Brain verification with Valen-Decision 4B.** Use **Single** mode for fast planning with one vision model, or turn on **Dual** mode so **Valen-Decision 4B** independently checks voice intent, click coordinates on unmarked screenshots, risk and visible outcomes—blocking the click on any disagreement.
-- **Private by default, non-destructive local docs.** Zero telemetry; excluded apps are blacked out from screenshots, Accessibility, OCR and MCP. Optional local Excel, CSV, Word, PowerPoint and PDF tools run in an isolated Python venv with API keys stripped, open originals read-only, block macro writes (`.xlsm`/`.pptm`/VBA) and save edits as a separate copy after approval.
+- **Private by default, non-destructive local docs.** Open Skydive collects no telemetry. Desktop app exclusions do not apply to standalone MCP capture. Optional local Excel, CSV, Word, PowerPoint and PDF tools run in an isolated Python venv with API keys stripped, open originals read-only, block macro writes (`.xlsm`/`.pptm`/VBA) and save edits as a separate copy after approval.
 
 | Goal | Example instruction |
 | --- | --- |
@@ -37,14 +37,14 @@ Shrink the control bar into a compact floating capsule with live transcripts, st
 
 | Component | Highlights |
 | --- | --- |
-| **Floating capsule** | Compact / standard / large sizes, light & dark themes, live reply bubble, step history drawer and one-click hide to tray (immediately stops mic, capture, Live Voice and MCP bridge). |
+| **Floating capsule** | Compact / standard / large sizes, light & dark themes, live reply bubble, step history drawer and one-click hide to tray (immediately stops mic, app capture and Live Voice). |
 | **Skywing companion** | Original artwork across 7 live states, automatic cursor avoidance, static mode, click-through toggle and custom local skin import. |
 
 <Cards>
 <Card title="Try online demo" href="pathname:///open-skydive/demo/" icon="zap">Open the interactive browser canvas directly — try Moon Beat poster and seat exercises with no download, account or API key.</Card>
 <Card title="Quick start & voice demos" href="/open-skydive/start/quickstart/" icon="rocket">Try the offline canvas, keyless desktop trial, floating capsule, one-shot guidance, local document tools and voice demos.</Card>
 <Card title="Models, Single/Dual & privacy" href="/open-skydive/start/models-and-privacy/" icon="bot">Connect a local or cloud model, configure per-app Allow/Observe/Exclude privacy rules and window masking, and compare approval tiers.</Card>
-<Card title="MCP for coding agents" href="/open-skydive/start/mcp/" icon="wrench">Connect Claude Code, Codex, Cursor or OpenCode over stdio MCP with private Unix socket / named pipe auto-discovery, Valen-Decision grounding and approved desktop actions.</Card>
+<Card title="MCP for coding agents" href="/open-skydive/start/mcp/" icon="wrench">Use the standalone server from source for OCR and visual checks. It can capture the entire screen. Supply a cropped image to share only a region.</Card>
 <Card title="Packages & permissions" href="/open-skydive/start/packaging/" icon="list-checks">Install with bundled 134 MB offline speech (plus optional 838 MB Qwen3-ASR 0.6B and 198 MB Whisper packs) on macOS, Windows or Linux (X11 & Wayland portal), use one-line scripts, Homebrew or unified idle updates, and verify SHA-256 checksums.</Card>
 <Card title="Performance & duplex checks" href="/open-skydive/reference/performance/" icon="trophy">30-task public benchmark suite, duplex voice execution, Single vs Dual decision benchmarks, packaged browser trials, X11 click latency and OCR reuse timings.</Card>
 <Card title="Testing & demos" href="/open-skydive/reference/testing/" icon="database">Automated test suites, voice replay harnesses and scripts to reproduce Chromium and desktop workflow recordings.</Card>

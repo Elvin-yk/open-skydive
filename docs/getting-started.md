@@ -100,14 +100,16 @@ For sample voice command transcripts and practice decks/workbooks when testing f
 
 ### Local Vision & OCR MCP Server (`stdio`)
 
-Expose local Tesseract OCR, region frame-delta detection, and optional Valen visual checks to **Claude Code**, **Codex**, **Cursor**, or **OpenCode** over standard `stdio` with zero listening TCP ports:
+In **v0.7.0**, run the standalone MCP server from a source checkout with **Node.js 22.12+**. Claude Code, Codex, Cursor and OpenCode can use local Tesseract OCR and optional Valen visual checks. The desktop app has no MCP bridge, `--skydive-mcp` launcher or auto-discovery switch, even when started from source.
+
+**Standalone tools can capture the entire screen** regardless of the area selected in the desktop app. To share only a region, crop it first and pass the file as `image_path`. Run these commands from the repository root to check permissions and preview the client configuration.
 
 ```sh
 node desktop/mcp.mjs --status
 node desktop/mcp.mjs --print-config claude   # or: codex | cursor | opencode
 ```
 
-Inspect `permissions.observe` in `--status` (`standalone-full-screen` vs `desktop-shared`, or set `SKYDIVE_MCP_BRIDGE_ONLY=1` to forbid standalone full-screen capture). Full details: [MCP guide](mcp.md) · [Agent setup skill](../skills/open-skydive/SKILL.md).
+The default `permissions.observe` value is `standalone-full-screen`. To block standalone capture, set `SKYDIVE_MCP_BRIDGE_ONLY=1` in the MCP server process and check for `blocked-bridge-unavailable` with `--status`. See the [MCP guide](mcp.md) and [agent setup skill](../skills/open-skydive/SKILL.md).
 
 <a id="linux"></a>
 
@@ -127,7 +129,7 @@ Inspect `permissions.observe` in `--status` (`standalone-full-screen` vs `deskto
 | **Local vision (`Ollama` / `LM Studio` on `127.0.0.1`)** | All screenshots, prompts, and actions when pointed at loopback | **Nothing** |
 | **CLI account sign-in (`Codex` · `Claude Code` · `Antigravity` · `OpenCode`)** | Local credentials stay managed by each CLI; external CLI tools are disabled | Shared display/region screenshots and task context via your signed-in CLI session |
 | **Cloud API & custom gateways** | OS-keychain encrypted key (when remembered) | Shared display/region screenshots, instructions, and recent step context to your chosen endpoint only |
-| **Local `stdio` MCP (`desktop/mcp.mjs`)** | Local capture and Tesseract OCR (`skydive_observe`) | Only images sent to Valen when calling `skydive_locate` / `skydive_decide` / `skydive_verify` (override with local `VALEN_API_URL`) |
+| **Local `stdio` MCP (`desktop/mcp.mjs`)** | `skydive_observe` returns the image and optional local OCR to the client | `skydive_locate`, `skydive_decide` and `skydive_verify` send prompts and any input images to Valen by default. Set `VALEN_API_URL` to use a local service. |
 
 | Platform | Desktop control | Offline speech (`134 MB` bundled) | Keyless CLI & 11 API/local providers | Packaging |
 | --- | --- | --- | --- | --- |

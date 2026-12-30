@@ -1,18 +1,13 @@
 ---
 name: open-skydive
-description: Set up, inspect, and safely use Open Skydive's local MCP server for screen observation, visual verification, click-through overlay annotations, and approval-gated desktop actions.
+description: Set up and inspect Open Skydive's standalone MCP server for image analysis, local OCR, visual verification and action previews.
 ---
 
 # Open Skydive MCP Skill
 
-Use this skill when a user wants to connect a coding agent (Claude Code, Codex, Cursor, or OpenCode) to Open Skydive, inspect MCP bridge readiness, visually verify UI changes, draw click-through screen annotations, or submit approval-gated desktop actions.
+Use this guide to connect Claude Code, Codex, Cursor or OpenCode to the standalone stdio server in a source checkout. Run `desktop/mcp.mjs` with **Node.js 22.12+**.
 
-## Source CLI vs Packaged Desktop App
-
-Always distinguish these two artifacts before giving commands:
-
-- **Source checkout (`desktop/mcp.mjs`)**: Zero-dependency stdio MCP server requiring **Node.js 22.12+**. Provides the stdio server plus `--status` and `--print-config <claude|codex|cursor|opencode>`. Running the desktop app from the current source tree (`npm start`) also includes the opt-in Settings auto-discovery toggle (`bridge.json`).
-- **Installers built from this revision** bundle a bridge-only stdio server under `--skydive-mcp`. Use `/mcp` in Single to preview registration or removal for Codex or Cursor, then restart that client. Enable local auto-discovery separately. The status and config-printing commands below require the source CLI, which older installers through v0.6.4 also require.
+**v0.7.0 removed the desktop bridge.** Both installed and source desktop apps lack the `--skydive-mcp` launcher, `/mcp` client registration and auto-discovery switch. Starting the app or setting a port and token cannot restore these features. If a user needs live, region-limited desktop sharing, explain this limitation before proposing a cropped image.
 
 ## 1. Check Status First (Read-Only)
 
@@ -22,7 +17,7 @@ Before modifying any client config or capturing the screen, inspect the environm
 node /path/to/open-skydive/desktop/mcp.mjs --status
 ```
 
-`--status` reports JSON covering bridge availability (`env`, `discovery`, or `none`), desktop sharing scope (`region`, `screen`, or `none`), Guide-only state, permission summary, Valen endpoint origin, and local Tesseract OCR availability. It never captures the screen, uploads images, or prints tokens or API keys.
+`--status` does not capture the screen, upload images or print credentials. Expect `bridge.source` to be `none` and `bridge.online` to be `false` in a default setup. If the source is `env`, a separate bridge was configured with environment variables. Confirm its ownership and permissions with the user before proceeding.
 
 ## 2. Show Config and Permissions Before Writing Anything
 
@@ -35,25 +30,12 @@ node /path/to/open-skydive/desktop/mcp.mjs --print-config cursor
 node /path/to/open-skydive/desktop/mcp.mjs --print-config opencode
 ```
 
-**Do not edit client config files or run `mcp add` until the user has reviewed and chosen.** Present all four items explicitly:
+**Do not edit client config files or run `mcp add` until the user has reviewed and chosen.** Show the target file or command and confirm the client, capture scope and endpoint.
 
-1. **Exact change to write**: the file path or CLI command from `--print-config`.
-2. **Observation scope**:
-   - **Desktop bridge mode**: captures only the desktop area currently shared by the user (cropped region or selected screen) and never expands it. If the bridge is turned off, exits, or fails permission checks, MCP refuses to fall back to standalone full-screen capture.
-   - **Standalone CLI mode** (no bridge configured or connected): `skydive_observe`, `skydive_locate`, `skydive_decide`, and `skydive_verify` can capture the **entire primary display** unless `image_path` or `image_url` is supplied.
-3. **Separate capability permissions**:
-   - **Observe (`skydive_observe`)**: returns an image block to this MCP client; optional `include_ocr: true` runs local offline Tesseract.
-   - **Remote visual check (`skydive_locate`, `skydive_decide`, `skydive_verify`)**: sends the observed or supplied image and prompt to `VALEN_API_URL` (hosted endpoint by default; set `VALEN_API_URL` to a local service for private screens).
-   - **Annotate (`skydive_annotate`, `skydive_locate` with `annotate: true`)**: draws click-through visual overlays without clicking or typing.
-   - **Act (`skydive_act`)**: defaults to **`live: false` (dry-run)**. Live execution requires `live: true`, an active desktop bridge, active desktop sharing, Guide-only disabled, and still passes through Open Skydive's action approval gate and pointer takeover monitor.
-4. **Local discovery trust boundary**:
-   - Auto-discovery in Open Skydive Desktop (**Settings -> Speech and action options -> Allow local MCP auto-discovery**, available in v0.6.2 and later) is **off by default**.
-   - Published **v0.6.0–v0.6.1** installers use explicit `SKYDIVE_MCP_PORT` and `SKYDIVE_MCP_TOKEN` environment variables only.
-   - Enabling it writes `{ pid, port, token, startedAt }` to `bridge.json` in the current user's private directory (`0700`/`0600` on POSIX, current-user ACL on Windows). Other local processes running under the **same OS user account** can read that discovery file.
-   - Turning the switch off or quitting Open Skydive revokes the token immediately, cancels in-flight bridge requests, and removes only that instance's `bridge.json`.
-   - If private permissions cannot be verified—or if the user prefers no discovery file—use explicit `SKYDIVE_MCP_PORT` and `SKYDIVE_MCP_TOKEN` environment variables (which always take priority over `bridge.json`).
-
-Ask the user which client and mode (standalone CLI vs desktop bridge) they want before applying any configuration.
+- **Screen capture.** The default `permissions.observe` value is `standalone-full-screen`. The server can capture the entire screen independently of the desktop app. Even an action preview can capture the screen for OCR when locating a text label.
+- **Supplied images.** To share only a region, use a cropped `image_path` or base64 data URL in `image_url`. To block standalone capture across calls, set `SKYDIVE_MCP_BRIDGE_ONLY=1` in the MCP server process. The generated config omits this setting. Without a separate bridge, verify `permissions.observe` is `blocked-bridge-unavailable` in the same environment.
+- **Data sent.** `skydive_observe` returns the image and optional local Tesseract OCR to the client. `skydive_locate`, `skydive_decide` and `skydive_verify` send prompts and any images used, including supplied files, to `VALEN_API_URL` (hosted by default). Confirm the endpoint before sending sensitive data.
+- **Actions.** Standalone `skydive_annotate` and `skydive_act` only preview changes. Keep `live: false` for `skydive_act`. Do not offer live annotation or desktop control through the v0.7.0 app.
 
 ## 3. Safe Demo Verification (Synthetic Image + Dry-Run)
 
@@ -66,11 +48,10 @@ After configuration, verify connectivity **without capturing the live desktop or
    { "command": "scroll down", "live": false }
    ```
    Confirm it returns `"mode": "dry-run"` with the planned action and sends no desktop input.
-4. Call `skydive_annotate` with a sample mark in dry-run mode (or live only after the user has explicitly started desktop sharing and enabled the bridge).
 
 ## 4. Safe Operating Rules
 
-- Prefer `image_path` or `image_url` when verifying static mockups or saved screenshots.
-- Keep `skydive_act` in dry-run (`live: false`) unless the user explicitly asks to execute on the live desktop.
-- Never instruct the user to bypass approvals or disable Guide-only mode without explaining why; if `skydive_act` fails because Guide-only is enabled or desktop sharing is off, report that state clearly.
-- Call `skydive_stop` promptly to cancel in-flight MCP work or clear desktop annotations when requested.
+- Prefer supplied images when verifying static mockups or saved screenshots.
+- If the user has configured a separate bridge, keep actions in dry-run mode unless they explicitly request live execution. Respect Guide-only mode and desktop approval prompts. Report disabled sharing or denied actions to the user.
+- With a separate bridge, annotations can appear on the desktop. Ask before drawing them.
+- Use `skydive_stop` to cancel pending MCP requests when asked.

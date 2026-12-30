@@ -38,7 +38,7 @@ Expand **Execution options** on the connection screen (where you can also enable
 - **Single:** One vision model plans each next step directly. Start here for the simplest setup and lowest request count.
 - **Dual:** In addition to the vision planner, Dual sends unmarked workspace screenshots and speech transcripts to an independent decision model — **Valen 4B** (`valen-4b`) by default — to check voice intent, independently locate click targets, assess risk and verify visible results. A disagreement blocks the click, and changing your planner preserves separate decision provider settings.
 
-With a desktop vision model and **Guide only** turned off, choose an **Approval** tier (fresh profiles start on **Smart**; local commands and MCP actions keep their own approval rules):
+With a desktop vision model and **Guide only** turned off, choose an **Approval** tier (fresh profiles start on **Smart**). Local commands keep their own approval rules.
 
 | Approval tier | Behavior |
 | --- | --- |
@@ -87,7 +87,7 @@ Open Skydive does not include analytics, crash reporting or background telemetry
 | Connection / mode | Data sent to the provider |
 | --- | --- |
 | Offline canvas, Local commands, Keyless trial & Control numbers | None. Screenshots, local AX control reads, microphone audio, optional Tesseract OCR, bundled Sherpa-ONNX speech, optional Whisper Base pack and offline TTS stay on your device. |
-| Valen-Decision (Dual default & MCP) | Sends unmarked workspace screenshots and transcripts/instructions to `https://api.valen-team.workers.dev` (or your `VALEN_API_URL`) for intent routing, `bbox` localization, risk scoring and outcome checks. No API key required on the default endpoint. |
+| Valen-Decision (Dual default) | Sends unmarked workspace screenshots and transcripts/instructions to `https://api.valen-team.workers.dev` (or your `VALEN_API_URL`) for intent routing, `bbox` localization, risk scoring and outcome checks. No API key required on the default endpoint. |
 | OpenAI / Gemini Vision / Anthropic / OpenRouter / NVIDIA NIM / Custom vision | Sends screenshots of the shared display or region, commands, transcript fragments and recent actions to the selected provider (`generativelanguage.googleapis.com` for Gemini Vision). Speech stays local. |
 | DeepSeek Vision (`deepseek-flash`) | Same as above to DeepSeek; if optional early prelocation is enabled, opening the mic sends one screenshot before speech. Speech stays local. |
 | ChatGPT / Codex account (`codex app-server`) | Sends shared screenshots and task context through the local official Codex CLI (isolated `HOME`) to the Codex service using your account quota, inside a read-only session with external tools, MCP, web search and local history disabled. |
@@ -98,15 +98,15 @@ Open Skydive does not include analytics, crash reporting or background telemetry
 | Accessibility control metadata (local reading vs Single vision sharing) | **Allow local control reading (Accessibility)** stays strictly on device for offline 1–48 control numbers and local workflows. **Share visible control metadata (Accessibility)** is a separate per-session opt-in (off by default, cleared on restart or scope/model/connection changes; `SKYDIVE_AX_TREE=0` disables AX) that attaches filtered visible control names, parent context, roles, states and normalized geometry in **Single** mode across macOS AX, Windows UIA and Linux AT-SPI (physical Windows/Linux host verification pending). Input values are filtered from AX metadata, though visible text in screenshots is still sent — crop sensitive windows out before sharing. |
 | Windows typing recovery | With per-request consent, Windows UI Automation compares the focused field with the approved text locally. The verifier reports status or prefix length. Screen sharing may still expose visible text. |
 | DeepSeek Flash text (`deepseek-v4.1-flash`) | Sends instructions, recent history and local Tesseract OCR text boxes (or canvas controls); optional goal checks use `SKYDIVE_GOAL_DECIDER` (default off; Valen or Jev when enabled). |
-| Per-app privacy rules (`Allow` / `Observe only` / `Exclude`) | Stored locally in app data. Excluded apps are masked out of screenshots and blocked from Accessibility, OCR, text selection, Live sharing and MCP bridge access; if visible windows cannot be verified reliably, sharing pauses automatically. |
+| Per-app privacy rules (`Allow` / `Observe only` / `Exclude`) | Stored locally in app data. Excluded apps are masked out of screenshots and blocked from Accessibility, OCR, text selection and Live sharing. If visible windows cannot be verified reliably, sharing pauses automatically. |
 | Local document tools (`sheet` / `word` / `slides` / `pdf`) & Calendar drafts | Optional isolated Python runtime runs locally (`~/.cache/open-skydive/document-runtime`) with API keys stripped from subprocesses; source files stay read-only and edits save as a new copy after preview & confirmation. Calendar parsing and `.ics` export run locally; macOS EventKit writes only after confirmation. |
-| Private local MCP bridge (v0.6.6+) | Defaults to a user-private Unix domain socket (macOS/Linux) or named pipe (Windows) with session expiry and zero TCP listeners; data reaches an external model only when your connected MCP client sends tool results. |
+| Standalone MCP (v0.7.0) | Screen capture can include the entire screen, independent of app exclusions or selected regions. `skydive_observe` returns images and optional OCR results to the client. `skydive_locate`, `skydive_decide` and `skydive_verify` send prompts and any images used to `VALEN_API_URL` (hosted by default). |
 
-A failed text request never falls back to a screenshot model automatically. Hiding to the system tray stops listening, screen capture, playback, Live Voice and desktop bridge access immediately. Expand the task summary to inspect elapsed time, action counts and reported token usage. **Forget history** clears recent conversation history; **Clear connection** removes the saved connection and restores launch configuration.
+A failed text request never falls back to a screenshot model automatically. Hiding the app to the system tray does not stop a separate MCP server. Expand the task summary to inspect elapsed time, action counts and reported token usage. **Forget history** clears recent conversation history; **Clear connection** removes the saved connection and restores launch configuration.
 
 ## Use from coding agents (MCP)
 
-Open Skydive ships a zero-dependency stdio MCP server (`desktop/mcp.mjs`) with `--status`, `--print-config`, and opt-in local bridge auto-discovery (`bridge.json`) for **Claude Code**, **Codex**, **Cursor** and **OpenCode**. See the full [MCP setup & permissions reference](/open-skydive/start/mcp/).
+v0.7.0 removed the desktop bridge and auto-discovery. Run `node desktop/mcp.mjs --status` from a source checkout to check capture permissions. To share a region, pass a cropped file via `image_path`. See the full [MCP setup & permissions reference](/open-skydive/start/mcp/).
 
 ## Run from source {#run-from-source}
 

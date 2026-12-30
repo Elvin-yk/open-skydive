@@ -38,7 +38,7 @@ description: "配置视觉模型与 Codex 推理强度，选择单双脑和审�
 - **单脑（Single）：** 由一个视觉模型直接规划下一步，配置最简单、请求次数最少，建议初次使用时优先尝试。
 - **双脑（Dual）：** 在视觉规划模型之外，默认将无标记工作区截图和语音转写发送给独立决策模型 **Valen 4B**（`valen-4b`），并行判断语音意图、独立定位点击目标、评估操作风险并核验可见结果。两边定位不一致时会直接拦截点击，切换主规划模型时保留独立决策服务配置。
 
-使用桌面视觉模型且关闭 **只标注，不操作** 时，可选择 **审批档位**（全新配置默认为 **智能审批**；本地指令与 MCP 操作各有独立审批规则）：
+使用桌面视觉模型且关闭 **只标注，不操作** 时，可选择 **审批档位**（全新配置默认为 **智能审批**）。本地指令有独立审批规则。
 
 | 审批档位 | 行为说明 |
 | --- | --- |
@@ -87,7 +87,7 @@ Open Skydive 不包含统计埋点、崩溃上报或后台遥测。除非由用�
 | 连接 / 模式 | 发送给服务商的数据 |
 | --- | --- |
 | 离线画布、本地指令、免 Key 试用与控件编号 | 无。截图、本地 AX 控件读取、麦克风音频、可选 Tesseract OCR、内置 Sherpa-ONNX 语音、可选 Whisper Base 语音包与离线播报均留在本机。 |
-| Valen-Decision（双脑默认 & MCP） | 向 `https://api.valen-team.workers.dev`（或自定义 `VALEN_API_URL`）发送无标记工作区截图与指令/转写，用于意图路由、`bbox` 定位、风险评估与结果核验。默认托管接口无需 API Key。 |
+| Valen-Decision（双脑默认） | 向 `https://api.valen-team.workers.dev`（或自定义 `VALEN_API_URL`）发送无标记工作区截图与指令/转写，用于意图路由、`bbox` 定位、风险评估与结果核验。默认托管接口无需 API Key。 |
 | OpenAI / Gemini Vision / Anthropic / OpenRouter / NVIDIA NIM / 自定义视觉服务 | 向所选服务端点（Gemini Vision 为 `generativelanguage.googleapis.com`）发送所选屏幕或选区截图、指令、转写片段与近期操作。语音留在本机。 |
 | DeepSeek 视觉（`deepseek-flash`） | 同上发往 DeepSeek；若开启提前定位，打开麦克风即发送一张截图。语音留在本机。 |
 | ChatGPT / Codex 账号（`codex app-server`） | 通过本机官方 Codex CLI（隔离 `HOME`）将共享截图和任务上下文发往 Codex 服务并消耗账号额度；只读会话禁用外部工具、MCP、网页搜索与本地历史记录。 |
@@ -98,15 +98,15 @@ Open Skydive 不包含统计埋点、崩溃上报或后台遥测。除非由用�
 | 辅助功能控件元数据（本地读取与单脑模型共享分离） | **允许在本地读取控件（辅助功能）**仅留在本机用于离线 1–48 控件编号与本地工作流。**共享可见控件信息（辅助功能）**需按会话单独开启（默认关闭，重启或切换范围/模型/连接时清除，`SKYDIVE_AX_TREE=0` 可禁用），在**单脑**视觉模式（含流式）下跨 macOS AX、Windows UIA 与 Linux AT-SPI（物理 Windows/Linux 真机验证待实测）附带过滤后的控件名称、父级上下文、角色、状态与归一化几何信息；AX 元数据会过滤输入值，但截图中仍可能包含可见文字，共享前请将敏感窗口排除在选区外。 |
 | Windows 输入恢复 | 逐次授权后，Windows UI 自动化接口在本机比对焦点输入框与已批准的文字。核验模块返回状态或匹配长度。共享画面中仍可能包含可见文字。 |
 | DeepSeek Flash 文本模式（`deepseek-v4.1-flash`） | 发送指令、近期历史及本地 Tesseract OCR 识别的文字与坐标（或画布控件）；可选任务核验通过 `SKYDIVE_GOAL_DECIDER` 配置（默认关闭）。 |
-| 应用级隐私规则（允许 / 仅观察 / 排除） | 规则仅存于本机应用数据。被排除的应用窗口会自动遮挡像素并阻断辅助功能、OCR、选中文本、实时语音与 MCP 桥接；若无法可靠核验可见窗口，共享会自动暂停。 |
+| 应用级隐私规则（允许 / 仅观察 / 排除） | 规则仅存于本机应用数据。被排除的应用窗口会自动遮挡像素并阻断辅助功能、OCR、选中文本与实时语音。若无法可靠核验可见窗口，共享会自动暂停。 |
 | 本机文档工具（Excel / Word / PPT / PDF）与日历草稿 | 可选独立 Python 环境在本机运行（`~/.cache/open-skydive/document-runtime`），子进程自动剥离 API 密钥；源文件只读，修改经预览确认后另存副本。日历解析与 `.ics` 导出均在本机完成，macOS EventKit 仅在确认后写入。 |
-| 私有本机 MCP 桥（v0.6.6+） | 默认使用当前用户私有的 Unix 域套接字（macOS/Linux）或命名管道（Windows），带会话过期机制且零 TCP 监听端口；仅在外部 MCP 客户端主动发给其模型时传出工具结果。 |
+| 独立 MCP 服务（v0.7.0） | 截屏可能包含整个屏幕，不受桌面应用排除规则和选区限制。`skydive_observe` 将图片和可选的 OCR 结果返回给客户端。`skydive_locate`、`skydive_decide` 和 `skydive_verify` 将提示词和使用的图片发往 `VALEN_API_URL`（默认使用托管服务）。 |
 
-文本请求失败绝不会自动回退到截图模式。隐藏到系统托盘会立即停止收音、抓屏、播报、实时语音和桌面桥接访问。展开任务摘要可查看耗时、动作数与 Token 用量；**重置记忆** 清理近期对话记录，**清除连接** 移除已保存密钥并恢复启动配置。
+文本请求失败绝不会自动回退到截图模式。将应用隐藏到系统托盘不会停止独立运行的 MCP 服务。展开任务摘要可查看耗时、动作数与 Token 用量；**重置记忆** 清理近期对话记录，**清除连接** 移除已保存密钥并恢复启动配置。
 
 ## 接入 Coding Agent（MCP）
 
-Open Skydive 内置零依赖 stdio MCP 服务（`desktop/mcp.mjs`），提供 `--status`、`--print-config` 与按需开启的本机桥接自动发现（`bridge.json`），支持 **Claude Code**、**Codex**、**Cursor** 和 **OpenCode**。完整配置与权限边界见[接入 Coding Agent（MCP）](/open-skydive/start/mcp/)。
+v0.7.0 已移除桌面桥和自动发现功能。可在源码目录下运行 `node desktop/mcp.mjs --status` 查看截屏权限。只想分享局部时，请通过 `image_path` 传入裁剪好的图片。完整配置与权限边界见[接入 Coding Agent（MCP）](/open-skydive/start/mcp/)。
 
 ## 从源码运行 {#run-from-source}
 
@@ -123,7 +123,7 @@ npm start
 常用命令：
 
 - `node tools/doctor.mjs --json`（或 `npm run doctor`）— 只读检查 Node、Electron、语音包、离线播报、Tesseract OCR、显示后端与已配置服务商，不截屏也不输出密钥（macOS 实时系统权限请在应用内的 **环境与权限自检** 中查看）
-- `node desktop/mcp.mjs --status` / `node desktop/mcp.mjs --print-config claude` — 检查 MCP 桥接状态并生成客户端配置片段（`npm run mcp` 启动 stdio 服务）
+- `node desktop/mcp.mjs --status` / `node desktop/mcp.mjs --print-config claude` — 检查 MCP 权限并生成客户端配置片段（`npm run mcp` 启动 stdio 服务）
 - `npm run demo` — 在本地启动浏览器练习画布
 - `npm run build:demo` — 生成 `out/open-skydive.html`（加 `-- --docs` 同步刷新 `docs/field-guide.html` 与 `docs/field-guide-zh.html`）
 - `npm run voice:install` — 下载并校验本地中英文语音包
