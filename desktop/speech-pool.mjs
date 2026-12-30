@@ -105,7 +105,7 @@ export class SpeechPool {
         run.onUnrecognized?.(data.onsetId)
       } else {
         if (data.final) {
-          if (run.suppressNoise && isNoiseTranscript(data.text)) {
+          if (run.suppressNoise && isNoiseTranscript(data.text, run.language)) {
             run.suppressedNoise++
             run.onSuppressed?.({ reason: 'noise-tail', text: data.text, onsetId: data.onsetId })
             return

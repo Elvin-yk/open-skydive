@@ -29,13 +29,15 @@ export function normalizeFinalKey(text) {
     .toLowerCase()
 }
 
-export function isNoiseTranscript(text) {
+export function isNoiseTranscript(text, language = '') {
   if (typeof text !== 'string') return true
   const cleaned = text.normalize('NFC').replace(/\uFFFD/g, '').replace(/\s+/g, ' ').trim()
   if (!cleaned) return true
   if (PUNCT_ONLY_RE.test(cleaned) || BRACKETED_NOISE_RE.test(cleaned)) return true
   const bare = cleaned.replace(/^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu, '').trim()
   if (!bare) return true
+  // Portuguese “um” is a number/article, not an English hesitation.
+  if (/^pt(?:[-_]|$)/i.test(language) && /^um$/i.test(bare)) return false
   return FILLER_NOISE_RE.test(bare)
 }
 
