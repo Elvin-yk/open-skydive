@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { actionFormatError } from '../src/actions.mjs'
 import { buildTrayMenuTemplate } from '../desktop/tray.mjs'
 import { voiceIntent, voiceLabel, voicePreview, cancelled, unfinished } from '../desktop/voice-intent.mjs'
 import { pendingRepair } from '../desktop/speech.mjs'
@@ -36,6 +37,24 @@ async function loadLanguage(searchLang, navLang = 'en-US') {
     restore('navigator', prev.navigator)
   }
 }
+
+test('model compatibility messages explain what to do in the selected language', async () => {
+  for (const [locale, next] of [
+    ['zh-CN', '请尝试其他模型'],
+    ['en', 'Try another model'],
+    ['es-419', 'Prueba otro'],
+    ['pt-BR', 'Tente outro'],
+  ]) {
+    const { t, probeMessage } = await loadLanguage(locale)
+    const setup = probeMessage('actionFormat', 'proxy', 'chat')
+    const task = t(actionFormatError)
+    assert.notEqual(setup, task)
+    for (const message of [setup, task]) {
+      assert.ok(message.includes(next), message)
+      assert.doesNotMatch(message, /actions|json/i)
+    }
+  }
+})
 
 test('numbered control feedback and the last hit-test failure keep the UI language and reason', async () => {
   const feedback = '已标出 2 个控件编号，请说“点击编号 1”或“圈出编号 1”'

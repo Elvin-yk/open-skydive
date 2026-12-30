@@ -1,4 +1,4 @@
-import { axTarget, delay, isMetadataAction, modelAction, visibleOnly } from '../src/actions.mjs'
+import { actionFormatError, axTarget, delay, isMetadataAction, modelAction, parseResult, visibleOnly } from '../src/actions.mjs'
 
 export class StreamError extends Error {
   constructor(message = '模型流式响应无效', options = {}) {
@@ -51,15 +51,15 @@ function candidates(signal, notify, controls, ax, mapCanvas) {
           depth++
           if (depth !== 2) continue
           const prefix = text.slice(end, i)
-          if (objects >= 8) invalid()
+          if (objects >= 8) throw new StreamError('每次必须返回 1 到 8 个动作')
           if (objects) {
-            if (!/^\s*,\s*$/.test(prefix)) invalid()
+            if (!/^\s*,\s*$/.test(prefix)) throw new StreamError(actionFormatError)
           } else if (openPlain.test(prefix)) {
             fenced = false
           } else if (openFenced.test(prefix)) {
             fenced = true
           } else {
-            invalid()
+            throw new StreamError(actionFormatError)
           }
           objects++
           start = i
@@ -72,10 +72,10 @@ function candidates(signal, notify, controls, ax, mapCanvas) {
         try {
           raw = JSON.parse(text.slice(start, end))
         } catch {
-          invalid()
+          throw new StreamError(actionFormatError)
         }
         if (isMetadataAction(raw)) continue
-        if (finished) invalid()
+        if (finished) throw new StreamError('结束动作必须排在最后')
         let candidate
         try {
           candidate = modelAction(raw, controls, ax, mapCanvas)
@@ -88,7 +88,7 @@ function candidates(signal, notify, controls, ax, mapCanvas) {
           const { review, expectedEffect, messageReview, note, ...input } = candidate
           const axRef = candidate[axTarget]
           const key = JSON.stringify(axRef ? { ...input, axId: axRef.id } : input)
-          if (inputs.has(key)) invalid()
+          if (inputs.has(key)) throw new StreamError(actionFormatError)
           inputs.add(key)
         }
         finished = candidate.name === 'done'
@@ -98,11 +98,21 @@ function candidates(signal, notify, controls, ax, mapCanvas) {
       }
     },
     complete() {
+      if (depth > 0 || quoted || !text.trim()) invalid()
       const tail = text.slice(end).trimEnd()
-      if (!count || (fenced && !tail.endsWith('```')) || !closePlain.test(fenced ? tail.slice(0, -3) : tail)) invalid()
+      if (!count || (fenced && !tail.endsWith('```')) || !closePlain.test(fenced ? tail.slice(0, -3) : tail)) {
+        throw new StreamError(actionFormatError)
+      }
       return text
     },
   }
+}
+
+// Exercise the same stream and final checks without previewing or executing any action.
+export function parseProbePlan(text, signal) {
+  const plan = candidates(signal, () => {})
+  plan.append(text)
+  return parseResult(plan.complete())
 }
 
 // A numbered control is a single flat object, never free-form coordinates.

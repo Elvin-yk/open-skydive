@@ -27,7 +27,7 @@ Built-in offline speech, local app/site launches, scrolling, `1–48` control nu
 - **Custom third-party gateways** · Choose **Chat Completions** (`/v1/chat/completions`), **Responses** (`/v1/responses`), or **Anthropic Messages** (`/v1/messages`), then enter your base URL, model ID, and credential (HTTPS required for non-private hosts; loopback endpoints allow blank keys).
 - **Keyless CLI account sign-in** · Switch to **CLI Account Sign-in** to reuse an existing local login from **Codex CLI**, **Claude Code**, **Antigravity CLI**, or **OpenCode** without entering an API key. Planning sessions run read-only with external CLI tool execution blocked.
 
-**What "Test connection" sends.** Clicking **Test connection** sends a built-in synthetic blue-square test image and fixed prompt to verify vision input and structured output—it never captures your desktop. In a source checkout, you can also copy [`.env.example`](../.env.example) to `.env` for launch defaults (an active saved in-app connection takes precedence).
+**What "Test connection" sends.** Vision tests use a built-in image of a blue square and a fixed prompt. For custom Chat Completions endpoints, it also checks whether the model can give instructions the app understands. If the test reports that desktop control may be unsupported, try another model. The test never captures your desktop or executes actions. In a source checkout, you can also copy [`.env.example`](../.env.example) to `.env` for launch defaults (an active saved in-app connection takes precedence).
 
 ### Step 3 · Summon the Spotlight bar & choose your scope
 

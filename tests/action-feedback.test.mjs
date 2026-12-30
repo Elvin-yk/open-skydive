@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setImmediate as flush, setTimeout as delay } from 'node:timers/promises'
 import { Session, defaults } from '../src/session.mjs'
-import { createAxContext, modelAction } from '../src/actions.mjs'
+import { actionFormatError, createAxContext, modelAction } from '../src/actions.mjs'
 
 const click = { name: 'click', x: 362, y: 167 }
 const done = { name: 'done', text: 'ok' }
@@ -266,7 +266,7 @@ for (const mode of ['match', 'swap-id', 'swap-frame', 'degrade-coords', 'bad-tai
     } else if (mode === 'degrade-coords') {
       firstStream.tail.resolve([{ name: 'click', x: 362, y: 167 }])
     } else if (mode === 'bad-tail') {
-      firstStream.tail.reject(Error('模型没有返回有效的 JSON 动作，已停止'))
+      firstStream.tail.reject(Error(actionFormatError))
     }
 
     await run

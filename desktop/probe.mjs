@@ -1,3 +1,5 @@
+import { parseProbePlan } from './action-stream.mjs'
+import { plannerInstructions, requestText } from './vision.mjs'
 import { draftConfig } from './setup.mjs'
 import { selectModel } from './config.mjs'
 import { ANTHROPIC_URL } from './anthropic.mjs'
@@ -17,6 +19,23 @@ const testImageData =
 export const testImage = 'data:image/png;base64,' + testImageData
 
 const imagePrompt = 'What color is the square? Reply in JSON as {"color":"one lowercase English word"}.'
+
+const probeTask = {
+  config: {},
+  goal: 'What color is the square? Return only one done action with the color as one lowercase English word in text.',
+  history: [],
+  rounds: 1,
+}
+
+function planResult(text, signal) {
+  try {
+    const actions = parseProbePlan(text, signal)
+    if (actions.length !== 1 || actions[0].name !== 'done') return 'actionFormat'
+    return actions[0].text === 'blue' ? 'vision' : 'invalid'
+  } catch {
+    return 'actionFormat'
+  }
+}
 
 function imageResult(text) {
   if (typeof text !== 'string' || !text.trim()) return 'invalid'
@@ -88,6 +107,7 @@ async function checkConnection(config, signal, send, { openai, gemini, customCha
   const anthropic = Boolean(customAnthropic || config.anthropicKey)
   const chatApi = !!config.chatUrl
   const visionChat = customChat || localChat
+  const checkPlan = customChat && config.provider === 'proxy'
   const { model, textOnly } = deepseek
     ? selectModel(config, 'deepseek')
     : isGemini
@@ -181,10 +201,11 @@ async function checkConnection(config, signal, send, { openai, gemini, customCha
           ? { reasoning_effort: 'none' }
           : {}),
       messages: [
+        ...(checkPlan ? [{ role: 'system', content: plannerInstructions(probeTask) }] : []),
         {
           role: 'user',
           content: [
-            { type: 'text', text: imagePrompt },
+            { type: 'text', text: checkPlan ? requestText(probeTask) : imagePrompt },
             { type: 'image_url', image_url: { url: testImage, detail: 'auto' } },
           ],
         },
@@ -315,6 +336,7 @@ async function checkConnection(config, signal, send, { openai, gemini, customCha
     nonempty(chatText)
   if (visionChat) {
     if (!completedChat || choice?.message?.refusal) return 'invalid'
+    if (checkPlan) return planResult(chatText, signal)
     const verdict = imageResult(chatText.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''))
     return localChat && verdict === 'invalid' ? 'notVision' : verdict
   }

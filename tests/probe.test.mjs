@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { probeConnection } from '../desktop/probe.mjs'
+import { probeConnection, testImage } from '../desktop/probe.mjs'
+import { plannerInstructions } from '../desktop/vision.mjs'
 
 const draft = {
   provider: 'proxy',
@@ -18,43 +19,45 @@ const response = {
 }
 const chat = { choices: [{ message: { content: 'OK' }, finish_reason: 'stop' }] }
 
+const bluePlan = '{"actions":[{"name":"done","text":"blue"}]}'
+
 test('a keyless loopback probe sends the built-in image without authorization', async () => {
   const input = { ...draft, baseUrl: 'http://127.0.0.2:8080/v1', protocol: 'chat', token: '' }
   const send = async (url, init) => {
     assert.equal(url.href, input.baseUrl + '/chat/completions')
     assert.equal(new Headers(init.headers).has('Authorization'), false)
     assert.equal(init.redirect, 'error')
-    assert.match(JSON.parse(init.body).messages[0].content[1].image_url.url, /^data:image\/png;base64,/)
-    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: '{"color":"blue"}' } }] })
+    assert.match(JSON.parse(init.body).messages[1].content[1].image_url.url, /^data:image\/png;base64,/)
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: bluePlan } }] })
   }
   assert.equal(await probeConnection(input, { send }), 'vision')
 })
 
-test('a custom Chat Completions connection uses a built-in vision probe', async () => {
+test('a custom Chat Completions connection checks vision and actions in the same request', async () => {
   const input = { ...draft, protocol: 'chat', model: 'deepseek-v4.1-flash-1017' }
   const send = async (url, init) => {
     assert.equal(url.href, 'https://service.invalid/custom/v1/chat/completions')
     assert.equal(init.headers.Authorization, 'Bearer ' + draft.token)
     assert.equal(init.redirect, 'error')
-    assert.doesNotMatch(init.body, /private|secret|another-model/)
+    assert.doesNotMatch(init.body, /private|mock-new-secret|another-model/)
     const body = JSON.parse(init.body)
     assert.equal(body.model, input.model)
     assert.deepEqual(body.thinking, { type: 'disabled' })
     assert.equal(body.reasoning_effort, 'none')
-    assert.match(body.messages[0].content[1].image_url.url, /^data:image\/png;base64,/)
+    assert.match(body.messages[1].content[1].image_url.url, /^data:image\/png;base64,/)
     return Response.json({
-      choices: [{ finish_reason: 'stop', message: { content: '{"color":"blue"}' } }],
+      choices: [{ finish_reason: 'stop', message: { content: bluePlan } }],
     })
   }
   assert.equal(await probeConnection(input, { send }), 'vision')
-  assert.equal(await probeConnection(input, { send: async () => Response.json(chat) }), 'invalid')
+  assert.equal(await probeConnection(input, { send: async () => Response.json(chat) }), 'actionFormat')
 
   // Fallback once without thinking/reasoning_effort if a custom DeepSeek gateway rejects them with 400/422.
   const bodies = []
   const fallbackSend = async (_url, init) => {
     bodies.push(JSON.parse(init.body))
     if (bodies.length === 1) return Response.json({ error: { message: 'unknown parameter' } }, { status: 400 })
-    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: '{"color":"blue"}' } }] })
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: bluePlan } }] })
   }
   assert.equal(await probeConnection(input, { send: fallbackSend }), 'vision')
   assert.equal(bodies.length, 2)
@@ -69,14 +72,42 @@ test('a custom Chat Completions connection uses a built-in vision probe', async 
       {
         send: async (_url, init) => {
           qwenBody = JSON.parse(init.body)
-          return Response.json({ choices: [{ finish_reason: 'stop', message: { content: '{"color":"blue"}' } }] })
+          return Response.json({ choices: [{ finish_reason: 'stop', message: { content: bluePlan } }] })
         },
       },
     ),
     'vision',
   )
+  assert.deepEqual(qwenBody.messages[0], { role: 'system', content: plannerInstructions({ config: {} }) })
+  assert.match(qwenBody.messages[0].content, /"actions":\[\{"name":"done","text":"short answer"\}\]/)
+  assert.equal(qwenBody.messages[1].content[1].image_url.url, testImage)
+  assert.match(JSON.parse(qwenBody.messages[1].content[0].text).currentRequest, /color.*square/)
   assert.equal(qwenBody.thinking, undefined)
   assert.equal(qwenBody.reasoning_effort, undefined)
+})
+
+test('#572 custom chat probe rejects bare actions and malformed plans without executing them', async () => {
+  const input = { ...draft, protocol: 'chat', model: 'gui-plus' }
+  for (const [content, expected] of [
+    ['{"name":"answer","text":"图里有一只狗。"}', 'actionFormat'],
+    ['{"name":"click","x":428,"y":530}', 'actionFormat'],
+    ['{"name":"done","text":"blue"}', 'actionFormat'],
+    ['{"color":"blue"}', 'actionFormat'],
+    ['{"actions":[{"name":"click","x":428,"y":530},{"name":"done","text":"blue"}]}', 'actionFormat'],
+    ['{"actions":[{"name":"answer","text":"blue"}]}', 'actionFormat'],
+    ['{"actions":[],"actions":[{"name":"done","text":"blue"}]}', 'actionFormat'],
+    [bluePlan.slice(0, -1) + ',"extra":true}', 'actionFormat'],
+    [bluePlan.replace('blue', 'red'), 'invalid'],
+    ['```json\n' + bluePlan + '\n```', 'vision'],
+  ]) {
+    let calls = 0
+    const send = async () => {
+      calls++
+      return Response.json({ choices: [{ finish_reason: 'stop', message: { content } }] })
+    }
+    assert.equal(await probeConnection(input, { send }), expected, content)
+    assert.equal(calls, 1)
+  }
 })
 
 test('a text-only proxy probe uses only the selected model, fixed text and draft credentials', async () => {
