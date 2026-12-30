@@ -49,6 +49,8 @@ Switch collaboration modes anytime directly on the Spotlight bar:
 | **Confirm Each Step** | Pauses for explicit confirmation before every real click, drag, text entry, and key press. |
 | **Guide Only** | Draws visual target highlights on the transparent overlay without moving your mouse or sending keystrokes. |
 
+On Windows 10 version 2004 and later, the pending target marker can stay visible while Open Skydive checks the screen locally. If capture protection is unavailable, the marker may briefly disappear during each check.
+
 **Hard safety floor across all modes.** Payments, deletions, publishing, system permission prompts, terminal commands, dangerous shortcuts, and sensitive/password fields always pause for your explicit approval—even in **Auto-run** or during workflow replay.
 
 <a id="recovery"></a>

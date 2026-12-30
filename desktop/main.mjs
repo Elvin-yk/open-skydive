@@ -1,5 +1,5 @@
 /**
- * [INPUT]: 接收 Electron 界面请求及 Control 焦点采样。
+ * [INPUT]: 接收 Electron 界面请求、Control 焦点采样与审批期间的本地画面检查。
  * [OUTPUT]: 连接单行 Spotlight 悬浮栏、桌面执行、模型与语音安装、快捷键、托盘和自动更新。
  * [POS]: Electron 主进程协调层。
  * [PROTOCOL]: Update this header on change, then check AGENTS.md
@@ -308,10 +308,10 @@ function request(op, value, signal) {
   })
 }
 
-async function captureMaskedWithMeta(signal, compact = false) {
+async function captureMaskedWithMeta(signal, compact = false, guard = overlayCaptureGuard) {
   control.assertDisplay()
   return await snapshotWithMeta(electron, control, win, session.config.region, signal, compact, {
-    overlay: overlayCaptureGuard,
+    overlay: guard,
   })
 }
 
@@ -766,6 +766,11 @@ const host = {
       baseline,
       evidence: (sample) => (sample === frame ? baseline : visualEvidence(electron.nativeImage, sample)),
       read: (signal) => image(signal, compact),
+      poll: async (signal) => {
+        if (!control || !session.approval) return image(signal, compact)
+        const guard = overlayCaptureGuard.forApprovalPoll(overlay)
+        return (await captureMaskedWithMeta(signal, compact, guard)).frame
+      },
     })
   },
   discardPlan(task) {

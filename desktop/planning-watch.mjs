@@ -120,6 +120,7 @@ export async function verifyBatchStep({
 export function watchPlanning({
   signal,
   read,
+  poll = read,
   focus,
   initialFocus,
   baseline,
@@ -151,13 +152,15 @@ export function watchPlanning({
   }
   function schedule() {
     if (active.aborted) return
-    timer = setTimeout(sample, intervalMs)
+    // Only periodic observations may use a protected preview. Explicit
+    // checks and batch verification always acquire a clean frame via read.
+    timer = setTimeout(() => sample(poll), intervalMs)
     timer.unref?.()
   }
-  async function inspect() {
+  async function inspect(acquire) {
     if (active.aborted) return
     if (initialFocus !== focus()) return stale('focus')
-    const frame = await read(active)
+    const frame = await acquire(active)
     if (active.aborted) return
     if (initialFocus !== focus()) return stale('focus')
     if (frame == null) return stale('capture')
@@ -191,13 +194,13 @@ export function watchPlanning({
     )
       return stale('target')
   }
-  function sample() {
+  function sample(acquire = read) {
     if (active.aborted) return
     if (flight) return flight
     clearTimeout(timer)
     timeout = setTimeout(() => stale('capture_timeout'), captureTimeoutMs)
     timeout.unref?.()
-    flight = untilAbort(inspect(), active)
+    flight = untilAbort(inspect(acquire), active)
       .catch(() => stale('capture'))
       .finally(() => {
         clearTimeout(timeout)

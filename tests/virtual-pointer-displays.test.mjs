@@ -348,6 +348,52 @@ test('Anti-jitter takeover strategy: default allows planning movement, moveTakeo
   assert.equal(isSyntheticMove(synth, { x: 500, y: 500 }, 1150), false)
 })
 
+test('protected Windows approval polls keep the marker visible without exposing other captures', async () => {
+  const events = []
+  const guard = createOverlayCaptureGuard({
+    isAlive: () => true,
+    hideWindow: () => events.push('hide'),
+    restoreWindow: () => events.push('show'),
+    settleMs: 0,
+  })
+  const win = { isContentProtected: () => true }
+  const poll = () => guard.forApprovalPoll(win, 'win32', 19041)
+  guard.noteMark({ name: 'mark', preview: true })
+  guard.noteMark({ name: 'pointer', state: 'aim', preview: true })
+  for (let i = 0; i < 3; i++) {
+    await withOverlayHidden(poll(), () => {
+      assert.equal(guard.unguarded(), true) // queue new marks until the read finishes
+      events.push('poll')
+    })
+  }
+  assert.equal(guard.unguarded(), false)
+  assert.deepEqual(events, ['poll', 'poll', 'poll'])
+  await withOverlayHidden(guard, async () => {
+    events.push('check')
+    assert.equal(poll(), guard) // join a concurrent hide instead of racing its restore
+  })
+  assert.deepEqual(events.slice(3), ['hide', 'check', 'show'])
+  await assert.rejects(withOverlayHidden(poll(), () => Promise.reject(Error('capture failed'))), /capture failed/)
+  assert.equal(guard.unguarded(), false)
+})
+
+test('approval polls retain the normal guard without Windows capture exclusion or with other ink', () => {
+  const guard = createOverlayCaptureGuard({ isAlive: () => true })
+  const win = { isContentProtected: () => true }
+  const poll = () => guard.forApprovalPoll(win, 'win32', 22631)
+  assert.equal(poll(), guard)
+  guard.noteMark({ name: 'mark', preview: true })
+  assert.equal(guard.forApprovalPoll(win, 'darwin', 22631), guard)
+  assert.equal(guard.forApprovalPoll(win, 'win32', 18363), guard)
+  assert.equal(guard.forApprovalPoll({}, 'win32', 22631), guard)
+  assert.equal(guard.forApprovalPoll({ isContentProtected: () => false }, 'win32', 22631), guard)
+  guard.noteMark({ name: 'controlNumbers', items: [{}] })
+  assert.equal(poll(), guard)
+  guard.noteMark({ name: 'clearControlNumbers' })
+  guard.noteMark({ name: 'mark' })
+  assert.equal(poll(), guard)
+})
+
 test('Overlay capture guard hides visible overlay before desktopCapturer so screenshots and visualEvidence contain zero overlay pollution', async () => {
   const display = {
     id: 1,

@@ -55,6 +55,47 @@ test('noise at the edge is ignored, but a new dialog, target occlusion, missing 
   }
 })
 
+test('a preview poll still invalidates a pending approval when a dialog appears', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const reasons = []
+  const watcher = watchPlanning({
+    ...stable,
+    action: () => undefined, // the preview covers the target
+    poll: () => picture('modal'),
+    read: () => base,
+    invalidate: (reason) => reasons.push(reason),
+  })
+  t.mock.timers.tick(stable.intervalMs)
+  await watcher.check()
+  assert.deepEqual(reasons, ['body'])
+})
+
+test('a local preview poll never substitutes for the clean final check or batch verification', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const reads = []
+  const frame = Promise.withResolvers()
+  const watcher = watchPlanning({
+    ...stable,
+    poll: () => {
+      reads.push('poll')
+      return frame.promise
+    },
+    read: () => {
+      reads.push('clean')
+      return base
+    },
+    invalidate: assert.fail,
+  })
+  t.after(() => watcher.stop())
+  t.mock.timers.tick(stable.intervalMs)
+  assert.deepEqual(reads, ['poll'])
+  const final = watcher.check()
+  frame.resolve(base)
+  await final
+  assert.equal((await watcher.verifyBatch(click)).ok, true)
+  assert.deepEqual(reads, ['poll', 'clean', 'clean'])
+})
+
 test('the final check acquires after an earlier in-flight sample and evaluates the newly known target', async () => {
   let target,
     calls = 0,

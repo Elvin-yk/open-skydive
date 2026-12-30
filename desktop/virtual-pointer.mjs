@@ -1,5 +1,6 @@
 // Pure helpers for display binding, virtual-pointer overlay capture hygiene,
 // synthetic-event matching, and optical micro-jitter takeover filtering.
+import { release } from 'node:os'
 import { untilAbort } from '../src/planning-turn.mjs'
 import { classifyYieldInput } from '../src/yield-policy.mjs'
 
@@ -372,20 +373,31 @@ export function createOverlayCaptureGuard({
     }
   }
 
-  return {
+  const exposure = {
+    beginExposed: () => exposed++,
+    endExposed() {
+      if (--exposed === 0) onExposureEnd?.()
+    },
+  }
+  const guard = {
+    ...exposure,
     noteMark,
     hideForCapture,
     restoreAfterCapture,
     reset,
     status,
-    beginExposed: () => exposed++,
-    endExposed() {
-      if (--exposed === 0) onExposureEnd?.()
+    forApprovalPoll(window, platform = process.platform, build = Number(release().split('.')[2])) {
+      // WDA_EXCLUDEFROMCAPTURE excludes the window starting with Windows 10 2004.
+      // Keep queuing new marks while reading, even when the preview can stay up.
+      if (!preview || hidden || annotations || controlNumbersVisible) return guard
+      if (platform === 'win32' && build >= 19041 && isAlive?.() && window?.isContentProtected?.()) return exposure
+      return guard
     },
     // A capture that found nothing to hide is running: new text would end up in it.
     unguarded: () => exposed > 0,
     [OVERLAY_GUARD_EPOCH]: () => epoch,
   }
+  return guard
 }
 
 // Hide any visible overlay pixels around screenshot capture and restore cleanly
