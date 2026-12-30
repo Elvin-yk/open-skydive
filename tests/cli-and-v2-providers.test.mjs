@@ -575,7 +575,7 @@ test('v2 Model Connection UI renders 11 provider cards, inline proxy protocols, 
 
     await page.goto(`${origin}/ui/index.html?lang=${locale}`)
     await page.waitForSelector('body[data-ready=yes]')
-    await page.locator('#welcomeDesktop').click()
+    await page.locator('#wizStepTab2').click()
 
     assert.equal(await page.locator('#launchPersist').isChecked(), true)
     assert.equal(await page.locator('#launchStart').isHidden(), true)

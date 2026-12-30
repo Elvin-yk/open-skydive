@@ -113,14 +113,16 @@ try {
     await $('wizRecheckPerm').click()
     await p.waitForFunction(() => document.getElementById('wizAccBtn')?.dataset.ready === 'yes')
     assert.equal(await $('wizScreenBtn').getAttribute('data-ready'), 'yes')
-    await $('welcomeDesktop').click()
+    assert(await $('workflowsBtn').isHidden())
+    assert(await $('launchSettings').isHidden())
+    await $('wizStepTab2').click()
     assert.equal(await $('wizStepTab2').getAttribute('aria-current'), 'step')
   }
   if ((await boot()).standby) await $('launchBack').click()
   if (!mac) {
     assert(await $('welcome').isVisible())
     assert(await $('launchKey').isHidden())
-    await $('welcomeDesktop').click()
+    await $('wizStepTab2').click()
   }
   for (const id of ['launchApiKey', 'launchCodex'])
     assert(await $(id).isVisible())
@@ -262,19 +264,25 @@ try {
     await $('launchOpenAI').click()
     assert(await $('launchTestResult').isHidden())
     assert.equal(await $('launchKey').inputValue(), '')
-    await $('launchSettings').click()
-    assert.equal(await $('provider').inputValue(), 'openai')
-    assert.equal(await $('modelId').inputValue(), 'gpt-6.1-terra')
-    assert.equal(await $('modelId').isEditable(), false)
-    assert(await $('createProviderKey').isVisible())
-    assert.equal(await $('apiKey').getAttribute('type'), 'password')
-    await $('closeSettings').click()
+    assert(await $('launchSettings').isHidden())
+    assert(await $('workflowsBtn').isHidden())
   }
   // Keep the real pointer stationary. A simulated mouse can snap back to
   // the OS pointer and correctly trigger takeover mid-command on macOS.
   await p.bringToFront()
   const before = await boot()
   await p.evaluate(() => window.__openDockForTest())
+  await $('config').click()
+  await $('tabModels').click()
+  if (!(await $('modelHelp').evaluate((node) => node.open))) {
+    await $('modelHelp').locator('summary').click()
+  }
+  assert.equal(await $('provider').inputValue(), 'openai')
+  assert.equal(await $('modelId').inputValue(), 'gpt-6.1-terra')
+  assert.equal(await $('modelId').isEditable(), false)
+  assert(await $('createProviderKey').isVisible())
+  assert.equal(await $('apiKey').getAttribute('type'), 'password')
+  await $('closeSettings').click()
   if (!(await $('panelToolsMenu').evaluate((d) => d.open))) {
     await $('panelToolsMenu').locator('summary').click()
   }
@@ -647,8 +655,8 @@ try {
   }
   await $('tabGeneral').click()
   await $('reopenLaunch').click()
-  await $('welcomeDesktop').click()
-  // Test inline Custom Endpoint panel: changing endpoint clears key immediately, and Settings opens proxy.
+  await $('wizStepTab2').click()
+  // Test inline Custom Endpoint panel: changing endpoint clears key immediately.
   await $('launchCustom').click()
   assert(await $('launchCredentials').isVisible())
   assert(await $('launchBaseUrl').evaluate((node) => node === document.activeElement))
@@ -672,22 +680,11 @@ try {
   assert.equal(await $('launchBaseUrl').inputValue(), 'https://integrate.api.nvidia.com/v1/chat/completions')
   await $('launchCustom').click()
   assert.equal(await $('launchKey').inputValue(), '')
-  // The keyless trial can open from Step 1 and return to connection setup.
-  await $('wizStepTab1').click()
-  await $('welcomeTrial').click()
-  await $('launchTrial').waitFor()
-  await $('trialConnectModel').click()
-  await $('launchDesktop').waitFor()
-  await $('launchCustom').click()
-  await $('launchSettings').click()
-  assert.equal(await $('provider').inputValue(), 'proxy')
-  await $('apiProtocol').selectOption('chat')
-  assert.match(await $('testNote').innerText(), /兼容性测试|test request/)
-  assert(await $('secondModel').isHidden())
-  await $('baseUrl').fill('https://example.invalid/vision')
-  await $('settingsPresetPills').getByText('Custom').click()
-  await $('modelId').fill('deepseek-v4.1-flash-1017')
-  await $('apiKey').fill(demo)
+  assert.match(await $('launchTestNote').innerText(), /兼容性测试|test request/)
+  await $('launchBaseUrl').fill('https://example.invalid/vision/v1/chat/completions')
+  await $('launchPresets').getByText('Custom').click()
+  await $('launchModelId').fill('deepseek-v4.1-flash-1017')
+  await $('launchKey').fill(demo)
   await app.evaluate(() => {
     globalThis.testOriginalFetch = globalThis.fetch
     globalThis.fetch = async (url, init) => {
@@ -703,23 +700,24 @@ try {
     }
   })
   try {
-    await $('testConnection').click()
-    await p.waitForFunction(() => !document.querySelector('#testConnection').disabled)
-    assert.match(await $('testResult').innerText(), /图片测试通过|Image test passed/)
+    await $('launchTest').click()
+    await p.waitForFunction(() => !document.querySelector('#launchTest').disabled)
+    assert.match(await $('launchTestResult').innerText(), /图片测试通过|Image test passed/)
   } finally {
     await app.evaluate(() => {
       globalThis.fetch = globalThis.testOriginalFetch
       delete globalThis.testOriginalFetch
     })
   }
-  if (await $('persist').isChecked()) await $('persist').uncheck()
-  await $('saveConnection').click()
-  await p.waitForFunction(() => document.getElementById('mode').value === 'chat')
+  if (await $('launchPersist').isChecked()) await $('launchPersist').uncheck()
+  await $('launchSaveApiKey').click()
+  await $('wizardStep3').waitFor()
+  assert.equal(await $('wizFinishDesktop').isEnabled(), true)
   const custom = await boot()
   assert.equal(custom.defaultVisionSlot, 'chat')
   assert.equal(custom.settings.desktop, false)
   assert(!JSON.stringify(custom).includes(demo))
-  await $('closeSettings').click()
+  await $('wizStepTab2').click()
   // When already connected, clicking Switch connection enters switch mode; cancelling keeps original connection intact.
   assert(await $('launchConnected').isVisible())
   await $('launchSwitchConnection').click()
@@ -778,7 +776,7 @@ try {
   const cloud = await app.firstWindow()
   await cloud.waitForSelector('body[data-ready=yes]')
   if (mac) {
-    if (await cloud.locator('#welcomeDesktop').isVisible()) await cloud.locator('#welcomeDesktop').click()
+    if (await cloud.locator('#welcome').isVisible()) await cloud.locator('#wizStepTab2').click()
   } else {
     await cloud.waitForSelector('body.standby[data-ready=yes] #quickCommand')
   }
@@ -786,9 +784,17 @@ try {
   assert.equal(bootState.defaultVisionSlot, 'chat')
   assert(!JSON.stringify(bootState).includes('AIzaMisplacedFixture'))
   assert.match(await cloud.locator('#launchDisclosure').getAttribute('title'), /Ollama Cloud/)
-  await cloud.locator('#launchSettings').click()
-  await cloud.locator('#settings').waitFor()
-  await cloud.locator('#tabModels').click()
+  if (mac) {
+    await cloud.evaluate(() => window.__openDockForTest())
+    await cloud.locator('#config').click()
+    await cloud.locator('#settings').waitFor()
+    await cloud.locator('#tabModels').click()
+    await cloud.locator('#mode').selectOption('chat')
+  } else {
+    await cloud.locator('#launchSettings').click()
+    await cloud.locator('#settings').waitFor()
+    await cloud.locator('#tabModels').click()
+  }
   assert.match(await cloud.locator('#notice').innerText(), /Ollama Cloud/)
   if (process.platform === 'linux') {
     // The basic backend above verifies the unavailable path. Simulate only the

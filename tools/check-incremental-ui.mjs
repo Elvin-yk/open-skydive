@@ -541,34 +541,6 @@ export async function checkIncrementalUI(browser, origin, lang) {
             })
           }
         }
-        if (op === 'trialRunScroll') {
-          window.trialScrolls ??= []
-          window.trialScrolls.push(data)
-          if (window.mockTrialScrollMode === 'outside') {
-            throw Error('目标窗口已移动到其他显示器或共享区域外，已退出桌面控制，请重新选择屏幕')
-          }
-          if (window.mockTrialScrollMode === 'no_change') {
-            return {
-              ok: false,
-              executed: true,
-              dryRun: false,
-              observedChange: false,
-              reason: 'no_visible_change',
-              message: '未观察到目标窗口发生可见滚动，请确认所选窗口处于可滚动位置后重试',
-            }
-          }
-          if (window.mockTrialScrollMode === 'slow') await new Promise((resolve) => setTimeout(resolve, 180))
-          const scroll = data.undo ? window.trialScrolls.at(-2) : data
-          const dy = scroll.direction === 'up' ? -scroll.distance : scroll.distance
-          return {
-            ok: true,
-            executed: true,
-            dryRun: false,
-            observedChange: true,
-            targetName: 'Browser',
-            dy: data.undo ? -dy : dy,
-          }
-        }
         if (op === 'layout') {
           window.layouts ??= []
           window.layouts.push(data)
@@ -576,7 +548,6 @@ export async function checkIncrementalUI(browser, origin, lang) {
         if (op === 'review') {
           window.reviewed ??= []
           window.reviewed.push(data)
-          window.trialSession?.review(data.id, data.accept)
         }
         if (op === 'mic' && data && typeof data === 'object') {
           if (data.action === 'mute') return window.receive('endMic')
@@ -734,11 +705,12 @@ export async function checkIncrementalUI(browser, origin, lang) {
   const emit = (op, data) => page.evaluate(([op, data]) => window.receive(op, data), [op, data])
   const url = origin + '/ui/index.html?lang=' + lang
   async function desktopOptions() {
-    if (await $('welcomeDesktop').isVisible()) await $('welcomeDesktop').click()
+    if (await $('welcome').isVisible()) await $('wizStepTab2').click()
     if (await $('launchOptions').isVisible() && !(await $('launchOptions').evaluate((el) => el.open))) {
       await $('launchOptions').locator('summary').click()
     }
   }
+  const openSettingsDrawer = () => page.evaluate(() => document.getElementById('config').click())
   async function openVoiceSetup() {
     if (!(await $('launchAudio').isVisible())) {
       await $('wizStepTab3').click()
@@ -773,12 +745,11 @@ export async function checkIncrementalUI(browser, origin, lang) {
     ['macRequestPermission', 'screen'], ['macReauthorize', 'screen'], ['macRequestPermission', 'accessibility'],
   ])
   await screenshot('mac-repair')
-  assert(await $('welcomeDesktop').evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight))
   assert(await $('wizScreenBtn').evaluate((el) => el.getBoundingClientRect().right <= innerWidth))
   assert(await $('wizAccBtn').evaluate((el) => el.getBoundingClientRect().right <= innerWidth))
   await page.evaluate(() => { window.macPermissions = { accessibility: true, screen: true } })
   await $('wizRecheckPerm').click()
-  await $('welcomeDesktop').click()
+  await $('wizStepTab2').click()
   assert.equal(await $('wizStepTab2').getAttribute('aria-current'), 'step')
   await screenshot('mac-connect')
   await $('launchGemini').click()
@@ -796,9 +767,10 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await $('wizardStep3').waitFor()
   assert.equal(await $('wizStepTab3').getAttribute('aria-current'), 'step')
   assert(await $('wizSummonKey').isVisible())
+  assert(await $('wizFinishDesktop').isEnabled())
   assert(await $('wizFinishDesktop').evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight))
   await screenshot('mac-ready')
-  await $('wizBackToStep2').click()
+  await $('wizStepTab2').click()
   await $('launchStart').waitFor()
   assert.match(await $('launchModel').innerText(), /custom-vision/)
   await page.evaluate(() => {
@@ -809,6 +781,13 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await page.goto(url + '&fresh&setup-error')
   await page.waitForSelector('body[data-ready=yes]')
   await $('wizStepTab3').click()
+  assert(await $('wizFinishDesktop').isDisabled())
+  assert(await $('wizNeedModelBtn').isVisible())
+  await $('wizNeedModelBtn').click()
+  await $('launchKey').fill('local-openai-test')
+  await $('launchSaveApiKey').click()
+  await $('wizardStep3').waitFor()
+  assert(await $('wizFinishDesktop').isEnabled())
   assert(await $('launchError').isHidden())
   await $('wizFinishDesktop').click()
   await $('launchError').waitFor()
@@ -824,7 +803,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await $('launchImportVoice').click()
   assert.match(await $('launchVoiceState').innerText(), lang === 'en' ? /SHA-256/ : /校验失败/)
   assert(await $('launchMirrorRetry').isHidden())
-  await $('launchSettings').click()
+  await openSettingsDrawer()
   assert.match(await $('voiceNote').innerText(), lang === 'en' ? /SHA-256/ : /校验失败/)
   await page.evaluate(() => {
     delete window.importError
@@ -844,7 +823,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await $('launchVoice').click()
   const downloadProgress = (mb) => emit('voiceProgress', { received: Math.ceil(mb * 1048576), total: 128 * 1048576 })
   await downloadProgress(35.2)
-  await $('launchSettings').click()
+  await openSettingsDrawer()
   const noteInView = () => $('voiceNote').evaluate((note) => {
     const box = document.querySelector('#settings').getBoundingClientRect()
     const rect = note.getBoundingClientRect()
@@ -861,7 +840,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await $('closeSettings').click()
   assert.match(await $('launchVoiceState').innerText(), /70\.4 MB 55%/)
   assert.equal(await $('launchVoice').innerText(), cancelLabel)
-  await $('launchSettings').click()
+  await openSettingsDrawer()
   await $('downloadVoice').click()
   assert.equal(await page.evaluate(() => window.calls.filter((op) => op === 'cancelVoiceInstall').length), 1)
   assert.equal(await page.evaluate(() => window.calls.filter((op) => op === 'installVoice').length), 1)
@@ -873,7 +852,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await page.evaluate(() => window.finishDownload({ voice: false, offerMirrors: true }))
   await $('launchMirrorRetry').waitFor()
   assert(await $('launchVoice').isEnabled())
-  await $('launchSettings').click()
+  await openSettingsDrawer()
   assert(await noteInView())
   await $('mirrorRetry').click()
   assert.equal(await page.evaluate(() => window.downloadMode), 'mirrors')
@@ -1011,7 +990,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.match(await $('phraseResult').innerText(), /বাংলা/)
   assert.match(await $('phraseResult').innerText(), lang === 'en' ? /No command was run/ : /未触发任何操作/)
   // Settings shares the exact same language & pack state with #launchAudio.
-  await $('launchSettings').click()
+  await openSettingsDrawer()
   if (!(await $('voiceShortcutsBox').evaluate((el) => el.open))) {
     await $('voiceShortcutsBox').locator('summary').click()
   }
@@ -1055,7 +1034,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await $('launchPersist').check()
   await $('launchSaveApiKey').click()
   await $('wizardStep3').waitFor()
-  await $('wizBackToStep2').click()
+  await $('wizStepTab2').click()
   await $('launchPermissions').getByRole('button', { name: /Accessibility|辅助功能/ }).click()
   assert.deepEqual(await page.evaluate(() => window.openedSettings), ['microphone', 'accessibility'])
   await desktopOptions()
@@ -1154,7 +1133,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   // Leaving standby to full desktop setup while locked: clicking an intent card must open its panel cleanly,
   // and post-test hint in switching mode must point to the visible "Use connection" (#launchSaveApiKey) button.
   await $('launchBack').click()
-  await $('welcomeDesktop').click()
+  await $('wizStepTab2').click()
   assert(await $('launchUnlock').isVisible())
   assert(await $('launchSwitchConnection').isVisible())
   await $('launchSwitchConnection').click()
@@ -1184,7 +1163,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   await $('brainDual').click()
   await screenshot('launch-ready')
   await $('launchPrelocate').check()
-  await $('launchSettings').click()
+  await page.evaluate(() => document.getElementById('launchSettings').click())
   assert.equal(await $('mode').inputValue(), 'deepseek')
   assert.equal(await $('brain').inputValue(), 'dual')
   assert.equal(await $('advanced').evaluate((node) => node.open), false)
@@ -1864,12 +1843,11 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert.match(await $('axNote').innerText(), lang === 'en' ? /single-brain only/i : /仅支持单脑/)
   await $('brain').selectOption('single')
   await $('localAx').check()
-  // Enabling localAx never auto-enables axTree, and localAx works in local (keyless) mode too.
+  // Enabling localAx never auto-enables axTree, and active desktop control disallows switching #mode to model-less 'local'.
   assert.equal(await $('axTree').isChecked(), false)
-  await $('mode').selectOption('local')
+  assert.equal(await $('mode').locator('[value="local"]').isDisabled(), true)
   assert(await $('localAx').isVisible())
   assert.equal(await $('localAx').isChecked(), true)
-  assert(await $('axBox').isHidden())
   await $('mode').selectOption('chat')
   assert.equal(await $('axTree').isChecked(), false)
   await $('axTree').check()
@@ -1906,9 +1884,8 @@ export async function checkIncrementalUI(browser, origin, lang) {
   const normalStart = await $('launchStart').innerText()
   assert.equal(
     normalStart.trim(),
-    lang === 'en' ? 'Enable desktop' : '开启桌面控制',
+    lang === 'en' ? 'Get Started' : '开始使用',
   )
-  assert.equal(await page.locator('#launchStart svg').count(), 1)
   await $('launchPrelocate').check()
   await $('launchGuide').check()
   assert(await $('launchAskPolicyRow').isHidden())
@@ -1925,7 +1902,6 @@ export async function checkIncrementalUI(browser, origin, lang) {
     guideStart,
     lang === 'en' ? /guide-only mode/i : /仅标注模式/,
   )
-  assert.equal(await page.locator('#launchStart svg').count(), 1)
   await $('launchGuide').uncheck()
   assert(await $('launchAskPolicyRow').isVisible())
   assert.equal(await $('launchAskPolicy').inputValue(), 'smart')
@@ -1971,11 +1947,11 @@ export async function checkIncrementalUI(browser, origin, lang) {
   })
   await page.goto(url + '&fresh')
   await page.waitForSelector('body[data-ready=yes]')
-  await $('welcomeDesktop').click()
+  await $('wizStepTab2').click()
   await $('launchKey').fill('dummy-local-fixture')
   await $('launchSaveApiKey').click()
   if (await $('wizardStep3').isVisible()) {
-    await $('wizBackToStep2').click()
+    await $('wizStepTab2').click()
   }
   await $('launchStart').waitFor()
   await desktopOptions()
@@ -2427,7 +2403,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   // live control-bar policy & audio indicators, and reliable in-panel PTT.
   await page.goto(url + '&shortcut-conflict&no-login-item')
   await page.waitForSelector('body[data-ready=yes]')
-  if (await $('welcomeDesktop').isVisible()) await $('welcomeDesktop').click()
+  if (await $('welcome').isVisible()) await $('wizStepTab2').click()
   assert(await $('launchDesktop').isVisible())
   assert(await $('launchSummary').isVisible())
   assert.match(await $('launchSummary').innerText(), lang === 'en' ? /shortcut conflict/i : /快捷键.*冲突/)
@@ -2521,7 +2497,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
   // Local service selection & Settings provider sync without downloading/starting services
   await $('launchApiKey').click()
   await $('launchLocal').click()
-  await $('launchSettings').click()
+  await page.evaluate(() => document.getElementById('launchSettings').click())
   assert.equal(await $('provider').inputValue(), 'ollama')
   await page.evaluate(() => {
     window.readyCodexStatus = window.mockCodexStatus
@@ -3153,347 +3129,99 @@ export async function checkIncrementalUI(browser, origin, lang) {
   assert(await $('resume').isHidden())
   assert(await $('stop').isHidden())
 
-  // Keyless real-desktop trial & dry-run rehearsal (bilingual, zero network requests).
-  const trialNetworkRequests = []
-  const onTrialRequest = (req) => {
-    const reqUrl = req.url()
-    if (!reqUrl.startsWith(origin) && !reqUrl.startsWith('data:')) trialNetworkRequests.push(reqUrl)
+  // Configured user standby lands directly on compact bar, #reopenLaunch in settings reopens Welcome,
+  // and onboarding header hides #workflowsBtn & #launchSettings.
+  await page.goto(url + '&standby')
+  await page.waitForSelector('body.standby[data-ready=yes]')
+  assert(await $('welcome').isHidden())
+  await $('launchSettings').click()
+  assert(await $('reopenLaunch').isVisible())
+  await $('reopenLaunch').click()
+  await $('welcome').waitFor({ state: 'visible' })
+  assert(await $('launchSettings').isHidden())
+  assert(await $('workflowsBtn').isHidden())
+  assert.equal(await page.locator('#deskConnectAiBtn').count(), 0)
+
+  // Entering Desktop Local AX directly from Launch (.starting active) must reserve real
+  // non-zero dock and feedback heights (never 0px) and keep messageReview buttons unclipped.
+  await emit('configured', { desktop: false, mode: 'local', dryRun: false, guide: false, speed: 'normal' })
+  await page.evaluate(() => {
+    document.body.classList.add('starting')
+    document.getElementById('launch').hidden = false
+  })
+  await emit('configured', {
+    desktop: true,
+    mode: 'local',
+    dryRun: false,
+    guide: false,
+    localAx: true,
+    askPolicy: 'always',
+    speed: 'normal',
+  })
+  const axReserveMetrics = await page.evaluate(() => ({
+    starting: document.body.classList.contains('starting'),
+    axStable: document.body.classList.contains('ax-stable'),
+    launchHidden: document.getElementById('launch').hidden,
+    dockMinH: parseFloat(document.getElementById('dock').style.minHeight) || 0,
+    fbMaxH: parseFloat(document.getElementById('feedback').style.maxHeight) || 0,
+  }))
+  assert.equal(axReserveMetrics.starting, false)
+  assert.equal(axReserveMetrics.axStable, true)
+  assert.equal(axReserveMetrics.launchHidden, true)
+  assert(axReserveMetrics.dockMinH >= 180, 'expected non-zero reserved AX dock height, got ' + axReserveMetrics.dockMinH)
+  assert(axReserveMetrics.fbMaxH >= 110, 'expected non-zero reserved AX feedback maxHeight, got ' + axReserveMetrics.fbMaxH)
+  await emit('state', {
+    id: 901,
+    phase: 'review',
+    text: '确认发送消息',
+    messageReview: { recipient: 'Alice', text: 'Dinner at 7?' },
+  })
+  const reviewClip = await page.evaluate(() => {
+    const fb = document.getElementById('feedback')
+    const fbRect = fb.getBoundingClientRect()
+    const allowRect = document.getElementById('allow').getBoundingClientRect()
+    return {
+      fbH: fbRect.height,
+      scrollH: fb.scrollHeight,
+      allowClipped: allowRect.bottom > fbRect.bottom + 1,
+    }
+  })
+  assert.equal(reviewClip.allowClipped, false, 'Confirm button must stay unclipped in AX review card')
+  assert(reviewClip.fbH >= 110, 'review feedback card must not be collapsed, got ' + reviewClip.fbH)
+  await emit('state', { phase: 'idle' })
+
+  // Running a workflow from #workflowsPanel in Desktop Local AX mode must close the panel
+  // and await layout settlement BEFORE invoking workflowRun (preventing localAx scope_changed).
+  await page.evaluate(() => {
+    window.mockWorkflows = [
+      {
+        id: 'wf-desktop-click',
+        name: 'Click Save Draft',
+        scope: 'desktop',
+        params: [],
+        steps: [{ name: 'click', target: 'Save Draft', role: 'button' }],
+      },
+    ]
+    window.workflowRuns = []
+    window.calls = []
+  })
+  if (!(await $('panelToolsMenu').evaluate((el) => el.open))) {
+    await $('panelToolsMenu').locator('summary').click()
   }
-  page.on('request', onTrialRequest)
-  try {
-    // 1. Fresh install Welcome shows #welcomeTrial alongside desktop setup.
-    await page.goto(url + '&fresh')
-    await page.waitForSelector('body[data-ready=yes]')
-    assert(await $('welcomeTrial').isVisible())
-    assert.equal(
-      await $('welcomeTrial').innerText(),
-      lang === 'en' ? 'Keyless desktop dry-run' : '免密钥桌面预演',
-    )
-    assert(await $('welcomeDesktop').isVisible())
-
-    // 2. Configured user standby lands directly on floating bar, and #reopenLaunch in settings reopens Welcome.
-    await page.goto(url + '&standby')
-    await page.waitForSelector('body.standby[data-ready=yes]')
-    assert(await $('welcome').isHidden())
-    await $('launchSettings').click()
-    assert(await $('reopenLaunch').isVisible())
-    await $('reopenLaunch').click()
-    await $('welcome').waitFor({ state: 'visible' })
-    assert(await $('welcomeTrial').isVisible())
-
-    // 3. openKeylessTrial() jumps directly from #launchDesktop to #launchTrial, and #trialConnectModel returns to #launchDesktop.
-    await $('welcomeDesktop').click()
-    assert(await $('launchDesktop').isVisible())
-    assert.equal(await page.evaluate(() => typeof window.openKeylessTrial), 'function')
-    assert.equal(await page.evaluate(() => window.openKeylessTrial()), true)
-    assert(await $('launchTrial').isVisible())
-    assert(await $('launchDesktop').isHidden())
-    await $('trialConnectModel').click()
-    assert(await $('launchDesktop').isVisible())
-    await page.evaluate(() => window.openKeylessTrial())
-    assert(await $('launchTrial').isVisible())
-
-    // 4. Step 1: Dry-run preview (dryRun: true) works without Accessibility permission or mic permission.
-    await emit('displays', [
-      { id: 1, primary: true, label: 'Built-in', bounds: { x: 0, y: 0, width: 1440, height: 900 }, workArea: { x: 0, y: 25, width: 1440, height: 875 }, scaleFactor: 2 },
-    ])
-    await page.evaluate(() => {
-      window.submittedCommands = []
-      window.configuredHistory = []
-      window.openedSettings = []
-      window.trialScrolls = []
-      window.layouts = []
-      window.mockTrialPermDeny = true
-    })
-    await $('trialStartPreview').click()
-    await page.waitForSelector('#trialModeBadge[data-mode="dry-run"]')
-    assert.equal(await page.evaluate(() => window.applied.dryRun), true)
-    assert.equal(await page.evaluate(() => window.applied.desktop), true)
-    assert.equal(await page.evaluate(() => window.applied.mode), 'local')
-    // Floating trial mode hides header controls (#launchSettings, #language, #minimize, #maximize) and never collapses layout via hidden #dock.
-    assert(await $('launchSettings').isHidden())
-    assert(await $('language').isHidden())
-    assert(await $('minimize').isHidden())
-    assert(await $('maximize').isHidden())
-    await page.waitForTimeout(40)
-    assert.equal(
-      await page.evaluate(() => (window.layouts || []).some((h) => h <= 82)),
-      false,
-      'floating trial mode must never send a collapsed layout height from hidden #dock',
-    )
-    assert.equal(
-      await page.evaluate(() => window.submittedCommands[0]),
-      lang === 'en' ? 'scroll down a little' : '向下滚动一点',
-    )
-    assert(await $('trialUndoScroll').isHidden())
-
-    // Quick example buttons & typed local commands work offline without mic.
-    await page.locator('#trialExamples button[data-trial-cmd="mark"]').click()
-    await $('trialCommand').fill(lang === 'en' ? 'clear marks' : '清除标注')
-    await $('trialSend').click()
-    assert.deepEqual(
-      await page.evaluate(() => window.submittedCommands.slice(-2)),
-      lang === 'en'
-        ? ['mark 500,500 Target area', 'clear marks']
-        : ['圈出 500,500 试用标注', '清除标注'],
-    )
-
-    // Out-of-scope natural language command shows local command examples without network calls.
-    await $('trialCommand').fill(lang === 'en' ? 'summarize this entire webpage' : '帮我总结这个网页')
-    await $('trialSend').click()
-    assert(await $('trialUnsupportedHelp').isVisible())
-    assert((await page.locator('#trialSupportedExamples button').count()) >= 4)
-
-    // 5. Step 2: Permission denied shows OS recovery steps, opens system settings, and allows continuing dry-run or practice canvas.
-    await $('trialExecute').click()
-    assert(await $('trialPermissionHelp').isVisible())
-    assert.match(
-      await $('trialPermSteps').innerText(),
-      lang === 'en' ? /Privacy & Security/ : /隐私与安全性.*辅助功能/,
-    )
-    await $('trialOpenAccessibility').click()
-    assert.deepEqual(await page.evaluate(() => window.openedSettings), ['accessibility'])
-    assert(await $('trialUndoScroll').isHidden())
-    await $('trialContinueDryRun').click()
-    await page.waitForSelector('#trialModeBadge[data-mode="dry-run"]')
-    assert(await $('trialPermissionHelp').isHidden())
-
-    // 6. Step 2: Target window outside shared area (#143) stops execution and prompts reselect without marking success.
-    await $('trialCommand').fill(lang === 'en' ? 'scroll up 50' : '向上滚动 50')
-    await $('trialSend').click()
-    assert.equal(await $('trialScrollAmount').innerText(), '↑ 50')
-    await page.evaluate(() => {
-      window.mockTrialPermDeny = false
-      window.mockTrialScrollMode = 'outside'
-    })
-    await $('trialExecute').click()
-    await page.waitForSelector('#trialModeBadge[data-mode="warn"]')
-    assert.deepEqual(await page.evaluate(() => window.trialScrolls.at(-1)), { direction: 'up', distance: 50 })
-    assert(await $('trialReselect').isVisible())
-    assert(await $('trialUndoScroll').isHidden())
-    assert.match(
-      await $('trialStatus').innerText(),
-      lang === 'en' ? /outside the shared area/ : /共享区域外/,
-    )
-
-    // 7. Retry the previewed scroll, then undo only that scroll.
-    await page.evaluate(() => {
-      window.mockTrialScrollMode = 'ok'
-      window.trialScrolls = []
-    })
-    await $('trialExecute').click()
-    await page.waitForSelector('#trialModeBadge[data-mode="real-done"]')
-    assert.equal(await page.evaluate(() => window.applied.dryRun), false)
-    assert(await $('trialUndoScroll').isVisible())
-    await $('trialUndoScroll').click()
-    await page.waitForFunction(() => (window.trialScrolls?.length ?? 0) === 2)
-    assert.deepEqual(await page.evaluate(() => window.trialScrolls), [{ direction: 'up', distance: 50 }, { undo: true }])
-    assert(await $('trialUndoScroll').isHidden())
-    for (const [command, direction, distance] of [['scroll down 50', 'down', 50], ['向上滚动 730', 'up', 730]]) {
-      await $('trialCommand').fill(command)
-      await $('trialSend').click()
-      assert.deepEqual(await page.evaluate(() => window.trialScrolls.at(-1)), { direction, distance })
-    }
-
-    // Exercise the real local parser and approval path, replacing only the OS driver.
-    await page.evaluate(async () => {
-      const { Session } = await import('/src/session.mjs')
-      window.trialKeys = []
-      window.trialSession = new Session({
-        focusToken: () => 42,
-        perform: (a) => window.trialKeys.push(a.key),
-      }, (state) => window.receive('state', state))
-      Object.assign(window.trialSession.config, window.applied)
-    })
-    for (const accept of [false, true]) {
-      await $('trialCommand').fill(lang === 'en' ? 'page down' : '下一页')
-      await $('trialSend').click()
-      await $('review').waitFor({ state: 'visible' })
-      assert(await $('allow').isVisible() && await $('deny').isVisible())
-      assert.deepEqual(await page.evaluate(() => window.trialKeys), [])
-      await $(accept ? 'allow' : 'deny').click()
-      await $('review').waitFor({ state: 'hidden' })
-      assert.deepEqual(await page.evaluate(() => window.trialKeys), accept ? ['pagedown'] : [])
-      assert.equal(await $('feedback').evaluate((el) => el.parentElement.id), 'dock')
-    }
-    await page.evaluate(() => { delete window.trialSession })
-
-    // Stop during a pending slow scroll discards any late result.
-    await page.evaluate(() => {
-      window.mockTrialScrollMode = 'slow'
-      window.calls = []
-    })
-    await $('trialExecute').click()
-    await $('trialStop').click()
-    await page.waitForTimeout(240)
-    assert.equal(await page.evaluate(() => window.calls.includes('stop')), true)
-    assert.match(await $('trialStatus').innerText(), lang === 'en' ? /Stopped/ : /已停止/)
-    await $('trialExecute').click()
-    await page.keyboard.press('Escape')
-    await page.waitForTimeout(240)
-    assert(await $('trialUndoScroll').isHidden())
-    assert.match(await $('trialStatus').innerText(), lang === 'en' ? /Stopped/ : /已停止/)
-
-    // End trial returns cleanly to Welcome without flashing #launchDesktop mid-teardown.
-    await page.evaluate(() => {
-      window.mockConfigureDelayMs = 40
-      window.launchDesktopFlashed = false
-      const target = document.getElementById('launchDesktop')
-      window._trialFlashObs = new MutationObserver(() => {
-        if (!target.hidden) window.launchDesktopFlashed = true
-      })
-      window._trialFlashObs.observe(target, { attributes: true, attributeFilter: ['hidden'] })
-    })
-    await $('trialEnd').click()
-    await $('welcome').waitFor({ state: 'visible' })
-    await page.evaluate(() => {
-      window._trialFlashObs?.disconnect()
-      window.mockConfigureDelayMs = 0
-    })
-    assert.equal(await page.evaluate(() => window.launchDesktopFlashed), false)
-    assert.equal(await page.evaluate(() => document.body.classList.contains('trial-floating')), false)
-
-    // 8. openKeylessTrial() called from an active non-trial desktop session enters non-floating setup deterministically and sequences teardown before dry-run.
-    await emit('configured', {
-      desktop: true,
-      mode: 'vision',
-      modelSlot: 'deepseek',
-      dryRun: false,
-      guide: false,
-      speed: 'fast',
-    })
-    await page.evaluate(() => {
-      window.configuredHistory = []
-      window.mockConfigureDelayMs = 80
-      window.mockTrialPermDeny = false
-    })
-    assert.equal(await page.evaluate(() => window.openKeylessTrial()), true)
-    assert(await $('launchTrial').isVisible())
-    assert.equal(await $('trialModeBadge').getAttribute('data-mode'), 'setup')
-    assert.equal(await page.evaluate(() => document.body.classList.contains('trial-floating')), false)
-    // Clicking Start Preview immediately waits for desktop teardown before applying dry-run.
-    await $('trialStartPreview').click()
-    await page.waitForSelector('#trialModeBadge[data-mode="dry-run"]')
-    assert.deepEqual(
-      await page.evaluate(() =>
-        window.configuredHistory.map((c) => ({ desktop: Boolean(c.desktop), dryRun: Boolean(c.dryRun) })),
-      ),
-      [
-        { desktop: false, dryRun: false },
-        { desktop: true, dryRun: true },
-      ],
-    )
-    await page.evaluate(() => {
-      window.mockConfigureDelayMs = 0
-    })
-    await $('trialEnd').click()
-    await $('welcome').waitFor({ state: 'visible' })
-
-    // 9. Applying a non-trial desktop configuration (e.g. via Settings) while on Keyless Trial
-    // must exit trial mode, dismiss #launch, expose #dock, and reserve non-zero AX dock height.
-    assert.equal(await page.evaluate(() => window.openKeylessTrial()), true)
-    await $('launchTrial').waitFor({ state: 'visible' })
-    await emit('configured', {
-      desktop: true,
-      mode: 'vision',
-      modelSlot: 'deepseek',
-      dryRun: false,
-      guide: false,
-      axTree: true,
-      speed: 'fast',
-    })
-    assert(await $('launchTrial').isHidden())
-    assert(await $('launch').isHidden())
-    assert.equal(await page.evaluate(() => document.body.classList.contains('starting')), false)
-    assert.equal(await page.evaluate(() => document.body.classList.contains('trial-floating')), false)
-    assert.equal(await page.evaluate(() => document.body.classList.contains('ax-stable')), true)
-    assert(await $('panelToolsMenu').isVisible())
-
-    // 10. Entering Desktop Local AX directly from Launch (.starting active) must reserve real
-    // non-zero dock and feedback heights (never 0px) and keep messageReview buttons unclipped.
-    await emit('configured', { desktop: false, mode: 'local', dryRun: false, guide: false, speed: 'normal' })
-    await page.evaluate(() => {
-      document.body.classList.add('starting')
-      document.getElementById('launch').hidden = false
-    })
-    await emit('configured', {
-      desktop: true,
-      mode: 'local',
-      dryRun: false,
-      guide: false,
-      localAx: true,
-      askPolicy: 'always',
-      speed: 'normal',
-    })
-    const axReserveMetrics = await page.evaluate(() => ({
-      starting: document.body.classList.contains('starting'),
-      axStable: document.body.classList.contains('ax-stable'),
-      launchHidden: document.getElementById('launch').hidden,
-      dockMinH: parseFloat(document.getElementById('dock').style.minHeight) || 0,
-      fbMaxH: parseFloat(document.getElementById('feedback').style.maxHeight) || 0,
-    }))
-    assert.equal(axReserveMetrics.starting, false)
-    assert.equal(axReserveMetrics.axStable, true)
-    assert.equal(axReserveMetrics.launchHidden, true)
-    assert(axReserveMetrics.dockMinH >= 180, 'expected non-zero reserved AX dock height, got ' + axReserveMetrics.dockMinH)
-    assert(axReserveMetrics.fbMaxH >= 110, 'expected non-zero reserved AX feedback maxHeight, got ' + axReserveMetrics.fbMaxH)
-    await emit('state', {
-      id: 901,
-      phase: 'review',
-      text: '确认发送消息',
-      messageReview: { recipient: 'Alice', text: 'Dinner at 7?' },
-    })
-    const reviewClip = await page.evaluate(() => {
-      const fb = document.getElementById('feedback')
-      const fbRect = fb.getBoundingClientRect()
-      const allowRect = document.getElementById('allow').getBoundingClientRect()
-      return {
-        fbH: fbRect.height,
-        scrollH: fb.scrollHeight,
-        allowClipped: allowRect.bottom > fbRect.bottom + 1,
-      }
-    })
-    assert.equal(reviewClip.allowClipped, false, 'Confirm button must stay unclipped in AX review card')
-    assert(reviewClip.fbH >= 110, 'review feedback card must not be collapsed, got ' + reviewClip.fbH)
-    await emit('state', { phase: 'idle' })
-
-    // 11. Running a workflow from #workflowsPanel in Desktop Local AX mode must close the panel
-    // and await layout settlement BEFORE invoking workflowRun (preventing localAx scope_changed).
-    await page.evaluate(() => {
-      window.mockWorkflows = [
-        {
-          id: 'wf-desktop-click',
-          name: 'Click Save Draft',
-          scope: 'desktop',
-          params: [],
-          steps: [{ name: 'click', target: 'Save Draft', role: 'button' }],
-        },
-      ]
-      window.workflowRuns = []
-      window.calls = []
-    })
-    if (!(await $('panelToolsMenu').evaluate((el) => el.open))) {
-      await $('panelToolsMenu').locator('summary').click()
-    }
-    await $('panelWorkflows').click()
-    await $('workflowsPanel').waitFor({ state: 'visible' })
-    await page.evaluate(() => { window.calls = [] })
-    await page.locator('.wfCard[data-workflow-id="wf-desktop-click"] [data-wf-action="run"]').click()
-    await page.waitForFunction(() => window.workflowRuns.length === 1)
-    assert(await $('workflowsPanel').isHidden())
-    const runCallOrder = await page.evaluate(() => ({
-      layoutIdx: window.calls.indexOf('layout'),
-      runIdx: window.calls.indexOf('workflowRun'),
-    }))
-    assert(
-      runCallOrder.layoutIdx >= 0 && runCallOrder.layoutIdx < runCallOrder.runIdx,
-      'expected layout before workflowRun, got ' + JSON.stringify(runCallOrder),
-    )
-
-    assert.deepEqual(trialNetworkRequests, [], 'keyless desktop trial must make zero external network requests')
-  } finally {
-    page.off('request', onTrialRequest)
-  }
+  await $('panelWorkflows').click()
+  await $('workflowsPanel').waitFor({ state: 'visible' })
+  await page.evaluate(() => { window.calls = [] })
+  await page.locator('.wfCard[data-workflow-id="wf-desktop-click"] [data-wf-action="run"]').click()
+  await page.waitForFunction(() => window.workflowRuns.length === 1)
+  assert(await $('workflowsPanel').isHidden())
+  const runCallOrder = await page.evaluate(() => ({
+    layoutIdx: window.calls.indexOf('layout'),
+    runIdx: window.calls.indexOf('workflowRun'),
+  }))
+  assert(
+    runCallOrder.layoutIdx >= 0 && runCallOrder.layoutIdx < runCallOrder.runIdx,
+    'expected layout before workflowRun, got ' + JSON.stringify(runCallOrder),
+  )
 
   assert.deepEqual(errors, [])
   await page.close()

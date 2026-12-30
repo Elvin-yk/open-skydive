@@ -146,21 +146,36 @@ try {
     assert(await $('#micDeviceBox').isHidden())
     await $('#closeSettings').click()
     const locales = ['en', 'es-419', 'pt-BR', 'zh-CN']
-    const picker = $('#language')
-    assert.deepEqual(await picker.locator('option').allTextContents(), ['English', 'Español', 'Português', '中文'])
+    const langBtn = $('#languageBtn')
+    const langPopover = $('#languagePopover')
+    await langBtn.click()
+    assert(await langPopover.isVisible())
+    assert.deepEqual(
+      await langPopover.locator('.langOption span').allTextContents(),
+      ['English', 'Español', 'Português', '中文'],
+    )
+    const popBox = await page.evaluate(() => {
+      const b = document.getElementById('languageBtn').getBoundingClientRect()
+      const p = document.getElementById('languagePopover').getBoundingClientRect()
+      const el = document.getElementById('languagePopover')
+      return { btnBottom: b.bottom, popTop: p.top, popBottom: p.bottom, vh: innerHeight, scrollH: el.scrollHeight, clientH: el.clientHeight }
+    })
+    assert.ok(popBox.popTop >= popBox.btnBottom && popBox.popBottom <= popBox.vh && popBox.scrollH <= popBox.clientH + 1)
+    await page.keyboard.press('Escape')
+    assert(await langPopover.isHidden())
     const current = lang.slice(0, 2)
-    assert.equal(await picker.inputValue(), current)
+    assert.equal(await $('#language').inputValue(), current)
     const first = current === 'pt' ? 'en' : 'pt-BR'
     const targets = [first, ...locales.filter(l => l !== first && !l.startsWith(current)), locales.find(l => l.startsWith(current))]
     for (const nextLang of targets) {
-      if (nextLang === first) await picker.press(first[0])
-      else await picker.selectOption(nextLang.slice(0, 2))
+      await $('#languageBtn').click()
+      await $('#languagePopover').locator(`.langOption[data-lang="${nextLang.slice(0, 2)}"]`).click()
       await page.waitForFunction(
         (l) => document.documentElement.lang === l && document.body.dataset.ready === 'yes',
         nextLang,
         { timeout: 5000 },
       )
-      assert.equal(await picker.inputValue(), nextLang.slice(0, 2))
+      assert.equal(await $('#language').inputValue(), nextLang.slice(0, 2))
       assert.equal(await page.evaluate(() => localStorage.getItem('language')), nextLang.slice(0, 2))
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     }

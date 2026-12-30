@@ -16,12 +16,25 @@
     <div class="brand"><i data-icon="logo"></i>Open Skydive</div>
     <div class="right">
       <button id="updateBadge" class="outline" hidden></button>
-      <select id="language" aria-label="语言">
-        <option value="en" lang="en">English</option>
-        <option value="es" lang="es-419">Español</option>
-        <option value="pt" lang="pt-BR">Português</option>
-        <option value="zh" lang="zh-CN">中文</option>
-      </select>
+      <div id="languageMenu" class="langMenu">
+        <button id="languageBtn" type="button" class="langTrigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="languagePopover" aria-label="语言">
+          <i data-icon="globe"></i>
+          <span id="languageCurrent">中文</span>
+          <i data-icon="chevronDown" class="langChevron"></i>
+        </button>
+        <div id="languagePopover" class="langPopover" role="listbox" aria-label="语言" hidden>
+          <button type="button" class="langOption" role="option" data-lang="en" lang="en" aria-selected="false"><i data-icon="check" class="langCheck"></i><span>English</span></button>
+          <button type="button" class="langOption" role="option" data-lang="es" lang="es-419" aria-selected="false"><i data-icon="check" class="langCheck"></i><span>Español</span></button>
+          <button type="button" class="langOption" role="option" data-lang="pt" lang="pt-BR" aria-selected="false"><i data-icon="check" class="langCheck"></i><span>Português</span></button>
+          <button type="button" class="langOption" role="option" data-lang="zh" lang="zh-CN" aria-selected="true"><i data-icon="check" class="langCheck"></i><span>中文</span></button>
+        </div>
+        <select id="language" aria-label="语言" hidden tabindex="-1">
+          <option value="en" lang="en">English</option>
+          <option value="es" lang="es-419">Español</option>
+          <option value="pt" lang="pt-BR">Português</option>
+          <option value="zh" lang="zh-CN">中文</option>
+        </select>
+      </div>
       <button id="workflowsBtn" type="button" class="headerActionBtn"><i data-icon="list"></i><span>工作流</span></button>
       <button id="launchSettings" type="button" class="headerActionBtn" hidden><i data-icon="tune"></i><span>设置</span></button>
     </div>
@@ -29,25 +42,28 @@
   <section id="launch" aria-label="启动引导" hidden>
     <div class="launchPane">
     <div class="launchContent">
-      <nav id="wizardSteps" class="wizardSteps" aria-label="启动向导步骤">
-        <button id="wizStepTab1" type="button" class="wizStepBtn" data-wizard-step="1" aria-current="step">
-          <span class="wizStepNum">1</span><span>系统权限</span>
-        </button>
-        <span class="wizStepSep" aria-hidden="true">→</span>
-        <button id="wizStepTab2" type="button" class="wizStepBtn" data-wizard-step="2">
-          <span class="wizStepNum">2</span><span>连接模型</span>
-        </button>
-        <span class="wizStepSep" aria-hidden="true">→</span>
-        <button id="wizStepTab3" type="button" class="wizStepBtn" data-wizard-step="3">
-          <span class="wizStepNum">3</span><span>快捷键与离线语音</span>
-        </button>
-      </nav>
+      <div class="wizStepsBar">
+        <nav id="wizardSteps" class="wizardSteps" aria-label="启动向导步骤">
+          <button id="wizStepTab1" type="button" class="wizStepBtn" data-wizard-step="1" aria-current="step">
+            <span class="wizStepNum">1</span><span>系统权限</span>
+          </button>
+          <button id="wizStepTab2" type="button" class="wizStepBtn" data-wizard-step="2">
+            <span class="wizStepNum">2</span><span>连接模型</span>
+          </button>
+          <button id="wizStepTab3" type="button" class="wizStepBtn" data-wizard-step="3">
+            <span class="wizStepNum">3</span><span>快捷键与语音</span>
+          </button>
+        </nav>
+      </div>
       <button id="launchBack" hidden><i data-icon="back"></i>返回上一步</button>
-      <section id="welcome">
-        <h1 id="launchTitle">系统权限</h1>
-        <p class="lead" id="wizPermLead">开启辅助功能与屏幕录制以操作桌面；麦克风仅用于本机语音输入。</p>
+      <section id="welcome" class="wizPage">
+        <div class="wizHero">
+          <h1 id="launchTitle">系统权限</h1>
+          <p class="lead" id="wizPermLead">开启辅助功能与屏幕录制以操作桌面；麦克风仅用于本机语音输入。</p>
+        </div>
         <div class="wizPermList" role="list">
           <div class="wizPermCard" role="listitem" id="wizPermCardAcc">
+            <span class="wizPermIcon" data-perm-icon="acc" aria-hidden="true"><i data-icon="pointer"></i></span>
             <div class="wizPermInfo">
               <div class="wizPermTitleRow">
                 <strong>辅助功能</strong>
@@ -59,6 +75,7 @@
             <button id="wizAccBtn" type="button" class="outline wizPermAction">授权</button>
           </div>
           <div class="wizPermCard" role="listitem" id="wizPermCardScreen">
+            <span class="wizPermIcon" data-perm-icon="screen" aria-hidden="true"><i data-icon="display"></i></span>
             <div class="wizPermInfo">
               <div class="wizPermTitleRow">
                 <strong>屏幕录制</strong>
@@ -70,6 +87,7 @@
             <button id="wizScreenBtn" type="button" class="outline wizPermAction">授权</button>
           </div>
           <div class="wizPermCard" role="listitem" id="wizPermCardMic">
+            <span class="wizPermIcon" data-perm-icon="mic" aria-hidden="true"><i data-icon="mic"></i></span>
             <div class="wizPermInfo">
               <div class="wizPermTitleRow">
                 <strong>麦克风</strong>
@@ -81,86 +99,9 @@
             <button id="wizMicBtn" type="button" class="outline wizPermAction">允许</button>
           </div>
         </div>
-        <p id="wizPermNotice" class="launchNote" role="status" hidden></p>
-        <div class="wizFooter between">
-          <div class="wizFooterLeft">
-            <button id="welcomeTrial" type="button" class="ghostNavBtn">免密钥桌面预演</button>
-          </div>
-          <div class="wizFooterRight">
-            <button id="wizRecheckPerm" type="button" class="outline">重新检查</button>
-            <button id="welcomeDesktop" type="button" class="solid">下一步：连接模型</button>
-          </div>
-        </div>
-        <button id="welcomeVoice" type="button" hidden>设置语音</button>
-        <button id="welcomeSetupJourney" type="button" hidden>分步引导与诊断</button>
-      </section>
-      <section id="launchTrial" hidden>
-        <div class="trialHead between">
-          <h1>免 Key 真实桌面试用</h1>
-          <span id="trialModeBadge" class="statusPill" data-mode="setup">预演准备</span>
-        </div>
-        <p id="trialLead" class="lead">无需账号、密钥或联网。先在真实屏幕覆盖层预演，再执行一次可逆滚动。</p>
-        <div id="trialScope">
-          <div class="setting" id="trialDisplayRow" hidden>
-            <label for="trialDisplay">共享屏幕</label>
-            <select id="trialDisplay"></select>
-          </div>
-          <div class="setting" id="trialRegionRow" hidden>
-            <span id="trialRegionLabel">整个主屏</span>
-            <div class="row">
-              <button id="trialFullScreen" type="button" hidden>清除</button>
-              <button id="trialCrop" type="button" class="outline">框选工作区</button>
-            </div>
-          </div>
-          <p id="trialWindowTip" class="launchNote">请准备一个可滚动的普通窗口（如网页、文档或笔记）放在当前共享区域内。</p>
-        </div>
-        <div id="trialStep1" class="trialStep">
-          <strong>第 1 步 · 屏幕覆盖层预演（零系统输入）</strong>
-          <p id="trialDisclosure" class="launchNote">仅在透明覆盖层显示蓝色瞄准光标与滚动方向，不触发任何鼠标、键盘或网络请求。</p>
-          <button id="trialStartPreview" type="button" class="solid"><i data-icon="play"></i>先预演：向下滚动一点</button>
-        </div>
-        <div id="trialLiveControls" hidden>
-          <div id="trialExamples" class="trialExamples" role="group" aria-label="试用快捷指令">
-            <button type="button" class="outline" data-trial-cmd="scroll-down">向下滚动一点</button>
-            <button type="button" class="outline" data-trial-cmd="scroll-up">向上滚动一点</button>
-            <button type="button" class="outline" data-trial-cmd="mark">在屏幕标注提示</button>
-            <button type="button" class="outline" data-trial-cmd="clear">清除标注</button>
-          </div>
-          <form id="trialCommandForm" class="trialForm" autocomplete="off">
-            <input id="trialCommand" type="text" maxlength="500" spellcheck="false" autocomplete="off" aria-label="输入本地指令" placeholder="输入本地指令（如：向下滚动一点 / scroll down a little）">
-            <button id="trialSend" type="submit" class="outline">运行</button>
-            <button id="trialStop" type="button" class="outline">停止</button>
-          </form>
-        </div>
-        <p id="trialStatus" class="launchNote trialStatus" role="status" hidden></p>
-        <div id="trialStep2" class="trialStep" data-locked="yes">
-          <strong>第 2 步 · 实际执行一次可逆滚动</strong>
-          <p id="trialStep2Hint" class="launchNote">完成第 1 步预演后解锁实际执行，执行后可随时一键反向撤回。</p>
-          <div class="trialActions">
-            <button id="trialExecute" type="button" class="outline" disabled><i data-icon="display"></i>实际执行 <span id="trialScrollAmount"></span></button>
-            <button id="trialUndoScroll" type="button" class="outline" hidden>反向滚动（撤回）</button>
-            <button id="trialReselect" type="button" class="outline" hidden>重新选择区域</button>
-          </div>
-        </div>
-        <div id="trialPermissionHelp" class="trialAlert" role="alert" hidden>
-          <strong id="trialPermTitle">需要系统桌面控制权限</strong>
-          <p id="trialPermSteps"></p>
-          <div class="trialActions">
-            <button id="trialOpenAccessibility" type="button" class="outline" hidden>打开辅助功能设置</button>
-            <button id="trialOpenScreen" type="button" class="outline" hidden>打开屏幕录制设置</button>
-            <button id="trialRecheckPerm" type="button" class="outline">重新检测并重试</button>
-            <button id="trialContinueDryRun" type="button" class="outline">继续预演模式</button>
-            <button id="trialToPractice" type="button" class="outline">返回启动向导</button>
-          </div>
-        </div>
-        <div id="trialUnsupportedHelp" class="trialHelp" hidden>
-          <strong>当前为离线免 Key 本地指令模式</strong>
-          <p id="trialUnsupportedText"></p>
-          <div id="trialSupportedExamples" class="trialExamples"></div>
-        </div>
-        <div id="trialFooter" class="trialFooter between">
-          <button id="trialConnectModel" type="button" class="setupLink">连接视觉模型</button>
-          <button id="trialEnd" type="button" class="outline" hidden>结束试用</button>
+        <p id="wizPermNotice" class="launchNote wizCenteredNote" role="status" hidden></p>
+        <div class="wizPermActions" id="wizPermActionsRow" hidden>
+          <button id="wizRecheckPerm" type="button" class="outline">重新检查</button>
         </div>
       </section>
       <section id="launchAudio" hidden>
@@ -225,12 +166,18 @@
           <button id="voiceTry" type="button" class="solid">完成语音检测</button>
         </div>
       </section>
-      <section id="launchDesktop" hidden>
-        <div class="step2HeaderRow">
-          <h1 id="launchDesktopTitle">连接模型</h1>
-          <div id="launchAuthSwitch" class="authModeTabs" role="group" aria-label="模型连接方式">
-            <button id="launchApiKey" type="button" class="authModeTab" aria-pressed="true">API 密钥 / 本机推理</button>
-            <button id="launchCodex" type="button" class="authModeTab" aria-pressed="false">CLI 账号免密登录</button>
+      <section id="launchDesktop" class="wizPage" hidden>
+        <div class="step2HeaderRow" id="step2HeaderRow">
+          <div class="step2TitleBlock">
+            <h1 id="launchDesktopTitle">连接模型</h1>
+            <p class="lead" id="launchDesktopLead" hidden>使用云端视觉模型、CLI 订阅账号或本机推理驱动桌面控制。</p>
+          </div>
+          <div class="step2HeaderControls">
+            <div id="launchAuthSwitch" class="authModeTabs" role="group" aria-label="模型连接方式">
+              <button id="launchApiKey" type="button" class="authModeTab" aria-pressed="true">API 密钥 / 本机推理</button>
+              <button id="launchCodex" type="button" class="authModeTab" aria-pressed="false">CLI 账号免密登录</button>
+            </div>
+            <button id="launchCancelSwitch" type="button" class="ghostNavBtn" hidden>保留原连接</button>
           </div>
         </div>
         <div id="launchSummary" class="launchSummary" hidden></div>
@@ -409,20 +356,10 @@
           <p id="launchTestNote" class="launchNote">测试只发送内置图片和固定短文本，可能产生 API 费用。兼容性测试通过只表示能处理测试请求。</p>
           <p id="launchTestResult" role="status" hidden></p>
         </div>
-        <div id="launchFallbackRow" class="between launchFallbackRow" hidden>
-          <div class="row">
-            <button id="wizBackToStep1" type="button" class="ghostNavBtn">← 上一步</button>
-            <button id="launchFallbackTrial" type="button" class="ghostNavBtn" hidden>返回免密钥试用</button>
-            <button id="launchReselectIntent" type="button" class="ghostNavBtn" hidden>重新选择</button>
-          </div>
-          <div class="row">
-            <button id="wizSkipModel" type="button" class="ghostNavBtn">跳过（仅用本地指令）</button>
-            <button id="launchCancelSwitch" type="button" class="ghostNavBtn" hidden>保留原连接</button>
-          </div>
-        </div>
         <div id="launchConnected" class="launchConnectedCard" hidden>
           <div class="between launchConnectedHead">
             <div class="row launchConnectedTitle">
+              <span id="launchLockIcon" class="wizConnLockIcon" hidden aria-hidden="true"><i data-icon="lock"></i></span>
               <span id="launchConnDot" class="dot"></span>
               <strong id="launchModel"></strong>
               <span id="launchReady" class="statusPill" data-policy="smart">已就绪</span>
@@ -473,20 +410,17 @@
         </details>
         <p id="launchDisclosure" class="compactDisclosure"></p>
         <input id="quickCommand" type="text" placeholder="输入第一条桌面指令（可选）" aria-label="桌面指令" maxlength="2500" autocomplete="off" hidden>
-        <div class="wizFooter between" id="launchScopeFooter">
-          <div class="wizFooterLeft">
-            <button id="wizReadyBackToStep1" type="button" class="ghostNavBtn">← 系统权限</button>
-          </div>
+        <div class="wizFooter wizFooterEnd" id="launchScopeFooter" hidden>
           <div class="wizFooterRight">
-            <button id="wizLockedSkipModel" type="button" class="ghostNavBtn" hidden>跳过（仅用本地指令）</button>
-            <button id="wizStep2ToStep3" type="button" class="outline">快捷键与离线语音 →</button>
-            <button id="launchStart" class="solid" aria-describedby="launchDisclosure"><i data-icon="display"></i><span id="launchStartLabel">开启桌面控制</span></button>
+            <button id="launchStart" class="solid wizPrimaryCta" aria-describedby="launchDisclosure"><span id="launchStartLabel">开始使用</span></button>
           </div>
         </div>
       </section>
-      <section id="wizardStep3" hidden>
-        <h1>快捷键与离线语音</h1>
-        <p class="lead">核对全局热键（点击即可直接改键），离线语音包可按需安装。</p>
+      <section id="wizardStep3" class="wizPage" hidden>
+        <div class="wizHero">
+          <h1>快捷键与语音</h1>
+          <p class="lead">核对全局热键（点击即可直接改键），离线语音包可按需安装。</p>
+        </div>
         <div class="wizShortcutCard">
           <div class="setting shortcutRow">
             <div>
@@ -519,7 +453,7 @@
           <p id="wizShortcutError" class="launchNote" role="alert" hidden></p>
         </div>
         <div class="wizVoiceCard">
-          <div class="between">
+          <div class="between wizVoiceHead">
             <div>
               <strong>本机离线语音包（可选）</strong>
               <small class="wizRowHint" id="wizVoiceSub">语音全程留在本机识别；只打字可直接完成</small>
@@ -532,20 +466,20 @@
               <option value="qwen3">高精度多语 · Qwen3-ASR 0.6B (838 MB)</option>
               <option value="multilingual">多语言 · Whisper Base (198 MB)</option>
             </select>
-            <div class="row">
-              <button id="wizDownloadVoice" type="button" class="outline">下载语音包</button>
-              <button id="wizImportVoice" type="button" class="setupLink">导入离线归档</button>
-              <button id="wizOpenFullVoice" type="button" class="setupLink">测试麦克风</button>
+            <div class="row wizVoiceBtns">
+              <button id="wizDownloadVoice" type="button" class="outline compactBtn">下载语音包</button>
+              <button id="wizImportVoice" type="button" class="outline compactBtn">导入离线归档</button>
+              <button id="wizOpenFullVoice" type="button" class="outline compactBtn">测试麦克风</button>
             </div>
           </div>
         </div>
-        <div class="wizFooter between">
+        <div class="wizFooter between wizStep3Footer">
           <div class="wizFooterLeft">
-            <button id="wizBackToStep2" type="button" class="ghostNavBtn">← 上一步</button>
             <label class="launchCheck"><input type="checkbox" id="wizAutoCapsule" autocomplete="off">开启后收窄为极简胶囊</label>
           </div>
           <div class="wizFooterRight">
-            <button id="wizFinishDesktop" type="button" class="solid"><i data-icon="display"></i>完成并开启悬浮栏</button>
+            <button id="wizNeedModelBtn" type="button" class="ghostNavBtn wizNeedModelLink" hidden>先去连接模型 →</button>
+            <button id="wizFinishDesktop" type="button" class="solid wizPrimaryCta">开始使用</button>
           </div>
         </div>
       </section>
@@ -1248,7 +1182,6 @@
         <div class="deskbarLeft">
           <span id="grip"><i data-icon="drag"></i></span>
           <i class="dot"></i><span id="scope">主屏幕</span>
-          <button id="deskConnectAiBtn" type="button" class="deskConnectPill" hidden>本地基础模式 · 连接 AI</button>
           <span id="panelPolicyBadge" class="statusPill" data-policy="always" hidden></span>
           <span id="panelAudioState" class="statusPill audioPill" role="status" aria-live="polite" hidden></span>
           <select id="panelPolicy" title="审批档位" aria-label="审批档位" data-policy="smart" hidden>

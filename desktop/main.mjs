@@ -123,7 +123,6 @@ import { hasVisibleProgress, watchPlanning } from './planning-watch.mjs'
 import { VoiceFlow, awaitingReplacement, literalClicks } from './voice-flow.mjs'
 import { cancelled, unfinished, voiceLabel } from './voice-intent.mjs'
 import { Control, applyControlCapabilitiesToSettings } from './control.mjs'
-import { runTrialScroll } from './trial-scroll.mjs'
 import { isWaylandPortalDisabled, isWaylandSession, openWaylandPortal, resolveStreamDisplay } from './wayland.mjs'
 import {
   classifyPointerTakeover,
@@ -3999,7 +3998,6 @@ async function configure(options, notify = true) {
     }
     effectiveSettings = {
       ...effectiveSettings,
-      trial: Boolean(options?.trial),
       autoResumeOnYield: Boolean(options?.autoResumeOnYield),
       effort: typeof options?.effort === 'string' ? options.effort : requestedEffort || 'auto',
       stateObserver: Boolean(options?.stateObserver),
@@ -5454,30 +5452,6 @@ function reasoningControls() {
 
 function actionsControls() {
   return {
-    async trialRunScroll(data) {
-      if (!control || control.closed || !session.config.desktop || session.config.dryRun || session.config.guide) {
-        throw Error('请先开启真实桌面控制后再实际执行')
-      }
-      supersedeSpeech()
-      activeLive()?.interrupt('superseded')
-      const activeControl = control
-      const capture = async (signal) => {
-        if (process.platform === 'darwin' && systemPreferences.getMediaAccessStatus('screen') !== 'granted') return null
-        const { frame } = await captureMaskedWithMeta(signal, false)
-        return digest(frame)
-      }
-      return await runTrialScroll(session, activeControl, data, capture, async dy => {
-        const { response } = await dialog.showMessageBox(win, {
-          signal: activeControl.abortController.signal,
-          buttons: ['Cancel', dy < 0 ? 'Scroll up' : 'Scroll down'],
-          defaultId: 0,
-          cancelId: 0,
-          message: 'Scroll at the center of the shared area?',
-          detail: 'Wayland cannot identify the window there. Check which app is under that point before each scroll, including a reverse scroll.',
-        })
-        return response === 1 && activeControl === control
-      })
-    },
     erase() {
       grid.clear()
       controlNumbers.invalidate('cleared')
@@ -5767,7 +5741,7 @@ function register() {
     if (!valid(e)) return
     try {
       if (trayController?.captureBlocked() && (
-        ['configure', 'openPractice', 'submit', 'controlNumbers', 'trialRunScroll', 'selectRegion', 'liveStart', 'liveSubmit', 'liveScreenShare', 'liveContinue', 'resume', 'workflowRun', 'workflowDisambiguate', 'quickActionRun', 'quickActionSubmitForm', 'quickActionResumePermission', 'nativeOps'].includes(op) ||
+        ['configure', 'openPractice', 'submit', 'controlNumbers', 'selectRegion', 'liveStart', 'liveSubmit', 'liveScreenShare', 'liveContinue', 'resume', 'workflowRun', 'workflowDisambiguate', 'quickActionRun', 'quickActionSubmitForm', 'quickActionResumePermission', 'nativeOps'].includes(op) ||
         (op === 'isolatedWorkflow' && data?.action === 'start') ||
         (op === 'macBackground' && (data?.action === 'perform' || data?.action === 'workflow' || data?.action === 'notesSearch')) ||
         (op === 'oneShotGuide' && ['teachNext', 'resume', 'suggestWindow', 'fromSelection', 'chooseSuggestion'].includes(data?.action)) ||
@@ -6052,7 +6026,7 @@ else app.whenReady().then(async () => {
     directory: userDataDir,
     platform: process.platform,
   })
-  const isDockPanelActive = () => Boolean(control && !session.config.trial)
+  const isDockPanelActive = () => Boolean(control)
   let capsuleDragWatch
   capsuleShell = createCapsuleShellController({
     layoutManager: capsuleLayout,

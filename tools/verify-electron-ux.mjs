@@ -111,13 +111,13 @@ export async function assertWizardStepGeometry(page, label, baselineStepsY = nul
     for (const sel of [
       '.wizFooter',
       '.connFooterBar',
-      '.launchFallbackRow',
       '.step2HeaderRow',
       '.apiBaseHeader',
       '.launchConnectedHead',
     ]) {
       for (const row of document.querySelectorAll(sel)) {
         if (row.offsetParent === null) continue
+        if (sel === '.step2HeaderRow' && row.dataset.centered === 'yes') continue
         const rowRect = row.getBoundingClientRect()
         const kids = [...row.children].filter(
           (el) => el.offsetParent !== null && getComputedStyle(el).display !== 'none',
@@ -287,6 +287,31 @@ export async function runRealElectronUxVerification() {
       await page.waitForTimeout(120)
 
       await page.locator('#wizStepTab1').click()
+      assert.equal(await page.locator('#workflowsBtn').isHidden(), true, `[${vw}x${vh}] #workflowsBtn must be hidden on onboarding`)
+      assert.equal(await page.locator('#launchSettings').isHidden(), true, `[${vw}x${vh}] #launchSettings must be hidden on onboarding`)
+      assert.equal(await page.locator('#languageBtn').isVisible(), true, `[${vw}x${vh}] #languageBtn must be visible`)
+      await page.locator('#languageBtn').click()
+      const langGeo = await page.evaluate(() => {
+        const b = document.getElementById('languageBtn').getBoundingClientRect()
+        const el = document.getElementById('languagePopover')
+        const p = el.getBoundingClientRect()
+        const opts = [...el.querySelectorAll('.langOption span')].map((n) => n.textContent)
+        return {
+          btnBottom: b.bottom,
+          popTop: p.top,
+          popBottom: p.bottom,
+          vh: window.innerHeight,
+          scrollH: el.scrollHeight,
+          clientH: el.clientHeight,
+          opts,
+        }
+      })
+      assert.deepEqual(langGeo.opts, ['English', 'Español', 'Português', '中文'])
+      assert.ok(langGeo.popTop >= langGeo.btnBottom, `[${vw}x${vh}] Language popover must open downward`)
+      assert.ok(langGeo.popBottom <= langGeo.vh, `[${vw}x${vh}] Language popover clipped by bottom`)
+      assert.ok(langGeo.scrollH <= langGeo.clientH + 1, `[${vw}x${vh}] Language popover must not scroll`)
+      await page.keyboard.press('Escape')
+
       const baseStepsY = await assertWizardStepGeometry(page, `${vw}x${vh}:step1-missing`)
 
       await page.locator('#wizStepTab2').click()
@@ -302,32 +327,36 @@ export async function runRealElectronUxVerification() {
       await page.locator('#launchApiKey').click()
 
       await page.locator('#wizStepTab3').click()
+      assert.equal(await page.locator('#wizFinishDesktop').isDisabled(), true)
+      assert.equal(await page.locator('#wizNeedModelBtn').isVisible(), true)
       await assertWizardStepGeometry(page, `${vw}x${vh}:step3`, baseStepsY)
-
-      // Right-docked Settings (all 4 tabs) & Workflows drawers fit viewport cleanly
-      await page.locator('#launchSettings').click()
-      assert.equal(await page.locator('#settings').isVisible(), true)
-      for (const tabId of ['#tabGeneral', '#tabPermissions', '#tabModels', '#tabExtensions']) {
-        await page.locator(tabId).click()
-        const drawerOk = await page.evaluate(() => {
-          const r = document.getElementById('settings').getBoundingClientRect()
-          return r.top >= -1 && r.bottom <= window.innerHeight + 1 && Math.abs(window.innerWidth - r.right) <= 2
-        })
-        assert.equal(drawerOk, true, `[${vw}x${vh}] Settings drawer ${tabId} out of viewport`)
-      }
-      await page.locator('#closeSettings').click()
-
-      await page.locator('#workflowsBtn').click()
-      assert.equal(await page.locator('#workflowsPanel').isVisible(), true)
-      const wfOk = await page.evaluate(() => {
-        const r = document.getElementById('workflowsPanel').getBoundingClientRect()
-        return r.top >= -1 && r.bottom <= window.innerHeight + 1 && Math.abs(window.innerWidth - r.right) <= 2
-      })
-      assert.equal(wfOk, true, `[${vw}x${vh}] Workflows drawer out of viewport`)
-      await page.locator('#closeWorkflows').click()
     }
 
+    // Right-docked Settings (all 4 tabs) & Workflows drawers fit viewport cleanly from dock
+    await page.evaluate(() => window.__openDockForTest())
+    await page.locator('#config').click()
+    assert.equal(await page.locator('#settings').isVisible(), true)
+    for (const tabId of ['#tabGeneral', '#tabPermissions', '#tabModels', '#tabExtensions']) {
+      await page.locator(tabId).click()
+      const drawerOk = await page.evaluate(() => {
+        const r = document.getElementById('settings').getBoundingClientRect()
+        return r.top >= -1 && r.bottom <= window.innerHeight + 1 && Math.abs(window.innerWidth - r.right) <= 2
+      })
+      assert.equal(drawerOk, true, `Settings drawer ${tabId} out of viewport`)
+    }
+    await page.locator('#closeSettings').click()
+
+    await page.locator('#workflowsBtn').click()
+    assert.equal(await page.locator('#workflowsPanel').isVisible(), true)
+    const wfOk = await page.evaluate(() => {
+      const r = document.getElementById('workflowsPanel').getBoundingClientRect()
+      return r.top >= -1 && r.bottom <= window.innerHeight + 1 && Math.abs(window.innerWidth - r.right) <= 2
+    })
+    assert.equal(wfOk, true, `Workflows drawer out of viewport`)
+    await page.locator('#closeWorkflows').click()
+
     // Desktop Floating Bar / Capsule <-> Studio Window Round-Trip (real IPC & BrowserWindow bounds)
+    assert.equal(await page.locator('#deskConnectAiBtn').count(), 0)
     await page.evaluate(() =>
       window.sky.call('configure', {
         desktop: true,
@@ -451,10 +480,7 @@ export async function runRealElectronUxVerification() {
       assert.equal(await page.locator('#launchLockedHint').isVisible(), true)
       assert.equal(await page.locator('#launchUnlock').isVisible(), true)
       assert.equal(await page.locator('#launchSwitchConnection').isVisible(), true)
-      assert.equal(await page.locator('#launchScopeFooter').isVisible(), true)
-      assert.equal(await page.locator('#wizReadyBackToStep1').isVisible(), true)
-      assert.equal(await page.locator('#wizLockedSkipModel').isVisible(), true)
-      assert.equal(await page.locator('#wizStep2ToStep3').isVisible(), true)
+      assert.equal(await page.locator('#launchScopeFooter').isHidden(), true)
       await assertWizardStepGeometry(page, 'dirty-case1a-locked-no-meta')
 
       // Unlock backfills skydive.savedConnectionMeta and transitions cleanly to Ready Console
@@ -462,6 +488,7 @@ export async function runRealElectronUxVerification() {
       await page.waitForFunction(() => document.getElementById('launchModel')?.textContent?.includes('gemini-helium'))
       assert.equal(await page.locator('#launchModel').innerText(), 'Google · gemini-helium')
       assert.equal(await page.locator('#launchReady').isVisible(), true)
+      assert.equal(await page.locator('#launchStart').isEnabled(), true)
       await assertWizardStepGeometry(page, 'dirty-case1a-unlocked-ready')
       await app.close()
 
@@ -478,13 +505,15 @@ export async function runRealElectronUxVerification() {
       assert.equal(await page.locator('#launchDesktop').isVisible(), true)
       assert.equal(await page.locator('#launchModel').innerText(), 'Google · gemini-helium')
       assert.equal(await page.locator('#launchUnlock').isVisible(), true)
-      assert.equal(await page.locator('#wizStep2ToStep3').isVisible(), true)
+      assert.equal(await page.locator('#launchScopeFooter').isHidden(), true)
       await assertWizardStepGeometry(page, 'dirty-case1b-locked-with-meta')
 
-      // Verify bottom navigation works in locked state without dead-end
-      await page.locator('#wizStep2ToStep3').click()
+      // Verify top step navigation works in locked state and Step 3 disables Get Started until unlocked
+      await page.locator('#wizStepTab3').click()
       assert.equal(await page.locator('#wizardStep3').isVisible(), true)
-      await page.locator('#wizBackToStep2').click()
+      assert.equal(await page.locator('#wizFinishDesktop').isDisabled(), true)
+      assert.equal(await page.locator('#wizNeedModelBtn').isVisible(), true)
+      await page.locator('#wizNeedModelBtn').click()
       assert.equal(await page.locator('#launchDesktop').isVisible(), true)
 
       // Clear saved connection and simulate browsing steps without saving any model (Case 2 prep)
@@ -530,7 +559,13 @@ export async function runRealElectronUxVerification() {
       assert.equal(await page.locator('#launchDisplay').isVisible(), true)
       assert.equal(await page.locator('#launchAskPolicy').isVisible(), true)
       assert.equal(await page.locator('#launchStart').isVisible(), true)
+      assert.equal(await page.locator('#launchStart').innerText(), '开始使用')
       await assertWizardStepGeometry(page, 'dirty-case4-ready-console')
+      await page.locator('#wizStepTab3').click()
+      assert.equal(await page.locator('#wizFinishDesktop').isEnabled(), true)
+      assert.equal(await page.locator('#wizFinishDesktop').innerText(), '开始使用')
+      assert.equal(await page.locator('#wizNeedModelBtn').isHidden(), true)
+      await assertWizardStepGeometry(page, 'dirty-case4-step3-ready')
     } else {
       assert.equal(await page.locator('#launchStart').isVisible(), true)
     }

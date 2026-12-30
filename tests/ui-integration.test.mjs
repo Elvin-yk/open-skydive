@@ -911,8 +911,39 @@ test(
       await page.waitForSelector('body[data-ready=yes]', { timeout: 5000 })
       assert.equal(await page.evaluate(() => document.body.classList.contains('starting')), true)
 
-      // P1-1 & P2-2: Opening More Settings from Launch keeps right-docked fixed drawer + backdrop and desktop=false
-      await page.locator('#launchSettings').click()
+      // Onboarding header hides Workflows & Settings and exposes clear downward language menu
+      assert.equal(await page.locator('#workflowsBtn').isHidden(), true)
+      assert.equal(await page.locator('#launchSettings').isHidden(), true)
+      assert.equal(await page.locator('#languageBtn').isVisible(), true)
+      await page.locator('#languageBtn').click()
+      assert.equal(await page.locator('#languagePopover').isVisible(), true)
+      const langMenuRects = await page.evaluate(() => {
+        const b = document.getElementById('languageBtn').getBoundingClientRect()
+        const p = document.getElementById('languagePopover').getBoundingClientRect()
+        const el = document.getElementById('languagePopover')
+        return { btnBottom: b.bottom, popTop: p.top, popBottom: p.bottom, vh: window.innerHeight, scrollH: el.scrollHeight, clientH: el.clientHeight }
+      })
+      assert.ok(langMenuRects.popTop >= langMenuRects.btnBottom, 'Language menu must open downward')
+      assert.ok(langMenuRects.popBottom <= langMenuRects.vh, 'Language menu must fit inside viewport')
+      assert.ok(langMenuRects.scrollH <= langMenuRects.clientH + 1, 'Language menu must show all locales without scrolling')
+      await page.keyboard.press('Escape')
+      assert.equal(await page.locator('#languagePopover').isHidden(), true)
+
+      // P1-3: Rebinding Global PTT on Wizard Step 3 automatically passes globalPttEnabled: true;
+      // without a connected model, Get Started (#wizFinishDesktop) is disabled and guides back to Step 2
+      await page.locator('#wizStepTab3').click()
+      assert.equal(await page.locator('#wizFinishDesktop').isDisabled(), true)
+      assert.equal(await page.locator('#wizNeedModelBtn').isVisible(), true)
+      await page.locator('#wizRecordGlobalPtt').click()
+      await page.keyboard.press('Alt+Shift+KeyV')
+      const shortcutCalls = await page.evaluate(() => window.__calls.filter((c) => c.op === 'setShortcuts').map((c) => c.data))
+      assert.deepEqual(shortcutCalls, [{ shortcuts: { globalPtt: 'Alt+Shift+V' }, globalPttEnabled: true }])
+      await page.locator('#wizNeedModelBtn').click()
+      assert.equal(await page.locator('#launchDesktop').isVisible(), true)
+
+      // P1-1 & P2-1: Opening Settings from active dock keeps right-docked fixed drawer + backdrop, and slow (>150ms) instant-apply configure keeps #settings drawer open and preserves unsent #prompt draft
+      await page.evaluate(() => window.__openDockForTest())
+      await page.locator('#config').click()
       assert.equal(await page.locator('#settings').isVisible(), true)
       assert.equal(await page.locator('#drawerBackdrop').isVisible(), true)
       const drawerBox = await page.evaluate(() => {
@@ -922,29 +953,11 @@ test(
         return { position: cs.position, rightGap: Math.abs(window.innerWidth - r.right), height: r.height, vh: window.innerHeight }
       })
       assert.equal(drawerBox.position, 'fixed')
-      assert.ok(drawerBox.rightGap <= 2, `Expected right-docked drawer on launch, got rightGap=${drawerBox.rightGap}`)
+      assert.ok(drawerBox.rightGap <= 2, `Expected right-docked drawer, got rightGap=${drawerBox.rightGap}`)
       assert.ok(drawerBox.height >= drawerBox.vh - 2)
-
-      await page.locator('#tabGeneral').click()
-      await page.locator('#advanced > summary').click()
-      await page.locator('#guide').check()
-      const launchConfigures = await page.evaluate(() => window.__calls.filter((c) => c.op === 'configure').map((c) => c.data))
-      assert.equal(launchConfigures.length, 1)
-      assert.equal(launchConfigures[0].desktop, false)
-      assert.equal(await page.locator('#launch').isVisible(), true)
-      assert.equal(await page.evaluate(() => document.body.classList.contains('desktop')), false)
       await page.locator('#drawerBackdrop').click({ position: { x: 20, y: 20 } })
       assert.equal(await page.locator('#settings').isHidden(), true)
 
-      // P1-3: Rebinding Global PTT on Wizard Step 3 automatically passes globalPttEnabled: true
-      await page.locator('#wizStepTab3').click()
-      await page.locator('#wizRecordGlobalPtt').click()
-      await page.keyboard.press('Alt+Shift+KeyV')
-      const shortcutCalls = await page.evaluate(() => window.__calls.filter((c) => c.op === 'setShortcuts').map((c) => c.data))
-      assert.deepEqual(shortcutCalls, [{ shortcuts: { globalPtt: 'Alt+Shift+V' }, globalPttEnabled: true }])
-
-      // P2-1: Slow (>150ms) instant-apply configure keeps #settings drawer open and preserves unsent #prompt draft
-      await page.evaluate(() => window.__openDockForTest())
       await page.locator('#prompt').fill('未发送的半截指令草稿')
       await page.evaluate(() => {
         window.__slowConfigureMs = 240
@@ -955,7 +968,7 @@ test(
       if (!(await page.locator('#advanced').evaluate((d) => d.open))) {
         await page.locator('#advanced > summary').click()
       }
-      await page.locator('#guide').uncheck()
+      await page.locator('#guide').check()
       await page.waitForTimeout(310)
       assert.equal(await page.locator('#settings').isVisible(), true)
       assert.equal(await page.locator('#prompt').inputValue(), '未发送的半截指令草稿')
@@ -1053,15 +1066,13 @@ test(
       assert.equal(await page.locator('#launchDesktop').isVisible(), true)
       assert.equal(await page.locator('#wizStepTab2').getAttribute('aria-current'), 'step')
 
-      // 2. Locked state shows exact saved model label, primary blue unlock button with white text, and bottom wizard nav bar
+      // 2. Locked state shows exact saved model label, primary blue unlock button with white text, and zero redundant bottom nav bar
       assert.equal(await page.locator('#launchModel').innerText(), 'Google · gemini-helium')
       assert.equal(await page.locator('#launchLockedBadge').isVisible(), true)
       assert.equal(await page.locator('#launchLockedHint').isVisible(), true)
       assert.equal(await page.locator('#launchUnlock').isVisible(), true)
-      assert.equal(await page.locator('#launchScopeFooter').isVisible(), true)
-      assert.equal(await page.locator('#wizReadyBackToStep1').isVisible(), true)
-      assert.equal(await page.locator('#wizLockedSkipModel').isVisible(), true)
-      assert.equal(await page.locator('#wizStep2ToStep3').isVisible(), true)
+      assert.equal(await page.locator('#launchScopeFooter').isHidden(), true)
+      assert.equal(await page.locator('#deskConnectAiBtn').count(), 0)
       const unlockColors = await page.evaluate(() => {
         const cs = getComputedStyle(document.getElementById('launchUnlock'))
         return { color: cs.color, bg: cs.backgroundColor }

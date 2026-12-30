@@ -9,18 +9,19 @@
 :root {
   color-scheme: light;
   font-family:
-    'Segoe UI Variable', 'Segoe UI', system-ui, Arial, 'Microsoft YaHei UI', 'Noto Sans CJK SC',
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'PingFang SC',
+    'Segoe UI Variable', 'Segoe UI', system-ui, 'Microsoft YaHei UI', 'Noto Sans CJK SC',
     sans-serif;
-  color: #172234;
+  color: #1d1d1f;
   font-size: 14px;
-  --text: #172234;
-  --ink: #172234;
-  --bg: #f4f6fa;
-  --blue: #205de8;
-  --muted: #667388;
-  --line: #dfe4eb;
-  --surface: white;
-  --glass: 0 10px 35px #29436c15, 0 2px 7px #172a4709;
+  --text: #1d1d1f;
+  --ink: #1d1d1f;
+  --bg: #f5f5f7;
+  --blue: #0071e3;
+  --muted: #6e6e73;
+  --line: #e2e2e7;
+  --surface: #ffffff;
+  --glass: 0 12px 38px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(0, 0, 0, 0.04);
   -webkit-font-smoothing: antialiased;
 }
 * {
@@ -187,8 +188,15 @@ header {
   color: white;
 }
 .solid:not(:disabled):hover {
-  background: #164abb;
+  background: #0077ed;
   color: white;
+}
+.solid:disabled,
+.wizPrimaryCta:disabled {
+  opacity: 1;
+  background: #e5e5ea;
+  color: #8e8e93;
+  box-shadow: none;
 }
 .dot {
   width: 7px;
@@ -1183,16 +1191,6 @@ body:not(.starting):not(.desktop) #dock {
   flex: none;
   -webkit-app-region: no-drag;
 }
-.deskConnectPill {
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  background: #eef4ff;
-  border: 1px solid #c5d8ff;
-  color: var(--blue);
-  flex: none;
-}
 .toolsMenu {
   position: relative;
   -webkit-app-region: no-drag;
@@ -1479,17 +1477,96 @@ body:not(.desktop) #status {
 .desktop #ideas {
   display: none;
 }
-#language {
-  field-sizing: content;
-  max-width: none;
-  flex: none;
-  padding: 5px 2px;
-  background: transparent;
-  cursor: pointer;
-  font-size: 12px;
-  color: #617087;
+.langMenu {
+  position: relative;
+  -webkit-app-region: no-drag;
 }
-#language:hover {
+.langTrigger {
+  height: 30px;
+  padding: 0 11px 0 9px;
+  border-radius: 999px;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 560;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(0, 0, 0, 0.11);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+.langTrigger i[data-icon='globe'] {
+  width: 14px;
+  height: 14px;
+  opacity: 0.78;
+}
+.langTrigger .langChevron {
+  width: 11px;
+  height: 11px;
+  opacity: 0.62;
+  transition: transform 0.16s ease;
+}
+.langTrigger[aria-expanded='true'] .langChevron {
+  transform: rotate(180deg);
+}
+.langTrigger:focus {
+  outline: none;
+}
+.langTrigger:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--blue) 42%, transparent);
+}
+.langTrigger:not(:disabled):hover,
+.langTrigger[aria-expanded='true'] {
+  color: var(--blue);
+  border-color: color-mix(in srgb, var(--blue) 45%, transparent);
+  background: #ffffff;
+}
+.langPopover {
+  position: absolute;
+  top: calc(100% + 7px);
+  right: 0;
+  min-width: 154px;
+  padding: 5px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(0, 0, 0, 0.09);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.14),
+    0 2px 8px rgba(0, 0, 0, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 90;
+}
+.langOption {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 7px 12px 7px 9px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  transition: background 0.12s, color 0.12s;
+}
+.langOption .langCheck {
+  width: 14px;
+  height: 14px;
+  color: var(--blue);
+  opacity: 0;
+}
+.langOption[aria-selected='true'] {
+  font-weight: 600;
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 8%, transparent);
+}
+.langOption[aria-selected='true'] .langCheck {
+  opacity: 1;
+}
+.langOption:not(:disabled):hover {
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
   color: var(--blue);
 }
 @media (max-width: 480px) {
@@ -1553,32 +1630,46 @@ body:not(.desktop) #status {
   min-width: 52px;
 }
 
-/* The installed app starts with one decision and a separate screen consent. */
+/* Apple Setup Assistant style onboarding surface */
 .starting main {
   min-height: 0;
-  background: #f4f6fb;
-  color: #143058;
+  background: #f5f5f7;
+  color: var(--ink);
 }
 .starting header {
-  height: 50px;
-  border-bottom: 1px solid var(--line);
+  height: 48px;
+  border-bottom: none;
   padding: 0 24px;
-  background: var(--surface);
+  background: transparent;
+}
+.starting .brand {
+  font-size: 16px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+  gap: 8px;
+}
+.starting .brand i {
+  width: 22px;
+  height: 22px;
 }
 .starting .traffic {
   display: flex;
 }
 .starting .right {
-  color: #475b75;
+  color: var(--muted);
   font-size: 13px;
   gap: 10px;
+}
+.starting:not(.standby) #workflowsBtn,
+.starting:not(.standby) #launchSettings {
+  display: none !important;
 }
 .headerActionBtn {
   padding: 6px 11px;
   border-radius: 9px;
   border: 1px solid var(--line);
   background: var(--surface);
-  color: #334863;
+  color: var(--ink);
   font-size: 12.5px;
   font-weight: 560;
   gap: 6px;
@@ -1610,89 +1701,75 @@ body:not(.desktop) #status {
   justify-content: center;
   align-items: flex-start;
   overflow-y: auto;
-  padding: 12px clamp(16px, 3vw, 32px) 14px;
+  padding: 6px clamp(16px, 3vw, 32px) 14px;
 }
 .launchContent {
-  width: min(100%, 760px);
+  width: min(100%, 690px);
   margin: 0 auto;
   min-width: 0;
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 16px 24px 16px;
-  box-shadow: 0 8px 28px rgba(15, 28, 56, 0.06);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 22px;
+  padding: 20px 28px 22px;
+  box-shadow:
+    0 18px 46px rgba(0, 0, 0, 0.055),
+    0 2px 10px rgba(0, 0, 0, 0.025);
   font-size: 13.5px;
   line-height: 1.46;
 }
 .launchContent h1 {
-  font-size: 20px;
-  font-weight: 680;
-  letter-spacing: -0.5px;
+  font-size: 23px;
+  font-weight: 670;
+  letter-spacing: -0.026em;
   line-height: 1.22;
+  color: var(--ink);
 }
 #launchTitle {
-  font-size: 20px;
-  letter-spacing: -0.5px;
+  font-size: 24px;
+  letter-spacing: -0.028em;
 }
 .launchContent .lead {
-  margin: 5px 0 12px;
-  color: #53657d;
-  font-size: 13.2px;
-  line-height: 1.46;
+  margin: 5px 0 14px;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.48;
+}
+.wizHero {
+  text-align: center;
+  max-width: 520px;
+  margin: 2px auto 16px;
+}
+.wizHero h1 {
+  font-size: 24px;
+  margin-bottom: 5px;
+}
+.wizHero .lead {
+  margin: 0;
 }
 .launchNote {
-  color: #526784;
+  color: var(--muted);
   font-size: 12.5px;
 }
-.launchPath {
-  display: flex;
-  width: 100%;
-  padding: 16px 4px;
-  text-align: left;
-  white-space: normal;
-  border-top: 1px solid var(--line);
-  gap: 14px;
-}
-.launchPath span {
-  flex: 1;
-}
-.launchPath small {
-  display: block;
-  color: #576b85;
-  font-size: 13px;
-  margin-top: 2px;
-}
-.launchPath b {
-  font-size: 16px;
-  font-weight: 620;
-}
-.launchPath i:first-child {
-  width: 42px;
-  height: 42px;
-  padding: 10px;
-  border-radius: 13px;
-  background: #ebf2ff;
-  color: var(--blue);
-}
-#welcomeVoice i:first-child {
-  background: #def6ee;
-  color: #05765c;
-}
-.launchPath:hover i:last-child {
-  transform: translateX(3px);
+.wizCenteredNote {
+  text-align: center;
+  margin-top: 10px;
 }
 .ghostNavBtn {
   padding: 6px 11px;
   border-radius: 8px;
-  color: #465b75;
-  font-size: 13px;
+  color: var(--muted);
+  font-size: 12.5px;
   font-weight: 550;
   background: transparent;
   border: 1px solid transparent;
 }
 .ghostNavBtn:not(:disabled):hover {
-  background: #eef3fb;
+  background: rgba(0, 113, 227, 0.08);
   color: var(--blue);
+}
+.wizNeedModelLink {
+  color: var(--blue);
+  font-weight: 600;
 }
 #launchBack {
   margin: 0 0 14px;
@@ -1738,16 +1815,40 @@ body:not(.desktop) #status {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 8px;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.step2HeaderRow[data-centered='yes'] {
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  margin: 2px auto 16px;
+}
+.step2TitleBlock {
+  min-width: 0;
 }
 .step2HeaderRow h1 {
   margin: 0;
+  font-size: 21px;
+}
+.step2HeaderRow[data-centered='yes'] h1 {
+  font-size: 24px;
+}
+.step2HeaderRow .lead {
+  margin: 5px 0 0;
+}
+.step2HeaderControls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.step2HeaderRow[data-centered='yes'] .step2HeaderControls:not(:has(> :not([hidden]))) {
+  display: none;
 }
 .unreadableNotice {
   margin: 0 0 8px;
   padding: 6px 10px;
-  border-radius: 9px;
+  border-radius: 10px;
   background: #fff7ed;
   border: 1px solid #fed7aa;
   color: #9a3412;
@@ -1756,31 +1857,34 @@ body:not(.desktop) #status {
 .authModeTabs {
   display: inline-grid;
   grid-template-columns: repeat(2, auto);
-  gap: 4px;
+  gap: 3px;
   padding: 3px;
   border-radius: 10px;
-  background: #eff3f9;
-  border: 1px solid #d7e1ef;
+  background: #ededf2;
+  border: none;
   margin: 0;
 }
 .authModeTabs[hidden] {
   display: none;
 }
 .authModeTab {
-  min-height: 30px;
-  border-radius: 7px;
-  border: 1px solid transparent;
+  min-height: 28px;
+  border-radius: 7.5px;
+  border: none;
   background: transparent;
-  color: #4f637d;
+  color: var(--muted);
   font-size: 12.5px;
-  font-weight: 600;
-  padding: 4px 13px;
+  font-weight: 570;
+  padding: 4px 12px;
+  transition: background 0.14s, color 0.14s, box-shadow 0.14s;
 }
 .authModeTab[aria-pressed='true'] {
   background: #ffffff;
-  color: #163b7a;
-  border-color: #c7d6ec;
-  box-shadow: 0 1px 3px #0f1c3812;
+  color: var(--ink);
+  font-weight: 620;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.10),
+    0 0 0.5px rgba(0, 0, 0, 0.08);
 }
 .providerGrid {
   display: grid;
@@ -1817,28 +1921,32 @@ body:not(.desktop) #status {
   text-align: left;
   gap: 1px;
   padding: 5px 8px;
-  border-radius: 9px;
+  border-radius: 10px;
   min-height: 40px;
   white-space: normal;
+  background: #fbfbfd;
+  border-color: rgba(0, 0, 0, 0.09);
+  box-shadow: none;
+  transition: border-color 0.14s, background 0.14s, box-shadow 0.14s;
 }
 .providerCard2[hidden] {
   display: none;
 }
 .providerCard2 strong {
-  font-size: 12.2px;
-  font-weight: 640;
+  font-size: 11.9px;
+  font-weight: 630;
   line-height: 1.2;
-  color: #152843;
+  color: var(--ink);
   white-space: nowrap;
 }
 .providerCard2 small {
-  font-size: 11px;
-  color: #5a6e87;
+  font-size: 10.8px;
+  color: var(--muted);
   line-height: 1.2;
 }
 .providerCard2[aria-pressed='true'] {
   color: var(--blue);
-  background: #f2f6ff;
+  background: rgba(0, 113, 227, 0.06);
   border-color: var(--blue);
   box-shadow: 0 0 0 1px var(--blue);
 }
@@ -1846,7 +1954,7 @@ body:not(.desktop) #status {
   color: var(--blue);
 }
 .providerCard2[aria-pressed='true'] small {
-  color: #2c559c;
+  color: #005bb5;
 }
 .connFieldGroup {
   margin: 7px 0;
@@ -1872,6 +1980,14 @@ body:not(.desktop) #status {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+.connFieldLinks .setupLink {
+  text-decoration: none;
+  font-size: 12.5px;
+  font-weight: 560;
+}
+.connFieldLinks .setupLink:not(:disabled):hover {
+  text-decoration: underline;
 }
 .apiBaseHeader {
   display: flex;
@@ -2061,16 +2177,6 @@ body:not(.desktop) #status {
 #codexProgress[data-error='yes'],
 #launchCodexProgress[data-error='yes'] {
   color: #b4362d;
-}
-.launchFallbackRow {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 14px;
-  margin: 2px 0 0;
-}
-.launchFallbackRow[hidden] {
-  display: none;
 }
 .launchProviders button[aria-pressed="true"] {
   color: var(--blue);
@@ -2438,8 +2544,9 @@ body:not(.desktop) #status {
   width: 100%;
 }
 .standby #launchDesktop h1,
-.standby #launchAuthSwitch, .standby #launchCliSection, .standby .providerGrid, .standby #launchFallbackRow, .standby #launchSwitchConnection, .standby #launchSummary, .standby #launchPermissions,
-.standby #launchOptions, .standby #wizardSteps, .standby #wizStep2ToStep3 {
+.standby #launchDesktopLead,
+.standby #launchAuthSwitch, .standby #launchCliSection, .standby .providerGrid, .standby #launchSwitchConnection, .standby #launchSummary, .standby #launchPermissions,
+.standby #launchOptions, .standby #wizardSteps, .standby .wizStepsBar {
   display: none;
 }
 .standby #launchBack {
@@ -2459,202 +2566,12 @@ body:not(.desktop) #status {
   margin-top: 3px;
   line-height: 1.4;
 }
-.trialHead {
-  gap: 10px;
-  align-items: center;
-}
-#trialModeBadge[data-mode='dry-run'] {
-  background: #e8f1ff;
-  color: #1652cc;
-}
-#trialModeBadge[data-mode='real'] {
-  background: #fff3e0;
-  color: #b45309;
-}
-#trialModeBadge[data-mode='real-done'] {
-  background: #def6ee;
-  color: #057559;
-}
-#trialModeBadge[data-mode='warn'] {
-  background: #fdecec;
-  color: #ad2b20;
-}
-#trialScope {
-  margin-top: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-.trialStep {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.trialStep strong {
-  font-size: 14px;
-  font-weight: 620;
-}
-.trialStep[data-locked='yes'] {
-  opacity: 0.56;
-}
-#trialStartPreview {
-  width: 100%;
-  min-height: 44px;
-  border-radius: 11px;
-  font-size: 15px;
-}
-.trialExamples {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
-}
-.trialExamples button {
-  font-size: 12.5px;
-  padding: 5px 10px;
-}
-.trialForm {
-  display: flex;
-  gap: 6px;
-  margin-top: 8px;
-}
-.trialForm input {
-  flex: 1;
-  min-width: 0;
-  padding: 7px 10px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  font-size: 13px;
-  background: var(--surface);
-  color: var(--ink);
-}
-.trialForm input:focus {
-  outline: 2px solid #205de833;
-  border-color: var(--blue);
-}
-.trialStatus {
-  margin-top: 10px;
-  padding: 8px 10px;
-  border-radius: 9px;
-  background: #f3f7fd;
-  color: #1c3d6e;
-  overflow-wrap: anywhere;
-}
-.trialStatus[data-tone='ok'] {
-  background: #e8f8f2;
-  color: #05694e;
-}
-.trialStatus[data-error='yes'] {
-  background: #fdf0ef;
-  color: #ad2b20;
-}
-.trialActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-#trialExecute {
-  min-height: 40px;
-  padding-inline: 16px;
-  border-radius: 10px;
-  font-size: 14px;
-}
-.trialAlert,
-.trialHelp {
-  margin-top: 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: #f8fafd;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.trialAlert {
-  border-color: #f3c6c2;
-  background: #fff6f5;
-}
-.trialAlert strong {
-  color: #ad2b20;
-  font-size: 13.5px;
-}
-.trialHelp strong {
-  color: #1c3d6e;
-  font-size: 13.5px;
-}
-.trialAlert p,
-.trialHelp p {
-  font-size: 12.5px;
-  line-height: 1.55;
-}
-.trialFooter {
-  margin-top: 14px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-  gap: 10px;
-}
-.desktop.trial-floating main {
-  display: flex;
-  flex-direction: column;
-  background: var(--surface);
-  border-radius: 18px;
-  border: 1px solid #0e141f1a;
-  box-shadow: 0 4px 16px #14214230;
-  overflow: hidden;
-}
-.desktop.trial-floating header.studio {
-  display: flex;
-  height: 38px;
-  padding-inline: 14px;
-  gap: 10px;
-  -webkit-app-region: drag;
-}
-.desktop.trial-floating .brand {
-  font-size: 13.5px;
-}
-.desktop.trial-floating .brand i {
-  width: 18px;
-}
-.desktop.trial-floating #launch {
-  display: block;
-  overflow-y: auto;
-  padding: 0;
-}
-.desktop.trial-floating .launchPane {
-  padding: 4px 14px 12px;
-}
-.desktop.trial-floating .launchContent {
-  width: 100%;
-}
-.desktop.trial-floating #launchTrial h1,
-.desktop.trial-floating #trialLead,
-.desktop.trial-floating #trialWindowTip,
-.desktop.trial-floating #trialDisclosure,
-.desktop.trial-floating #trialStep2Hint,
-.desktop.trial-floating #launchSettings,
-.desktop.trial-floating #language,
-.desktop.trial-floating #minimize,
-.desktop.trial-floating #maximize,
-.desktop.trial-floating #wizardSteps {
-  display: none;
-}
-.desktop.trial-floating #launchBack {
-  float: right;
-  margin: 0 0 0 10px;
-}
-.desktop.trial-floating .trialStep {
-  margin-top: 8px;
-  padding-top: 8px;
-}
 @media (max-width: 880px) {
   .launchPane { padding-inline: 18px; }
-  .launchContent { padding: 16px 18px 18px; }
+  .launchContent { padding: 18px 20px 20px; }
 }
 @media (max-width: 670px) {
-  .launchPane { width: 100%; padding: 10px 12px 16px; }
+  .launchPane { width: 100%; padding: 8px 12px 16px; }
   .starting header { gap: 10px; padding-inline: 12px; }
   .starting .brand { font-size: 14px; }
   .starting .right { gap: 8px; }
@@ -2676,80 +2593,122 @@ body:not(.desktop) #status {
     animation: none;
   }
 }
-/* Unified 3-step startup wizard & compact launch layouts */
-.wizardSteps {
+/* Apple-inspired centered segmented step track & inset-grouped onboarding surfaces */
+.wizStepsBar {
   display: flex;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+.wizardSteps {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--line);
+  gap: 3px;
+  padding: 3.5px;
+  border-radius: 999px;
+  background: #ededf2;
   flex-wrap: nowrap;
   white-space: nowrap;
+  max-width: 100%;
   overflow-x: auto;
 }
 .wizStepBtn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 11px;
+  gap: 7px;
+  padding: 5px 14px 5px 8px;
   border-radius: 999px;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 560;
   color: var(--muted);
-  background: #f1f5fb;
-  border: 1px solid transparent;
+  background: transparent;
+  border: none;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+.wizStepBtn:not(:disabled):hover {
+  color: var(--ink);
 }
 .wizStepBtn[aria-current='step'] {
-  color: var(--blue);
-  background: #e9f0ff;
-  border-color: #bfd3ff;
-}
-.wizStepBtn[data-done='yes'] {
-  color: #096a50;
-  background: #e5f6ef;
+  color: var(--ink);
+  font-weight: 630;
+  background: #ffffff;
+  box-shadow:
+    0 1px 4px rgba(0, 0, 0, 0.10),
+    0 0 0.5px rgba(0, 0, 0, 0.08);
 }
 .wizStepNum {
-  width: 19px;
-  height: 19px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 11px;
-  background: #ffffffcc;
+  font-weight: 650;
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--muted);
 }
-.wizStepSep {
-  color: #9ba7ba;
-  font-size: 12px;
+.wizStepBtn[aria-current='step'] .wizStepNum {
+  background: var(--blue);
+  color: #ffffff;
+}
+.wizStepBtn[data-done='yes'] .wizStepNum {
+  background: rgba(52, 199, 89, 0.18);
+  color: #15803d;
 }
 .wizPermList {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin: 14px 0 10px;
-}
-.wizPermCard,
-.wizShortcutCard,
-.wizVoiceCard,
-.audioCard {
-  padding: 12px 14px;
-  border-radius: 13px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  box-shadow: 0 2px 6px #15243806;
+  gap: 0;
+  margin: 0;
+  border-radius: 16px;
+  border: 1px solid rgba(0, 0, 0, 0.07);
+  background: #fbfbfd;
+  overflow: hidden;
 }
 .wizPermCard {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
+  padding: 14px 18px;
+  background: transparent;
+}
+.wizPermCard + .wizPermCard {
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+.wizPermIcon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 113, 227, 0.10);
+  color: var(--blue);
+}
+.wizPermIcon[data-perm-icon='screen'] {
+  background: rgba(88, 86, 214, 0.11);
+  color: #5856d6;
+}
+.wizPermIcon[data-perm-icon='mic'] {
+  background: rgba(52, 199, 89, 0.13);
+  color: #1d8a3f;
+}
+.wizPermIcon i {
+  width: 18px;
+  height: 18px;
 }
 .wizPermInfo {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
+}
+.wizPermInfo strong {
+  font-size: 14px;
+  font-weight: 620;
+  color: var(--ink);
 }
 .wizPermInfo small,
 .wizRowHint {
@@ -2765,49 +2724,74 @@ body:not(.desktop) #status {
 }
 .wizBadgeReq,
 .wizBadgeOpt {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   padding: 1px 7px;
   border-radius: 999px;
 }
 .wizBadgeReq {
-  background: #eef4ff;
+  background: rgba(0, 113, 227, 0.10);
   color: var(--blue);
 }
 .wizBadgeOpt {
-  background: #f1f4f9;
+  background: rgba(0, 0, 0, 0.05);
   color: var(--muted);
 }
+.wizPermAction {
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  flex: none;
+}
 .wizPermAction[data-ready='yes'] {
-  background: #e8f8f0;
+  background: rgba(52, 199, 89, 0.14);
   border-color: transparent;
   box-shadow: none;
-  color: #067647;
+  color: #15803d;
   font-weight: 600;
-  padding: 5px 11px;
+  padding: 5px 12px;
   border-radius: 999px;
   opacity: 1;
   cursor: default;
   pointer-events: none;
+}
+.wizPermActions {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
+.wizPermActions button {
+  border-radius: 999px;
+  padding: 6px 16px;
+  font-size: 12.5px;
 }
 .wizRepairLink {
   text-align: left;
   white-space: normal;
   font-size: 12px;
 }
+.wizShortcutCard,
+.wizVoiceCard,
+.audioCard {
+  padding: 10px 18px;
+  border-radius: 16px;
+  border: 1px solid rgba(0, 0, 0, 0.07);
+  background: #fbfbfd;
+  box-shadow: none;
+}
 .wizFooter {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 14px;
-  padding-top: 11px;
-  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 0;
+  border-top: none;
   gap: 12px;
   flex-wrap: wrap;
 }
-#launchCredentials .wizFooter {
-  margin-top: 8px;
-  padding-top: 8px;
+.wizFooterEnd {
+  justify-content: flex-end;
 }
 .wizFooter button,
 .connFooterBar button {
@@ -2823,29 +2807,72 @@ body:not(.desktop) #status {
 .wizFooterRight {
   margin-left: auto;
 }
+.wizPrimaryCta {
+  min-width: 128px;
+  min-height: 38px;
+  padding: 0 24px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 610;
+  letter-spacing: -0.01em;
+  background: var(--blue);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(0, 113, 227, 0.25);
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+.wizPrimaryCta:not(:disabled):hover {
+  background: #0077ed;
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgba(0, 113, 227, 0.34);
+}
 .wizShortcutCard {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-top: 12px;
+  gap: 0;
+  margin-top: 0;
+  padding-block: 4px;
+}
+.wizShortcutCard .setting {
+  min-height: 48px;
+  padding-block: 6px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
 }
 .wizShortcutCard .setting:last-of-type {
   border-bottom: 0;
 }
-.wizShortcutCard kbd {
-  min-width: 112px;
-  padding: 5px 10px;
+.wizShortcutCard strong,
+.wizVoiceCard strong {
+  font-size: 13.5px;
+  font-weight: 610;
+  color: var(--ink);
+}
+.wizShortcutCard kbd,
+.wizShortcutCard .shortcutBtn {
+  min-width: 118px;
+  height: 30px;
+  padding: 0 11px;
   font-size: 12px;
-  border-radius: 10px;
+  font-weight: 560;
+  border-radius: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+.wizShortcutCard kbd {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--muted);
+}
+.wizShortcutCard .shortcutBtn {
+  background: #ffffff;
+  border-color: rgba(0, 0, 0, 0.11);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
 }
 .wizVoiceCard {
   display: flex;
   flex-direction: column;
   gap: 10px;
   margin-top: 12px;
+  padding-block: 13px;
 }
 .wizVoiceControls {
   gap: 10px;
@@ -2854,6 +2881,19 @@ body:not(.desktop) #status {
 .wizVoiceControls select {
   flex: 1 1 200px;
   max-width: 100%;
+  height: 32px;
+  border-radius: 9px;
+  background-color: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.10);
+}
+.wizVoiceBtns {
+  gap: 6px;
+}
+.wizVoiceBtns .compactBtn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12px;
 }
 .audioGrid2 {
   display: grid;
@@ -2867,18 +2907,34 @@ body:not(.desktop) #status {
   gap: 8px;
 }
 .launchConnectedCard {
-  padding: 14px 16px;
-  border-radius: 13px;
-  border: 1px solid #cfe0ff;
-  background: #f5f9ff;
+  padding: 16px 18px;
+  border-radius: 16px;
+  border: 1px solid rgba(0, 113, 227, 0.22);
+  background: rgba(0, 113, 227, 0.045);
   margin-bottom: 14px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 .launchConnectedCard[data-locked='yes'] {
-  border-color: #cbd8eb;
-  background: #f8fafd;
+  border-color: rgba(0, 0, 0, 0.08);
+  background: #fbfbfd;
+  margin-bottom: 2px;
+}
+.wizConnLockIcon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 113, 227, 0.10);
+  color: var(--blue);
+}
+.wizConnLockIcon i {
+  width: 17px;
+  height: 17px;
 }
 .launchConnectedHead {
   gap: 12px;
@@ -2891,14 +2947,26 @@ body:not(.desktop) #status {
 }
 .launchConnectedTitle strong {
   font-size: 15px;
+  font-weight: 640;
 }
 .launchConnectedActions {
   gap: 8px;
   margin-left: auto;
 }
+.launchConnectedActions #launchUnlock {
+  border-radius: 999px;
+  padding: 7px 16px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.launchConnectedActions #launchSwitchConnection {
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-size: 12.5px;
+}
 .lockedPill {
-  background: #eef2f8;
-  color: #42566e;
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--muted);
 }
 .lockedCardHint {
   margin: 0;
@@ -2907,7 +2975,7 @@ body:not(.desktop) #status {
 #quickCommand {
   display: block;
   width: 100%;
-  height: 38px;
+  height: 36px;
   margin-top: 10px;
   padding: 0 12px;
   border-radius: 10px;
@@ -2938,17 +3006,17 @@ body:not(.desktop) #status {
 .compactDisclosure {
   margin-top: 8px !important;
   padding: 7px 10px;
-  border-radius: 9px;
-  background: #f4f7fc;
-  color: #4d5d77;
+  border-radius: 10px;
+  background: #f5f5f7;
+  color: var(--muted);
   font-size: 12px;
   line-height: 1.45 !important;
 }
 #launchScopeFooter #launchStart {
   width: auto;
   margin-top: 0;
-  min-height: 40px;
-  padding-inline: 18px;
+  min-height: 38px;
+  padding-inline: 24px;
   font-size: 14px;
 }
 #workflowsPanel {
@@ -3529,20 +3597,63 @@ footer.studio .shortcuts button {
 /* Dark theme (explicit or system auto) */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  color: #e6edf7;
-  --text: #e6edf7;
-  --ink: #e6edf7;
-  --bg: #1a2333;
-  --blue: #5893ff;
-  --muted: #9aa7bd;
-  --line: #2a3548;
-  --surface: #161d2b;
-  --glass: 0 12px 36px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.32);
+  color: #f5f5f7;
+  --text: #f5f5f7;
+  --ink: #f5f5f7;
+  --bg: #16181f;
+  --blue: #3b8ef3;
+  --muted: #98989f;
+  --line: #2c2f3a;
+  --surface: #16181d;
+  --glass: 0 16px 42px rgba(0, 0, 0, 0.52), 0 2px 8px rgba(0, 0, 0, 0.34);
 }
 :root[data-theme='dark'] main,
 :root[data-theme='dark'] .starting main {
-  background: #0e1420;
+  background: #0c0d10;
+  color: #f5f5f7;
+}
+:root[data-theme='dark'] .solid {
+  background: #0071e3;
+  color: #ffffff;
+}
+:root[data-theme='dark'] .solid:not(:disabled):hover {
+  background: #0a84ff;
+  color: #ffffff;
+}
+:root[data-theme='dark'] .solid:disabled,
+:root[data-theme='dark'] .wizPrimaryCta:disabled {
+  opacity: 1;
+  background: #282b36;
+  color: #6b7080;
+  box-shadow: none;
+}
+:root[data-theme='dark'] .langTrigger {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #f5f5f7;
+  box-shadow: none;
+}
+:root[data-theme='dark'] .langTrigger:not(:disabled):hover,
+:root[data-theme='dark'] .langTrigger[aria-expanded='true'] {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: var(--blue);
+  color: #7ab8ff;
+}
+:root[data-theme='dark'] .langPopover {
+  background: rgba(28, 30, 38, 0.96);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.58);
+}
+:root[data-theme='dark'] .langOption {
   color: #e6edf7;
+}
+:root[data-theme='dark'] .langOption[aria-selected='true'] {
+  color: #7ab8ff;
+  background: rgba(59, 142, 243, 0.18);
+}
+:root[data-theme='dark'] .langOption:not(:disabled):hover {
+  color: #7ab8ff;
+  background: rgba(59, 142, 243, 0.24);
 }
 :root[data-theme='dark'] #settings,
 :root[data-theme='dark'] #workflowsPanel,
@@ -3551,90 +3662,138 @@ footer.studio .shortcuts button {
 :root[data-theme='dark'] #selectionPreview,
 :root[data-theme='dark'] .launchContent {
   background: var(--surface);
-  color: #e6edf7;
-  border-color: var(--line);
+  color: #f5f5f7;
+  border-color: rgba(255, 255, 255, 0.09);
 }
 :root[data-theme='dark'] :is(.starting .right, .launchContent .lead, .providerCard2 small, .connSectionLabel, .launchNote, .launchCheck, .ghostNavBtn),
-:root[data-theme='dark'] :is(#language, #launchKeyHint, #launchTestNote, #brainHint, #launchDisclosure, #launchOptions summary) {
-  color: #cbd5e1;
+:root[data-theme='dark'] :is(#launchKeyHint, #launchTestNote, #brainHint, #launchDisclosure, #launchOptions summary) {
+  color: #b4b8c2;
+}
+:root[data-theme='dark'] .wizNeedModelLink {
+  color: #7ab8ff;
 }
 :root[data-theme='dark'] .headerActionBtn {
-  background: #1a2333;
+  background: #1e2028;
   border-color: var(--line);
-  color: #cbd5e1;
+  color: #d1d5db;
 }
 :root[data-theme='dark'] .headerActionBtn:hover {
   border-color: var(--blue);
   color: var(--blue);
 }
 :root[data-theme='dark'] .outline {
-  background: #1a2333;
-  color: #e6edf7;
-  border-color: #334155;
+  background: #1f222b;
+  color: #f5f5f7;
+  border-color: rgba(255, 255, 255, 0.14);
   box-shadow: none;
 }
 :root[data-theme='dark'] .outline:not(:disabled):hover {
-  background: #222e44;
+  background: #282c38;
   border-color: var(--blue);
 }
 :root[data-theme='dark'] .outline:disabled {
-  background: #131a27;
-  color: #64748b;
-  border-color: #243044;
+  background: #14161c;
+  color: #636875;
+  border-color: #22252f;
   opacity: 1;
 }
 :root[data-theme='dark'] .ghostNavBtn:not(:disabled):hover {
-  background: #1e2738;
-  color: var(--blue);
+  background: rgba(255, 255, 255, 0.07);
+  color: #7ab8ff;
 }
-:root[data-theme='dark'] .providerCard2 strong,
+:root[data-theme='dark'] :is(.providerCard2 strong, .wizPermInfo strong, .wizShortcutCard strong, .wizVoiceCard strong),
 :root[data-theme='dark'] #prompt {
-  color: #f1f5f9;
+  color: #f5f5f7;
 }
-:root[data-theme='dark'] :is(.settingsTabs, .authModeTabs, .wizStepBtn, .wizBadgeOpt, .protoReadonlyBadge, .lockedPill, kbd) {
-  background: #1e2738;
+:root[data-theme='dark'] :is(.settingsTabs, .authModeTabs, .wizardSteps) {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: transparent;
+}
+:root[data-theme='dark'] :is(.wizBadgeOpt, .protoReadonlyBadge, .lockedPill, kbd, .wizShortcutCard kbd) {
+  background: rgba(255, 255, 255, 0.08);
   border-color: var(--line);
   color: #cbd5e1;
 }
+:root[data-theme='dark'] .wizStepBtn {
+  background: transparent;
+  color: #9ca3af;
+}
+:root[data-theme='dark'] .wizStepBtn:not(:disabled):hover {
+  color: #f5f5f7;
+}
 :root[data-theme='dark'] .wizStepNum {
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(255, 255, 255, 0.10);
+  color: #cbd5e1;
 }
 :root[data-theme='dark'] .connFooterBar {
   border-top-color: var(--line);
 }
 :root[data-theme='dark'] :is(.modelPresetPills button, .protoPill),
 :root[data-theme='dark'] :is(#launchBaseUrl, #launchModelId, #launchCliModelId, #launchKey, #quickCommand, #providerForm input, #providerForm select) {
-  background: #111826;
-  color: #e6edf7;
-  border-color: #334155;
+  background: #111318;
+  color: #f5f5f7;
+  border-color: rgba(255, 255, 255, 0.14);
 }
-:root[data-theme='dark'] :is(.settingsTabs [role='tab'][aria-selected='true'], .authModeTab[aria-pressed='true']) {
-  background: #27344b;
-  color: #f8fafc;
-  border-color: #3b4c68;
+:root[data-theme='dark'] :is(.settingsTabs [role='tab'][aria-selected='true'], .authModeTab[aria-pressed='true'], .wizStepBtn[aria-current='step']) {
+  background: #2a2e39;
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.36);
 }
-:root[data-theme='dark'] :is(.wizStepBtn[aria-current='step'], .wizBadgeReq, .providerCard2[aria-pressed='true'], .modelPresetPills button[aria-pressed='true'], .protoPill[aria-pressed='true'], .deskConnectPill) {
-  background: #1c3159;
+:root[data-theme='dark'] .wizStepBtn[aria-current='step'] .wizStepNum {
+  background: #0a84ff;
+  color: #ffffff;
+}
+:root[data-theme='dark'] :is(.wizBadgeReq, .providerCard2[aria-pressed='true'], .modelPresetPills button[aria-pressed='true'], .protoPill[aria-pressed='true']) {
+  background: rgba(10, 132, 255, 0.18);
   color: #93c5fd;
   border-color: #3b82f6;
 }
 :root[data-theme='dark'] :is(.providerCard2[aria-pressed='true'] strong, .providerCard2[aria-pressed='true'] small) {
   color: #93c5fd;
 }
-:root[data-theme='dark'] :is(.wizStepBtn[data-done='yes'], .wizPermAction[data-ready='yes']) {
-  background: #12382b;
+:root[data-theme='dark'] :is(.wizStepBtn[data-done='yes'] .wizStepNum, .wizPermAction[data-ready='yes']) {
+  background: rgba(48, 209, 88, 0.18);
   color: #6ee7b7;
-  border-color: #059669;
+  border-color: transparent;
+}
+:root[data-theme='dark'] .wizPermIcon {
+  background: rgba(10, 132, 255, 0.18);
+  color: #60a5fa;
+}
+:root[data-theme='dark'] .wizPermIcon[data-perm-icon='screen'] {
+  background: rgba(129, 140, 248, 0.18);
+  color: #a5b4fc;
+}
+:root[data-theme='dark'] .wizPermIcon[data-perm-icon='mic'] {
+  background: rgba(52, 211, 153, 0.18);
+  color: #6ee7b7;
+}
+:root[data-theme='dark'] .wizConnLockIcon {
+  background: rgba(10, 132, 255, 0.18);
+  color: #60a5fa;
 }
 :root[data-theme='dark'] :is(#launchBaseUrl[readonly], #launchModelId[readonly], #launchCliModelId[readonly], #providerForm input[readonly]) {
-  background: #1a2333;
-  color: #94a3b8;
-  border-color: #2a3548;
-}
-:root[data-theme='dark'] :is(.codexCard, .compactDisclosure, .localModelRow, .wizPermCard, .wizShortcutCard, .wizVoiceCard, .audioCard, .wfCard, .wfParamRow, .wfStepRow, .disclosure, #continuousBox, .trialAlert, .trialHelp) {
-  background: #1a2333;
-  color: #cbd5e1;
+  background: #1c1f28;
+  color: #9ca3af;
   border-color: var(--line);
+}
+:root[data-theme='dark'] :is(.codexCard, .compactDisclosure, .localModelRow, .wizPermList, .wizShortcutCard, .wizVoiceCard, .audioCard, .providerCard2, .wfCard, .wfParamRow, .wfStepRow, .disclosure, #continuousBox) {
+  background: #1d2028;
+  color: #d1d5db;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+:root[data-theme='dark'] .wizPermCard {
+  background: transparent;
+}
+:root[data-theme='dark'] .wizPermCard + .wizPermCard {
+  border-top-color: rgba(255, 255, 255, 0.07);
+}
+:root[data-theme='dark'] .wizShortcutCard .setting {
+  border-bottom-color: rgba(255, 255, 255, 0.07);
+}
+:root[data-theme='dark'] .wizShortcutCard .shortcutBtn {
+  background: #262a35;
+  border-color: rgba(255, 255, 255, 0.14);
 }
 :root[data-theme='dark'] :is(.setting, #modelHelp, #liveBox, #advanced, #residentBox, #localAxBox, #axBox, .scopeCol #launchGuideRow) {
   border-bottom-color: var(--line);
@@ -3642,17 +3801,17 @@ footer.studio .shortcuts button {
 :root[data-theme='dark'] :is(#shortcutsSection, #workflow) {
   border-top-color: var(--line);
 }
-:root[data-theme='dark'] :is(select:not(#language):not(#panelPolicy), textarea, #speechHotwords, #launchSpeechHotwords, #wfQuickSearch, .wfField input, #wfJsonArea, .wfStepRow input, .wfParamRow input, #qwenForm input:not([type='checkbox']), .trialForm input) {
-  background-color: #111826;
-  color: #e6edf7;
-  border: 1px solid #334155;
+:root[data-theme='dark'] :is(select:not(#language):not(#panelPolicy), textarea, #speechHotwords, #launchSpeechHotwords, #wfQuickSearch, .wfField input, #wfJsonArea, .wfStepRow input, .wfParamRow input, #qwenForm input:not([type='checkbox'])) {
+  background-color: #111318;
+  color: #f5f5f7;
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 :root[data-theme='dark'] :is(.statusPill, .summaryChip, .wfChip) {
-  background: #1e293b;
-  color: #cbd5e1;
+  background: #232733;
+  color: #d1d5db;
 }
 :root[data-theme='dark'] .statusPill[data-policy='smart'] {
-  background: #1c3159;
+  background: rgba(10, 132, 255, 0.2);
   color: #93c5fd;
 }
 :root[data-theme='dark'] .statusPill[data-policy='turbo'] {
@@ -3660,7 +3819,7 @@ footer.studio .shortcuts button {
   color: #fcd34d;
 }
 :root[data-theme='dark'] :is(.statusPill.audioPill, .summaryChip[data-tone='ok'], #launchReady) {
-  background: #12382b;
+  background: rgba(48, 209, 88, 0.18);
   color: #6ee7b7;
 }
 :root[data-theme='dark'] :is(#modelHelp, #liveBox, #advanced, #residentBox, #continuousNote, #prelocateNote, #voiceLabel, .wfSectionTitle, #wfDisambigHint) {
@@ -3673,13 +3832,13 @@ footer.studio .shortcuts button {
   color: #fca5a5;
 }
 :root[data-theme='dark'] .launchConnectedCard {
-  background: #162238;
-  border-color: #2b4470;
-  color: #e6edf7;
+  background: rgba(10, 132, 255, 0.10);
+  border-color: rgba(59, 142, 243, 0.32);
+  color: #f5f5f7;
 }
 :root[data-theme='dark'] .launchConnectedCard[data-locked='yes'] {
-  background: #1a2333;
-  border-color: var(--line);
+  background: #1d2028;
+  border-color: rgba(255, 255, 255, 0.09);
 }
 :root[data-theme='dark'] #why {
   background: #2a2115;
@@ -3704,20 +3863,63 @@ footer.studio .shortcuts button {
 @media (prefers-color-scheme: dark) {
   :root[data-theme='auto'] {
     color-scheme: dark;
-    color: #e6edf7;
-    --text: #e6edf7;
-    --ink: #e6edf7;
-    --bg: #1a2333;
-    --blue: #5893ff;
-    --muted: #9aa7bd;
-    --line: #2a3548;
-    --surface: #161d2b;
-    --glass: 0 12px 36px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.32);
+    color: #f5f5f7;
+    --text: #f5f5f7;
+    --ink: #f5f5f7;
+    --bg: #16181f;
+    --blue: #3b8ef3;
+    --muted: #98989f;
+    --line: #2c2f3a;
+    --surface: #16181d;
+    --glass: 0 16px 42px rgba(0, 0, 0, 0.52), 0 2px 8px rgba(0, 0, 0, 0.34);
   }
   :root[data-theme='auto'] main,
   :root[data-theme='auto'] .starting main {
-    background: #0e1420;
+    background: #0c0d10;
+    color: #f5f5f7;
+  }
+  :root[data-theme='auto'] .solid {
+    background: #0071e3;
+    color: #ffffff;
+  }
+  :root[data-theme='auto'] .solid:not(:disabled):hover {
+    background: #0a84ff;
+    color: #ffffff;
+  }
+  :root[data-theme='auto'] .solid:disabled,
+  :root[data-theme='auto'] .wizPrimaryCta:disabled {
+    opacity: 1;
+    background: #282b36;
+    color: #6b7080;
+    box-shadow: none;
+  }
+  :root[data-theme='auto'] .langTrigger {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #f5f5f7;
+    box-shadow: none;
+  }
+  :root[data-theme='auto'] .langTrigger:not(:disabled):hover,
+  :root[data-theme='auto'] .langTrigger[aria-expanded='true'] {
+    background: rgba(255, 255, 255, 0.13);
+    border-color: var(--blue);
+    color: #7ab8ff;
+  }
+  :root[data-theme='auto'] .langPopover {
+    background: rgba(28, 30, 38, 0.96);
+    border-color: rgba(255, 255, 255, 0.14);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.58);
+  }
+  :root[data-theme='auto'] .langOption {
     color: #e6edf7;
+  }
+  :root[data-theme='auto'] .langOption[aria-selected='true'] {
+    color: #7ab8ff;
+    background: rgba(59, 142, 243, 0.18);
+  }
+  :root[data-theme='auto'] .langOption:not(:disabled):hover {
+    color: #7ab8ff;
+    background: rgba(59, 142, 243, 0.24);
   }
   :root[data-theme='auto'] #settings,
   :root[data-theme='auto'] #workflowsPanel,
@@ -3726,90 +3928,138 @@ footer.studio .shortcuts button {
   :root[data-theme='auto'] #selectionPreview,
   :root[data-theme='auto'] .launchContent {
     background: var(--surface);
-    color: #e6edf7;
-    border-color: var(--line);
+    color: #f5f5f7;
+    border-color: rgba(255, 255, 255, 0.09);
   }
   :root[data-theme='auto'] :is(.starting .right, .launchContent .lead, .providerCard2 small, .connSectionLabel, .launchNote, .launchCheck, .ghostNavBtn),
-  :root[data-theme='auto'] :is(#language, #launchKeyHint, #launchTestNote, #brainHint, #launchDisclosure, #launchOptions summary) {
-    color: #cbd5e1;
+  :root[data-theme='auto'] :is(#launchKeyHint, #launchTestNote, #brainHint, #launchDisclosure, #launchOptions summary) {
+    color: #b4b8c2;
+  }
+  :root[data-theme='auto'] .wizNeedModelLink {
+    color: #7ab8ff;
   }
   :root[data-theme='auto'] .headerActionBtn {
-    background: #1a2333;
+    background: #1e2028;
     border-color: var(--line);
-    color: #cbd5e1;
+    color: #d1d5db;
   }
   :root[data-theme='auto'] .headerActionBtn:hover {
     border-color: var(--blue);
     color: var(--blue);
   }
   :root[data-theme='auto'] .outline {
-    background: #1a2333;
-    color: #e6edf7;
-    border-color: #334155;
+    background: #1f222b;
+    color: #f5f5f7;
+    border-color: rgba(255, 255, 255, 0.14);
     box-shadow: none;
   }
   :root[data-theme='auto'] .outline:not(:disabled):hover {
-    background: #222e44;
+    background: #282c38;
     border-color: var(--blue);
   }
   :root[data-theme='auto'] .outline:disabled {
-    background: #131a27;
-    color: #64748b;
-    border-color: #243044;
+    background: #14161c;
+    color: #636875;
+    border-color: #22252f;
     opacity: 1;
   }
   :root[data-theme='auto'] .ghostNavBtn:not(:disabled):hover {
-    background: #1e2738;
-    color: var(--blue);
+    background: rgba(255, 255, 255, 0.07);
+    color: #7ab8ff;
   }
-  :root[data-theme='auto'] .providerCard2 strong,
+  :root[data-theme='auto'] :is(.providerCard2 strong, .wizPermInfo strong, .wizShortcutCard strong, .wizVoiceCard strong),
   :root[data-theme='auto'] #prompt {
-    color: #f1f5f9;
+    color: #f5f5f7;
   }
-  :root[data-theme='auto'] :is(.settingsTabs, .authModeTabs, .wizStepBtn, .wizBadgeOpt, .protoReadonlyBadge, .lockedPill, kbd) {
-    background: #1e2738;
+  :root[data-theme='auto'] :is(.settingsTabs, .authModeTabs, .wizardSteps) {
+    background: rgba(255, 255, 255, 0.07);
+    border-color: transparent;
+  }
+  :root[data-theme='auto'] :is(.wizBadgeOpt, .protoReadonlyBadge, .lockedPill, kbd, .wizShortcutCard kbd) {
+    background: rgba(255, 255, 255, 0.08);
     border-color: var(--line);
     color: #cbd5e1;
   }
+  :root[data-theme='auto'] .wizStepBtn {
+    background: transparent;
+    color: #9ca3af;
+  }
+  :root[data-theme='auto'] .wizStepBtn:not(:disabled):hover {
+    color: #f5f5f7;
+  }
   :root[data-theme='auto'] .wizStepNum {
-    background: rgba(15, 23, 42, 0.45);
+    background: rgba(255, 255, 255, 0.10);
+    color: #cbd5e1;
   }
   :root[data-theme='auto'] .connFooterBar {
     border-top-color: var(--line);
   }
   :root[data-theme='auto'] :is(.modelPresetPills button, .protoPill),
   :root[data-theme='auto'] :is(#launchBaseUrl, #launchModelId, #launchCliModelId, #launchKey, #quickCommand, #providerForm input, #providerForm select) {
-    background: #111826;
-    color: #e6edf7;
-    border-color: #334155;
+    background: #111318;
+    color: #f5f5f7;
+    border-color: rgba(255, 255, 255, 0.14);
   }
-  :root[data-theme='auto'] :is(.settingsTabs [role='tab'][aria-selected='true'], .authModeTab[aria-pressed='true']) {
-    background: #27344b;
-    color: #f8fafc;
-    border-color: #3b4c68;
+  :root[data-theme='auto'] :is(.settingsTabs [role='tab'][aria-selected='true'], .authModeTab[aria-pressed='true'], .wizStepBtn[aria-current='step']) {
+    background: #2a2e39;
+    color: #ffffff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.36);
   }
-  :root[data-theme='auto'] :is(.wizStepBtn[aria-current='step'], .wizBadgeReq, .providerCard2[aria-pressed='true'], .modelPresetPills button[aria-pressed='true'], .protoPill[aria-pressed='true'], .deskConnectPill) {
-    background: #1c3159;
+  :root[data-theme='auto'] .wizStepBtn[aria-current='step'] .wizStepNum {
+    background: #0a84ff;
+    color: #ffffff;
+  }
+  :root[data-theme='auto'] :is(.wizBadgeReq, .providerCard2[aria-pressed='true'], .modelPresetPills button[aria-pressed='true'], .protoPill[aria-pressed='true']) {
+    background: rgba(10, 132, 255, 0.18);
     color: #93c5fd;
     border-color: #3b82f6;
   }
   :root[data-theme='auto'] :is(.providerCard2[aria-pressed='true'] strong, .providerCard2[aria-pressed='true'] small) {
     color: #93c5fd;
   }
-  :root[data-theme='auto'] :is(.wizStepBtn[data-done='yes'], .wizPermAction[data-ready='yes']) {
-    background: #12382b;
+  :root[data-theme='auto'] :is(.wizStepBtn[data-done='yes'] .wizStepNum, .wizPermAction[data-ready='yes']) {
+    background: rgba(48, 209, 88, 0.18);
     color: #6ee7b7;
-    border-color: #059669;
+    border-color: transparent;
+  }
+  :root[data-theme='auto'] .wizPermIcon {
+    background: rgba(10, 132, 255, 0.18);
+    color: #60a5fa;
+  }
+  :root[data-theme='auto'] .wizPermIcon[data-perm-icon='screen'] {
+    background: rgba(129, 140, 248, 0.18);
+    color: #a5b4fc;
+  }
+  :root[data-theme='auto'] .wizPermIcon[data-perm-icon='mic'] {
+    background: rgba(52, 211, 153, 0.18);
+    color: #6ee7b7;
+  }
+  :root[data-theme='auto'] .wizConnLockIcon {
+    background: rgba(10, 132, 255, 0.18);
+    color: #60a5fa;
   }
   :root[data-theme='auto'] :is(#launchBaseUrl[readonly], #launchModelId[readonly], #launchCliModelId[readonly], #providerForm input[readonly]) {
-    background: #1a2333;
-    color: #94a3b8;
-    border-color: #2a3548;
-  }
-  :root[data-theme='auto'] :is(.codexCard, .compactDisclosure, .localModelRow, .wizPermCard, .wizShortcutCard, .wizVoiceCard, .audioCard, .wfCard, .wfParamRow, .wfStepRow, .disclosure, #continuousBox, .trialAlert, .trialHelp) {
-    background: #1a2333;
-    color: #cbd5e1;
+    background: #1c1f28;
+    color: #9ca3af;
     border-color: var(--line);
+  }
+  :root[data-theme='auto'] :is(.codexCard, .compactDisclosure, .localModelRow, .wizPermList, .wizShortcutCard, .wizVoiceCard, .audioCard, .providerCard2, .wfCard, .wfParamRow, .wfStepRow, .disclosure, #continuousBox) {
+    background: #1d2028;
+    color: #d1d5db;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+  :root[data-theme='auto'] .wizPermCard {
+    background: transparent;
+  }
+  :root[data-theme='auto'] .wizPermCard + .wizPermCard {
+    border-top-color: rgba(255, 255, 255, 0.07);
+  }
+  :root[data-theme='auto'] .wizShortcutCard .setting {
+    border-bottom-color: rgba(255, 255, 255, 0.07);
+  }
+  :root[data-theme='auto'] .wizShortcutCard .shortcutBtn {
+    background: #262a35;
+    border-color: rgba(255, 255, 255, 0.14);
   }
   :root[data-theme='auto'] :is(.setting, #modelHelp, #liveBox, #advanced, #residentBox, #localAxBox, #axBox, .scopeCol #launchGuideRow) {
     border-bottom-color: var(--line);
@@ -3817,17 +4067,17 @@ footer.studio .shortcuts button {
   :root[data-theme='auto'] :is(#shortcutsSection, #workflow) {
     border-top-color: var(--line);
   }
-  :root[data-theme='auto'] :is(select:not(#language):not(#panelPolicy), textarea, #speechHotwords, #launchSpeechHotwords, #wfQuickSearch, .wfField input, #wfJsonArea, .wfStepRow input, .wfParamRow input, #qwenForm input:not([type='checkbox']), .trialForm input) {
-    background-color: #111826;
-    color: #e6edf7;
-    border: 1px solid #334155;
+  :root[data-theme='auto'] :is(select:not(#language):not(#panelPolicy), textarea, #speechHotwords, #launchSpeechHotwords, #wfQuickSearch, .wfField input, #wfJsonArea, .wfStepRow input, .wfParamRow input, #qwenForm input:not([type='checkbox'])) {
+    background-color: #111318;
+    color: #f5f5f7;
+    border: 1px solid rgba(255, 255, 255, 0.14);
   }
   :root[data-theme='auto'] :is(.statusPill, .summaryChip, .wfChip) {
-    background: #1e293b;
-    color: #cbd5e1;
+    background: #232733;
+    color: #d1d5db;
   }
   :root[data-theme='auto'] .statusPill[data-policy='smart'] {
-    background: #1c3159;
+    background: rgba(10, 132, 255, 0.2);
     color: #93c5fd;
   }
   :root[data-theme='auto'] .statusPill[data-policy='turbo'] {
@@ -3835,7 +4085,7 @@ footer.studio .shortcuts button {
     color: #fcd34d;
   }
   :root[data-theme='auto'] :is(.statusPill.audioPill, .summaryChip[data-tone='ok'], #launchReady) {
-    background: #12382b;
+    background: rgba(48, 209, 88, 0.18);
     color: #6ee7b7;
   }
   :root[data-theme='auto'] :is(#modelHelp, #liveBox, #advanced, #residentBox, #continuousNote, #prelocateNote, #voiceLabel, .wfSectionTitle, #wfDisambigHint) {
@@ -3848,13 +4098,13 @@ footer.studio .shortcuts button {
     color: #fca5a5;
   }
   :root[data-theme='auto'] .launchConnectedCard {
-    background: #162238;
-    border-color: #2b4470;
-    color: #e6edf7;
+    background: rgba(10, 132, 255, 0.10);
+    border-color: rgba(59, 142, 243, 0.32);
+    color: #f5f5f7;
   }
   :root[data-theme='auto'] .launchConnectedCard[data-locked='yes'] {
-    background: #1a2333;
-    border-color: var(--line);
+    background: #1d2028;
+    border-color: rgba(255, 255, 255, 0.09);
   }
   :root[data-theme='auto'] .privacyBanner,
   :root[data-theme='auto'] .qaPermBanner,

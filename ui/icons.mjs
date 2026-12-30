@@ -25,6 +25,11 @@ const paths = {
   drag: '<path stroke-width="3" d="M8 6h.1M16 6h.1M8 12h.1M16 12h.1M8 18h.1M16 18h.1"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/>',
+  globe:
+    '<circle cx="12" cy="12" r="9"/><path d="M3.4 12h17.2M12 3c2.5 2.4 3.9 5.6 3.9 9s-1.4 6.6-3.9 9c-2.5-2.4-3.9-5.6-3.9-9S9.5 5.4 12 3Z"/>',
+  chevronDown: '<path d="m6.5 9.5 5.5 5.5 5.5-5.5" stroke-width="2"/>',
+  check: '<path d="m5.5 12.5 4.2 4.2 8.8-9.2" stroke-width="2.2"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2.6"/><path d="M8 11V7.6a4 4 0 0 1 8 0V11"/>',
 }
 export function icons() {
   for (const el of document.querySelectorAll('[data-icon]')) {

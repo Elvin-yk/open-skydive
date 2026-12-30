@@ -46,7 +46,6 @@ import {
   hasValidCustomBaseUrl as isValidCustomBaseUrl,
   LAUNCH_MODELS,
   localAxDisclosure,
-  openKeylessTrial,
   preferredAskPolicy,
   preferredBrain,
   preferredMoveTakeover,
@@ -430,9 +429,6 @@ function syncExtensionVisibility() {
 
 function refresh() {
   const active = ['running', 'thinking', 'paused', 'review'].includes(phase)
-  if ($('deskConnectAiBtn')) {
-    $('deskConnectAiBtn').hidden = !cfg.desktop || cfg.mode !== 'local'
-  }
   $('pause').hidden = !(cfg.desktop || walkthroughState?.active) || !['running', 'thinking'].includes(phase) || currentKind === 'background-browser'
   $('stop').hidden = !active
   $('revise').disabled = field.value.length + revisionPrefix.length > field.maxLength
@@ -767,14 +763,7 @@ function render(state) {
   if ($('activePrefsBar')) $('activePrefsBar').hidden = !prefs
   const review = phase === 'review'
   if (review) closeOverlayNeighbors('review')
-  // The launch pane hides the dock. Keep the same review details, IDs and
-  // approval handlers in view while a trial command awaits a decision.
   const feedback = $('feedback')
-  if (review && launch?.isTrialActive()) {
-    $('trialStatus').before(feedback)
-  } else if (feedback.parentElement === $('launchTrial')) {
-    $('panel').before(feedback)
-  }
   if (review || phase === 'error') clearVoiceHints()
   if (phase === 'paused' && state.runningTaskTitle) {
     feedback.dataset.runningGoal = state.runningTaskTitle
@@ -990,12 +979,10 @@ function render(state) {
     }
   }
   reviewId = state.id
-  if (review && launch?.isTrialActive()) feedback.scrollIntoView({ block: 'nearest' })
   if (!isLivePaused() && !state.backgroundResult && !state.report?.requests.length && ['done', 'idle'].includes(phase) && state.text?.length < 28)
     hideTimer = setTimeout(() => {
       if (!$('activity').open && !isLivePaused()) $('feedback').hidden = true
     }, 5000)
-  launch?.onTrialState?.(state)
   refresh()
 }
 
@@ -1190,6 +1177,10 @@ function configure(settings) {
   if (native && model && !model.textOnly) localStorage.setItem('brain', cfg.brain || 'single')
   const screenName = displayShortName(caps.displays, cfg.displayId ?? cfg.region?.displayId ?? null)
   const isLocalDesktop = cfg.desktop && cfg.mode === 'local'
+  const localOpt = $('mode')?.querySelector('[value="local"]')
+  if (localOpt && native) {
+    localOpt.hidden = localOpt.disabled = Boolean(cfg.desktop && !isLocalDesktop)
+  }
   $('scope').textContent =
     (cfg.region ? screenName + ' · ' + t('工作区') + ' ' + cfg.region.width + '×' + cfg.region.height : screenName) +
     (isLocalDesktop ? '' : '  ·  ' + activeModelLabel) +
@@ -1197,7 +1188,6 @@ function configure(settings) {
     (cfg.dryRun ? pick('  ·  Dry-run', '  ·  预演', '  ·  Previsualización') : '') +
     (cfg.guide ? pick('  ·  Guide only', '  ·  仅标注', '  ·  Solo guía') : '')
   $('scope').title = $('scope').textContent
-  if ($('deskConnectAiBtn')) $('deskConnectAiBtn').hidden = !isLocalDesktop
   const keepDrawer = keepingSettingsDrawerOpen || pendingDrawerConfigures > 0
   if (!keepingSettingsDrawerOpen && pendingDrawerConfigures > 0) {
     const oldest = inFlightDrawerTokens.shift()
@@ -1217,13 +1207,10 @@ function configure(settings) {
   }
   render({ phase: 'idle' })
   refreshLive()
-  launch?.onTrialConfigured?.(cfg)
-  const inTrial = Boolean(launch?.isTrialActive?.())
-  if (inTrial && cfg.desktop) requestAnimationFrame(fitLaunchPanel)
-  if (!inTrial && (cfg.desktop || leaving)) {
+  if (cfg.desktop || leaving) {
     launch?.show(!cfg.desktop, 'desktop')
   }
-  if (!inTrial && cfg.desktop && (cfg.axTree || cfg.localAx)) reserveAxDock()
+  if (cfg.desktop && (cfg.axTree || cfg.localAx)) reserveAxDock()
   if ($('launch').hidden && !settingsOpen && !workflowsOpen) field.focus({ preventScroll: true })
 }
 
@@ -2635,7 +2622,7 @@ function event(op, data) {
 }
 
 function fitLaunchPanel() {
-  if (document.body.classList.contains('standby') || document.body.classList.contains('trial-floating'))
+  if (document.body.classList.contains('standby'))
     call('layout', document.querySelector('.launchPane').offsetHeight + document.querySelector('header').offsetHeight + 2)
 }
 
@@ -2825,17 +2812,6 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && pttController.isActive()) {
     e.preventDefault()
     void pttController.cancel('escape')
-    return
-  }
-  if (
-    e.key === 'Escape' &&
-    !settingsOpen &&
-    !$('launch').hidden &&
-    launch?.isTrialActive?.() &&
-    cfg.desktop
-  ) {
-    e.preventDefault()
-    void launch.stopTrial()
     return
   }
   if (
@@ -3863,16 +3839,13 @@ if (native) {
     $('reopenLaunch').onclick = async () => {
       closeSettings()
       if (native && ttsState.speaking) call('stopTts').catch(() => {})
-      if (launch?.isTrialActive?.()) {
-        await launch.endTrial({ exitDesktop: true, notify: false })
-      } else if (cfg.desktop || cfg.mode !== 'local' || cfg.guide || cfg.dryRun) {
+      if (cfg.desktop || cfg.mode !== 'local' || cfg.guide || cfg.dryRun) {
         await call('configure', { ...defaults }).catch(report)
       }
       launch.show(true, 'welcome')
     }
   }
 }
-export { openKeylessTrial }
 refreshModels()
 if (native) {
   syncSavedConnectionMeta(caps)
@@ -5518,9 +5491,6 @@ for (const id of ['workflowsBtn', 'panelWorkflows']) {
     else void openWorkflowsPanel('list')
   }
 }
-if ($('deskConnectAiBtn')) {
-  $('deskConnectAiBtn').onclick = () => openSettingsAt('models', $('modelHelp'))
-}
 for (const id of ['qaToggleBtn', 'deskQaBtn']) {
   if ($(id)) {
     $(id).onclick = () => {
@@ -5801,7 +5771,7 @@ document.addEventListener('pointerdown', (e) => {
   }
   if (
     settingsOpen &&
-    !e.target.closest('#settings,#config,#more,#launchSettings,#panelBrain,#panelLive,#updateBadge,#welcomeSetupJourney,#managePrefsBtn,#deskConnectAiBtn')
+    !e.target.closest('#settings,#config,#more,#launchSettings,#panelBrain,#panelLive,#updateBadge,#managePrefsBtn')
   )
     closeSettings()
   if (
@@ -6959,11 +6929,6 @@ function bindSetupJourney() {
         if ($('setupJourneyBox')) $('setupJourneyBox').open = false
       },
     })
-  }
-  if ($('welcomeSetupJourney')) {
-    $('welcomeSetupJourney').onclick = () => {
-      openSettingsAt('general', $('setupJourneyBox'))
-    }
   }
   if ($('cancelUpdateBtn')) {
     $('cancelUpdateBtn').onclick = () => {

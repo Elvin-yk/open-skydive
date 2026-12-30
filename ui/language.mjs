@@ -198,20 +198,6 @@ const translations = {
   欢迎使用: 'Welcome to',
   '说一句话，或输入一条指令，让电脑跟上你的想法。': 'Speak or type a command to guide your desktop.',
   一键体验: 'Try the demo',
-  '无需账号，试用真实桌面': 'Try on your real desktop — no account',
-  '60 秒内先在真实屏幕预演，再执行一次可逆滚动。无需密钥或联网。':
-    'Preview on your real desktop and run one reversible scroll in 60 seconds. No key or internet needed.',
-  '免 Key 真实桌面试用': 'Real desktop trial — no key',
-  预演准备: 'Ready to preview',
-  '无需账号、密钥或联网。先在真实屏幕覆盖层预演，再执行一次可逆滚动。':
-    'No account, API key, or internet required. Preview on your real screen overlay first, then run one reversible scroll.',
-  '请准备一个可滚动的普通窗口（如网页、文档或笔记）放在当前共享区域内。':
-    'Keep a normal scrollable window (such as a web page, document, or notes) inside this shared area.',
-  '第 1 步 · 透明覆盖层预演（零系统输入）': 'Step 1 · Transparent overlay dry-run (zero OS input)',
-  '预演只在真实屏幕覆盖层显示蓝色瞄准光标、轨迹箭头与拟执行摘要，不会触发真实鼠标、键盘、剪贴板、外部链接或任何网络请求，无需辅助功能权限。':
-    'Dry-run only renders a blue virtual pointer, arrow, and summary on the transparent overlay. Zero mouse, keyboard, clipboard, external link, or network activity, and no Accessibility permission required.',
-  '先预演：向下滚动一点': 'Preview first: scroll down a little',
-  试用快捷指令: 'Trial quick commands',
   向下滚动一点: 'Scroll down a little',
   向上滚动一点: 'Scroll up a little',
   在屏幕标注提示: 'Mark a note on screen',
@@ -220,35 +206,16 @@ const translations = {
     'Type a local command (e.g. scroll down a little)',
   运行: 'Run',
   停止: 'Stop',
-  '第 2 步 · 实际执行一次可逆滚动': 'Step 2 · Run one reversible scroll for real',
-  '确认预演位置后点击实际执行。系统仅在此时按需检查控制权限并复核目标窗口位置。':
-    'Click Run for real after checking the preview. System permissions and target window bounds are checked only when you execute.',
-  实际执行: 'Run for real',
-  '反向滚动（撤回）': 'Reverse scroll (undo)',
-  '当前会话无法核对目标窗口，请继续预演模式': 'This session cannot verify the target window. Continue in dry-run mode.',
   重新选择区域: 'Reselect area',
   需要系统桌面控制权限: 'Desktop control permission required',
   打开辅助功能设置: 'Open Accessibility settings',
   打开屏幕录制设置: 'Open Screen Recording settings',
   重新检测并重试: 'Recheck & retry',
-  继续预演模式: 'Continue in dry-run mode',
-  回到离线练习画布: 'Open offline practice canvas',
-  '当前为离线免 Key 本地指令模式': 'Offline keyless local command mode',
   连接视觉模型: 'Connect a vision model',
-  结束试用: 'End trial',
   欢迎引导: 'Welcome guide',
   重新打开欢迎引导: 'Reopen welcome guide',
   '预演模式下禁止真实系统输入': 'Real OS input is blocked in dry-run mode.',
   '预演模式下禁止打开外部链接或应用': 'Opening external links or apps is blocked in dry-run mode.',
-  '请先开启真实桌面控制后再实际执行': 'Enable real desktop control before running for real.',
-  '请先点击共享区域内一个可滚动的普通窗口，然后再实际执行':
-    'Click a normal scrollable window inside the shared area before running for real.',
-  '目标窗口被控制条遮挡，请移动窗口或重新框选区域':
-    'The target window is covered by the floating bar. Move the window or reselect the area.',
-  '目标窗口被其他窗口遮挡，请先将目标窗口置于最前或重新框选区域':
-    'The target window is covered by another window. Bring it to the front or reselect the area.',
-  '未观察到目标窗口发生可见滚动，请确认所选窗口处于可滚动位置后重试':
-    'No visible scroll was observed in the target window. Make sure the window can scroll and try again.',
   '试着换配色、改标题、圈出收藏。无需密钥或桌面权限。': 'Change colors, edit a title and circle a button. No API key or desktop permissions needed.',
   '下载离线语音包，测试麦克风': 'Download offline speech and test your mic',
   连接真实桌面: 'Connect your desktop',
@@ -337,9 +304,6 @@ const translations = {
   '连接已有本机服务（Ollama / LM Studio）': 'Connect existing local service (Ollama / LM Studio)',
   '仅只读探测本机 127.0.0.1:11434 与 127.0.0.1:1234（禁用代理与重定向），不会代你下载模型或拉起/停止推理服务。选用时会用内置蓝方块图片测试；兼容性测试通过只表示能处理测试请求。':
     'Read-only probe of loopback 127.0.0.1:11434 and 127.0.0.1:1234 (no proxies or redirects). Open Skydive never downloads models or starts/stops local inference services. Selecting a model runs a built-in blue-square test; passing the compatibility test only means the model handled the test request.',
-  '未检测到运行中的本机服务，或尚未拉取模型。本应用不会代你下载模型或启动本机服务；可手动填写地址、重新选择连接方式，或返回免密钥试用。':
-    'No running local service or models found. Open Skydive does not download models or start local services for you. Enter an endpoint manually, choose another connection method, or return to the keyless trial.',
-  返回免密钥试用: 'Return to keyless trial',
   重新选择: 'Choose again',
   保留原连接: 'Keep current connection',
   更换连接: 'Switch connection',
@@ -1751,8 +1715,9 @@ const translations = {
   "CLI 规划会话尝试调用本机工具，已立即拦截。": "Blocked an attempt by the CLI planning session to call a local tool.",
   "启动向导步骤": "Startup wizard steps",
   "系统权限": "System Permissions",
-  "快捷键与离线语音": "Shortcuts & Offline Voice",
+  "快捷键与语音": "Shortcuts & Voice",
   "返回上一步": "Previous step",
+  "使用云端视觉模型、CLI 订阅账号或本机推理驱动桌面控制。": "Connect a cloud vision model, CLI subscription, or local server.",
   "桌面控制需开启辅助功能与屏幕录制；仅用键盘输入可跳过麦克风。": "Desktop control needs Accessibility and Screen Recording; skip Microphone if you only type.",
   "必选": "Required",
   "执行鼠标点击、滚动与键盘输入": "Perform mouse clicks, scrolling, and keyboard input",
@@ -1761,12 +1726,6 @@ const translations = {
   "覆盖更新后仍无效？重置并重新授权": "Still not working after an update? Reset & re-authorize",
   "授权": "Grant",
   "允许": "Allow",
-  "免权限进入离线练习场 →": "Open offline playground (no permissions) →",
-  "免密钥桌面预演": "Keyless desktop dry-run",
-  "下一步：连接模型": "Next: Connect Model",
-  "第 1 步 · 屏幕覆盖层预演（零系统输入）": "Step 1 · Overlay dry-run preview (zero OS input)",
-  "仅在透明覆盖层显示蓝色瞄准光标与滚动方向，不触发任何鼠标、键盘或网络请求。": "Shows a blue aiming cursor and scroll direction on a transparent overlay with zero OS input or network calls.",
-  "完成第 1 步预演后解锁实际执行，执行后可随时一键反向撤回。": "Unlocks after Step 1 dry-run completes; reversible with one click.",
   "语音在本机离线识别。只想打字？可随时跳过。": "Speech is recognized locally offline. Typing only? Skip anytime.",
   "下载后仍会校验 SHA-256。": "SHA-256 checksum is still verified after download.",
   "安装后断网亦可离线语音输入。": "Works offline without internet once installed.",
@@ -1776,11 +1735,12 @@ const translations = {
   "继续连接模型": "Continue to model setup",
   "去练习场试一试": "Try in playground",
   "← 上一步": "← Back",
-  "跳过（仅用本地指令）": "Skip (local commands only)",
   "更换模型": "Change model",
   "高级执行选项": "Advanced execution options",
-  "快捷键与离线语音 →": "Shortcuts & Voice →",
   "保存并下一步": "Save & Next",
+  "开始使用": "Get Started",
+  "先去连接模型 →": "Connect model first →",
+  "先去解锁模型 →": "Unlock saved model →",
   "每步动作前暂停等你确认": "Pauses for your confirmation before every action",
   "本次会话普通与发送操作均自动执行": "Runs ordinary and send actions automatically for this session",
   "普通点击自动执行，发送/删除/支付前必询问": "Runs routine steps automatically; asks before sending, deleting, or paying",
@@ -1803,7 +1763,6 @@ const translations = {
   "多语言 · Whisper Base (198 MB)": "Multilingual · Whisper Base (198 MB)",
   "开启后收窄为极简胶囊": "Start in compact capsule mode",
   "进入练习场": "Open playground",
-  "完成并开启悬浮栏": "Finish & open floating bar",
   "交互练习场": "Interactive Playground",
   "练习场景": "Playground scenes",
   "海报": "Poster",
@@ -1835,7 +1794,6 @@ const translations = {
   "滚动确认": "Approve scroll",
   "发送前确认": "Approve before sending",
   "后台检索确认": "Approve background search",
-  "本地基础模式 · 连接 AI": "Local basic mode · Connect AI",
   "Turbo（自动）": "Turbo (auto)",
   "桌面工具": "Desktop tools",
   "工具 ▾": "Tools ▾",
@@ -2821,16 +2779,6 @@ const spanishTranslations = {
   "Speech pack installation failed. Check disk space and write permissions.": "Falló la instalación del paquete de voz. Revisa el espacio en disco y los permisos de escritura.",
   "Downloading speech pack in the background…": "Descargando el paquete de voz en segundo plano…",
   "Downloading…": "Descargando…",
-  "Try on your real desktop — no account": "Prueba en tu escritorio real — sin cuenta",
-  "Preview on your real desktop and run one reversible scroll in 60 seconds. No key or internet needed.": "Previsualiza en tu escritorio real y ejecuta un desplazamiento reversible en 60 segundos. Sin clave ni internet.",
-  "Real desktop trial — no key": "Prueba en escritorio real — sin clave",
-  "Ready to preview": "Listo para previsualizar",
-  "No account, API key, or internet required. Preview on your real screen overlay first, then run one reversible scroll.": "Sin cuenta, clave de API ni internet. Primero previsualiza en la capa de pantalla real y luego ejecuta un desplazamiento reversible.",
-  "Keep a normal scrollable window (such as a web page, document, or notes) inside this shared area.": "Mantén una ventana normal desplazable (como una página web, un documento o notas) dentro de esta área compartida.",
-  "Step 1 · Transparent overlay dry-run (zero OS input)": "Paso 1 · Previsualización en capa transparente (sin entrada del sistema)",
-  "Dry-run only renders a blue virtual pointer, arrow, and summary on the transparent overlay. Zero mouse, keyboard, clipboard, external link, or network activity, and no Accessibility permission required.": "La previsualización solo muestra un puntero virtual azul, una flecha y un resumen en la capa transparente. Sin actividad real de mouse, teclado, portapapeles, enlaces externos ni red, y sin permiso de Accesibilidad.",
-  "Preview first: scroll down a little": "Previsualizar primero: desplazar un poco hacia abajo",
-  "Trial quick commands": "Comandos rápidos de prueba",
   "Scroll down a little": "Desplazar un poco hacia abajo",
   "Scroll up a little": "Desplazar un poco hacia arriba",
   "Mark a note on screen": "Marcar una nota en pantalla",
@@ -2838,30 +2786,16 @@ const spanishTranslations = {
   "Type a local command (e.g. scroll down a little)": "Escribe un comando local (ej.: bajar un poco)",
   "Run": "Ejecutar",
   "Stop": "Detener",
-  "Step 2 · Run one reversible scroll for real": "Paso 2 · Ejecutar un desplazamiento reversible real",
-  "Click Run for real after checking the preview. System permissions and target window bounds are checked only when you execute.": "Haz clic en Ejecutar de verdad tras revisar la previsualización. Los permisos del sistema y los límites de la ventana se verifican solo al ejecutar.",
-  "Run for real": "Ejecutar de verdad",
-  "Reverse scroll (undo)": "Invertir desplazamiento (deshacer)",
-  "This session cannot verify the target window. Continue in dry-run mode.": "Esta sesión no puede verificar la ventana objetivo. Continúa en modo de previsualización.",
   "Reselect area": "Volver a seleccionar área",
   "Desktop control permission required": "Se requiere permiso de control del escritorio",
   "Open Accessibility settings": "Abrir ajustes de Accesibilidad",
   "Open Screen Recording settings": "Abrir ajustes de Grabación de pantalla",
   "Recheck & retry": "Volver a comprobar y reintentar",
-  "Continue in dry-run mode": "Continuar en modo de previsualización",
-  "Open offline practice canvas": "Abrir lienzo de práctica sin conexión",
-  "Offline keyless local command mode": "Modo de comandos locales sin conexión ni clave",
   "Connect a vision model": "Conectar un modelo de visión",
-  "End trial": "Finalizar prueba",
   "Welcome guide": "Guía de bienvenida",
   "Reopen welcome guide": "Volver a abrir la guía de bienvenida",
   "Real OS input is blocked in dry-run mode.": "La entrada real del sistema está bloqueada en modo de previsualización.",
   "Opening external links or apps is blocked in dry-run mode.": "Abrir enlaces o aplicaciones externas está bloqueado en modo de previsualización.",
-  "Enable real desktop control before running for real.": "Activa el control real del escritorio antes de ejecutar de verdad.",
-  "Click a normal scrollable window inside the shared area before running for real.": "Haz clic en una ventana normal desplazable dentro del área compartida antes de ejecutar de verdad.",
-  "The target window is covered by the floating bar. Move the window or reselect the area.": "La ventana objetivo está cubierta por la barra flotante. Mueve la ventana o vuelve a seleccionar el área.",
-  "The target window is covered by another window. Bring it to the front or reselect the area.": "La ventana objetivo está cubierta por otra ventana. Tráela al frente o vuelve a seleccionar el área.",
-  "No visible scroll was observed in the target window. Make sure the window can scroll and try again.": "No se observó desplazamiento visible en la ventana objetivo. Asegúrate de que pueda desplazarse e inténtalo de nuevo.",
   "Download from GitHub and verify, or import a local .tar.bz2 archive for offline use.": "Descarga desde GitHub y verifica, o importa un archivo local .tar.bz2 para usar sin conexión.",
   "Built-in Mandarin and English speech pack ready for offline use.": "Paquete de voz integrado (chino e inglés) listo para usar sin conexión.",
   "Import archive": "Importar archivo",
@@ -2883,8 +2817,6 @@ const spanishTranslations = {
   "OpenAI-compatible endpoint": "Endpoint compatible con OpenAI",
   "Connect existing local service (Ollama / LM Studio)": "Conectar servicio local existente (Ollama / LM Studio)",
   "Read-only probe of loopback 127.0.0.1:11434 and 127.0.0.1:1234 (no proxies or redirects). Open Skydive never downloads models or starts/stops local inference services. Selecting a model runs a built-in blue-square test; passing the compatibility test only means the model handled the test request.": "Sondeo de solo lectura en 127.0.0.1:11434 y 127.0.0.1:1234 (sin proxies ni redirecciones). Open Skydive nunca descarga modelos ni inicia o detiene servicios locales. Al elegir un modelo se ejecuta una prueba integrada del cuadrado azul; aprobarla solo indica que el modelo respondió a la prueba.",
-  "No running local service or models found. Open Skydive does not download models or start local services for you. Enter an endpoint manually, choose another connection method, or return to the keyless trial.": "No se encontró ningún servicio local ni modelos en ejecución. Open Skydive no descarga modelos ni inicia servicios por ti. Ingresa un endpoint manualmente, elige otro método o vuelve a la prueba sin clave.",
-  "Return to keyless trial": "Volver a la prueba sin clave",
   "Choose again": "Elegir de nuevo",
   "Keep current connection": "Mantener conexión actual",
   "Switch connection": "Cambiar conexión",
@@ -3416,8 +3348,9 @@ const spanishTranslations = {
   "Blocked an attempt by the CLI planning session to call a local tool.": "Se bloqueó un intento de la sesión CLI de llamar a una herramienta local.",
   "Startup wizard steps": "Pasos del asistente de inicio",
   "System Permissions": "Permisos del sistema",
-  "Shortcuts & Offline Voice": "Atajos y voz sin conexión",
+  "Shortcuts & Voice": "Atajos y voz",
   "Previous step": "Paso anterior",
+  "Connect a cloud vision model, CLI subscription, or local server.": "Conecta un modelo visual en la nube, suscripción CLI o servidor local.",
   "Desktop control needs Accessibility and Screen Recording; skip Microphone if you only type.": "El control de escritorio requiere Accesibilidad y Grabación de pantalla; omite Micrófono si solo escribes.",
   "Required": "Obligatorio",
   "Perform mouse clicks, scrolling, and keyboard input": "Realizar clics, desplazamiento y entrada de teclado",
@@ -3426,12 +3359,6 @@ const spanishTranslations = {
   "Still not working after an update? Reset & re-authorize": "¿Sigue sin funcionar tras actualizar? Restablecer y reautorizar",
   "Grant": "Autorizar",
   "Allow": "Permitir",
-  "Open offline playground (no permissions) →": "Abrir zona de práctica sin conexión (sin permisos) →",
-  "Keyless desktop dry-run": "Vista previa en escritorio sin clave",
-  "Next: Connect Model": "Siguiente: Conectar modelo",
-  "Step 1 · Overlay dry-run preview (zero OS input)": "Paso 1 · Vista previa en superposición (sin entrada real)",
-  "Shows a blue aiming cursor and scroll direction on a transparent overlay with zero OS input or network calls.": "Muestra un cursor azul y la dirección de desplazamiento en una capa transparente sin entrada real ni red.",
-  "Unlocks after Step 1 dry-run completes; reversible with one click.": "Se desbloquea tras completar la vista previa del Paso 1; reversible con un clic.",
   "Speech is recognized locally offline. Typing only? Skip anytime.": "La voz se reconoce localmente sin conexión. ¿Solo teclado? Omite cuando quieras.",
   "SHA-256 checksum is still verified after download.": "La suma SHA-256 se verifica igualmente tras la descarga.",
   "Works offline without internet once installed.": "Funciona sin conexión a internet una vez instalado.",
@@ -3441,11 +3368,12 @@ const spanishTranslations = {
   "Continue to model setup": "Continuar a configuración del modelo",
   "Try in playground": "Probar en zona de práctica",
   "← Back": "← Atrás",
-  "Skip (local commands only)": "Omitir (solo comandos locales)",
   "Change model": "Cambiar modelo",
   "Advanced execution options": "Opciones avanzadas de ejecución",
-  "Shortcuts & Voice →": "Atajos y voz →",
   "Save & Next": "Guardar y siguiente",
+  "Get Started": "Comenzar",
+  "Connect model first →": "Conectar modelo primero →",
+  "Unlock saved model →": "Desbloquear modelo guardado →",
   "Pauses for your confirmation before every action": "Pausa para pedir tu confirmación antes de cada acción",
   "Runs ordinary and send actions automatically for this session": "Ejecuta acciones normales y envíos automáticamente en esta sesión",
   "Runs routine steps automatically; asks before sending, deleting, or paying": "Ejecuta pasos habituales automáticamente; pregunta antes de enviar, borrar o pagar",
@@ -3466,7 +3394,6 @@ const spanishTranslations = {
   "Multilingual · Whisper Base (198 MB)": "Multilingüe · Whisper Base (198 MB)",
   "Start in compact capsule mode": "Iniciar en modo cápsula compacta",
   "Open playground": "Abrir zona de práctica",
-  "Finish & open floating bar": "Finalizar y abrir barra flotante",
   "Interactive Playground": "Zona de práctica interactiva",
   "Playground scenes": "Escenas de práctica",
   "Poster": "Póster",
@@ -3497,7 +3424,6 @@ const spanishTranslations = {
   "Approve drag": "Confirmar arrastre",
   "Approve scroll": "Confirmar desplazamiento",
   "Approve before sending": "Confirmar antes de enviar",
-  "Local basic mode · Connect AI": "Modo básico local · Conectar IA",
   "Turbo (auto)": "Turbo (auto)",
   "Desktop tools": "Herramientas de escritorio",
   "Tools ▾": "Herramientas ▾",
@@ -3934,8 +3860,10 @@ export function localize() {
         el.setAttribute(attr, t(el.getAttribute(attr)))
     }
   }
+  const ariaLabel = { zh: '语言', en: 'Language', es: 'Idioma', pt: 'Idioma' }[lang]
+  const languageNames = { en: 'English', es: 'Español', pt: 'Português', zh: '中文' }
   const language = document.getElementById('language')
-  language.ariaLabel = { zh: '语言', en: 'Language', es: 'Idioma', pt: 'Idioma' }[lang]
+  language.ariaLabel = ariaLabel
   language.value = lang
   language.onchange = () => {
     const next = language.value
@@ -3950,5 +3878,82 @@ export function localize() {
       url.searchParams.set('lang', next)
       location.replace(url)
     } else location.reload()
+  }
+  if (typeof document.querySelector === 'function') {
+    const menu = document.querySelector('#languageMenu')
+    const btn = document.querySelector('#languageBtn')
+    const current = document.querySelector('#languageCurrent')
+    const popover = document.querySelector('#languagePopover')
+    if (menu && btn && popover) {
+      btn.setAttribute('aria-label', ariaLabel)
+      popover.setAttribute('aria-label', ariaLabel)
+      if (current) current.textContent = languageNames[lang] || 'English'
+      const options = [...popover.querySelectorAll('.langOption[data-lang]')]
+      for (const opt of options) {
+        opt.setAttribute('aria-selected', String(opt.dataset.lang === lang))
+      }
+      const closeMenu = (restoreFocus = false) => {
+        if (popover.hidden) return
+        popover.hidden = true
+        btn.setAttribute('aria-expanded', 'false')
+        if (restoreFocus) btn.focus()
+      }
+      const openMenu = () => {
+        if (btn.disabled) return
+        popover.hidden = false
+        btn.setAttribute('aria-expanded', 'true')
+        const active = options.find((o) => o.dataset.lang === lang) || options[0]
+        active?.focus()
+      }
+      btn.onclick = () => {
+        if (popover.hidden) openMenu()
+        else closeMenu(false)
+      }
+      btn.onkeydown = (e) => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault()
+          openMenu()
+        } else if (e.key === 'Escape') {
+          closeMenu(true)
+        }
+      }
+      for (const opt of options) {
+        opt.onclick = () => {
+          const next = opt.dataset.lang
+          closeMenu(false)
+          if (next && next !== language.value) {
+            language.value = next
+            language.onchange()
+          }
+        }
+      }
+      popover.onkeydown = (e) => {
+        const idx = options.indexOf(document.activeElement)
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          e.stopPropagation()
+          closeMenu(true)
+        } else if (e.key === 'ArrowDown') {
+          e.preventDefault()
+          options[(idx + 1) % options.length]?.focus()
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault()
+          options[(idx - 1 + options.length) % options.length]?.focus()
+        } else if (e.key === 'Home') {
+          e.preventDefault()
+          options[0]?.focus()
+        } else if (e.key === 'End') {
+          e.preventDefault()
+          options.at(-1)?.focus()
+        } else if (e.key === 'Tab') {
+          closeMenu(false)
+        }
+      }
+      if (typeof document.addEventListener === 'function') {
+        document.addEventListener('pointerdown', (e) => {
+          if (!popover.hidden && !menu.contains(e.target)) closeMenu(false)
+        })
+      }
+    }
   }
 }

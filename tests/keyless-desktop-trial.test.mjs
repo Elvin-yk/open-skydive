@@ -1,22 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { Control, TARGET_OUTSIDE_AREA_MESSAGE, applyControlCapabilitiesToSettings, createDryRunDriver } from '../desktop/control.mjs'
+import { Control, applyControlCapabilitiesToSettings, createDryRunDriver } from '../desktop/control.mjs'
 import { executionSettings } from '../desktop/native-route.mjs'
 import { trackScroll } from '../desktop/undo.mjs'
 import { visualEvidence } from '../desktop/capture.mjs'
-import { runTrialScroll } from '../desktop/trial-scroll.mjs'
 import { loadConfig } from '../desktop/config.mjs'
 import { Session, defaults } from '../src/session.mjs'
-import { planLocal } from '../src/local.mjs'
 import { evaluateApproval } from '../src/safety-floor.mjs'
-import {
-  SUPPORTED_LOCAL_COMMANDS,
-  isPermissionErrorMessage,
-  isTargetAreaErrorMessage,
-  permissionRecoverySteps,
-  trialExampleCommand,
-} from '../ui/desktop-trial.mjs'
 
 function makeHarness(t, { dryRun = true, driver: driverOverrides = {}, callbacks = {}, panel: panelOverrides = {}, powerMonitor } = {}) {
   const display = { id: 1, scaleFactor: 1, bounds: { x: 0, y: 0, width: 1200, height: 800 }, workArea: { x: 0, y: 0, width: 1200, height: 800 } }
@@ -316,201 +306,14 @@ function realTrial(t) {
   )
   session.config = { ...defaults, desktop: true, mode: 'local', askPolicy: 'always', speed: 'fast' }
   const wheels = () => state.driverCalls.filter(([kind]) => kind === 'wheel')
-  const run = (request, capture = () => wheels().length) => runTrialScroll(session, control, request, capture)
-  return { session, state, control, run, wheels }
+  return { session, state, control, wheels }
 }
 
-test('trial stop and Escape cancel even an uncooperative first capture before any native input', async (t) => {
-  for (const op of ['stop', 'escape']) {
-    const { session, state, run } = realTrial(t)
-    const frame = Promise.withResolvers()
-    let signal
-    const pending = run({ direction: 'down' }, (s) => {
-      signal = s
-      return frame.promise
-    })
-    session[op]()
-    assert.equal(signal.aborted, true)
-    frame.resolve('late')
-    assert.equal((await pending).ok, false)
-    assert.deepEqual(state.driverCalls, [])
-    assert.equal(session.state.phase, 'idle')
-  }
-})
-
-test('trial rejects another foreground window even with identical bounds after capture or before undo', async (t) => {
-  const { control, state, run, wheels } = realTrial(t)
-  control.driver.windowBounds = () => state.windowBounds
-  const result = await run({ direction: 'down' }, () => {
-    state.foreground = 99
-    return 'before'
-  })
-  assert.equal(result.ok, false)
-  assert.deepEqual(state.driverCalls, [])
-  state.foreground = 42
-  assert.equal((await run({ direction: 'down' })).ok, true)
-  state.foreground = 99
-  await assert.rejects(run({ undo: true }), /目标已变化/)
-  assert.deepEqual(wheels(), [['wheel', 200, 0]])
-})
-
-test('trial rechecks the exact window at the wheel point after pointer travel', async (t) => {
-  const { control, state, run, wheels } = realTrial(t)
-  // Same app and bounds, but another window covers the point after the move.
-  control.driver.trialWindowAt = () => state.driverCalls.length ? 72 : 71
-  assert.equal((await run({ direction: 'down' })).ok, false)
-  assert(state.driverCalls.some(([kind]) => kind === 'move'))
-  assert.deepEqual(wheels(), [])
-  control.capabilities = { ...control.capabilities, focusTracking: false }
-  await assert.rejects(run({ direction: 'down' }), /无法核对目标窗口/)
-})
-
-test('trial uses the requested distance, reverses once at the same point and enforces #143', async (t) => {
-  const { control, state, run, wheels } = realTrial(t)
-  const verified = control.verifyTargetInArea()
-  assert.equal(verified.ok, true)
-  assert.equal(verified.targetId, 42)
-  assert.equal(verified.targetName, 'Notes')
-  assert(verified.point.x >= 0 && verified.point.x <= 1000)
-  assert(verified.point.y >= 0 && verified.point.y <= 1000)
-  for (const [direction, distance] of [['down', 200], ['down', 50], ['up', 730]]) {
-    const dy = direction === 'down' ? distance : -distance
-    assert.equal((await run({ direction, distance })).dy, dy)
-    assert.equal((await run({ undo: true })).dy, -dy)
-    assert.deepEqual(wheels().slice(-2), [['wheel', dy, 0], ['wheel', -dy, 0]])
-    await assert.rejects(run({ undo: true }), /目标已变化/)
-  }
-  for (const [, x, y] of state.driverCalls.filter(([kind]) => kind === 'move')) {
-    assert.deepEqual({ x, y }, verified.screenPoint)
-  }
-
-  // Move target window outside the shared area -> #143 blocks real execution cleanly.
-  state.windowBounds = { x: 1400, y: 100, width: 600, height: 500 }
-  assert.throws(() => control.verifyTargetInArea(), new RegExp(TARGET_OUTSIDE_AREA_MESSAGE))
-  assert.equal(state.displayLost.length, 1)
-})
-
-test('verifyTargetInArea fails closed on windowless foreground apps and falls back to topWindowInArea only when panel is focused', (t) => {
-  let topCalls = 0
-  let topResult = { ownerPid: 77, bounds: { x: 120, y: 120, width: 640, height: 480 } }
-  const { state, control } = makeHarness(t, {
-    dryRun: false,
-    driver: {
-      focusName: (id) => (id === 77 ? 'Browser' : id === 42 ? 'Finder' : ''),
-      windowBounds: (id) => (id === 77 ? { x: 120, y: 120, width: 640, height: 480 } : null),
-      topWindowInArea: () => {
-        topCalls++
-        return topResult
-      },
-    },
-  })
-
-  // Foreground external app 42 has no window (bounds === null), panel is NOT focused -> fail closed without topWindowInArea fallback.
-  state.panelFocused = false
-  state.foreground = 42
-  assert.throws(() => control.verifyTargetInArea(), /请先点击共享区域内一个可滚动的普通窗口/)
-  assert.equal(topCalls, 0)
-
-  // Panel IS focused and previous target is windowless -> safely falls back to topWindowInArea(this.area).
-  state.panelFocused = true
-  const resolved = control.verifyTargetInArea()
-  assert.equal(topCalls, 1)
-  assert.equal(resolved.targetId, 77)
-  assert.equal(resolved.targetName, 'Browser')
-  assert.deepEqual(resolved.bounds, { x: 120, y: 120, width: 640, height: 480 })
-  assert.equal(control.target, 77)
-
-  // Panel IS focused, target is windowless, and topWindowInArea finds no window (empty desktop) -> fail closed.
-  control.target = null
-  topResult = null
-  assert.throws(() => control.verifyTargetInArea(), /请先点击共享区域内一个可滚动的普通窗口/)
-})
-
-test('verifyTargetInArea skips points occluded by another app and fails closed when fully occluded', (t) => {
-  let occluder = { x: 350, y: 250, width: 300, height: 300 }
-  const inRect = (r, p) => p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height
-  const { control } = makeHarness(t, {
-    dryRun: false,
-    driver: {
-      trialWindowAt: (pt) => (occluder && inRect(occluder, pt) ? null : 42),
-    },
-  })
-
-  // Center of target window (500, 400) is occluded by app 99 -> picks an unoccluded candidate owned by 42.
-  const partial = control.verifyTargetInArea()
-  assert.equal(partial.targetId, 42)
-  assert.equal(inRect(occluder, partial.screenPoint), false)
-
-  // Entire target window occluded by app 99 -> fails closed instead of scrolling app 99.
-  occluder = { x: 0, y: 0, width: 1200, height: 800 }
-  assert.throws(() => control.verifyTargetInArea(), /目标窗口被其他窗口遮挡/)
-})
-
-test('desktop-trial helpers support bilingual deterministic local commands, permission recovery copy, and packaging manifests', () => {
-  for (const item of SUPPORTED_LOCAL_COMMANDS) {
-    const zhPlan = planLocal(item.zh, null, { voice: false })
-    const enPlan = planLocal(item.en, null, { voice: false })
-    assert(zhPlan.length >= 2)
-    assert(enPlan.length >= 2)
-    assert.equal(zhPlan.some((a) => a.name === 'locate'), false)
-    assert.equal(enPlan.some((a) => a.name === 'locate'), false)
-  }
-  assert.equal(trialExampleCommand('scroll-down', false), '向下滚动一点')
-  assert.equal(trialExampleCommand('scroll-down', true), 'scroll down a little')
-  assert.equal(isPermissionErrorMessage('请在“隐私与安全性 → 辅助功能”中授权当前应用，然后重试'), true)
-  assert.equal(isTargetAreaErrorMessage(TARGET_OUTSIDE_AREA_MESSAGE), true)
-  assert.match(permissionRecoverySteps('darwin', '', false), /辅助功能/)
-  assert.match(permissionRecoverySteps('darwin', '', true), /Accessibility/)
-  assert.match(permissionRecoverySteps('win32', '', true), /privilege level/)
-  assert.match(permissionRecoverySteps('linux', '', false), /X11/)
-
-  const stageSrc = readFileSync(new URL('../tools/stage-app.mjs', import.meta.url), 'utf8')
-  const demoSrc = readFileSync(new URL('../tools/demo.mjs', import.meta.url), 'utf8')
-  assert(stageSrc.includes("'desktop-trial.mjs'"))
-  assert(demoSrc.includes('desktop-trial'))
-
-  // Sanity check standalone createDryRunDriver refuses every mutating call.
+test('createDryRunDriver refuses every mutating call in dry-run mode', () => {
   const dryDriver = createDryRunDriver({}, { bounds: { x: 0, y: 0, width: 800, height: 600 } })
   assert.equal(dryDriver.capabilities.mode, 'dry-run')
   for (const fn of ['activate', 'move', 'button', 'wheel', 'key', 'type']) {
     assert.throws(() => dryDriver[fn](), /预演模式下禁止真实系统输入/)
   }
   dryDriver.close()
-})
-
-test('Wayland trial asks again before undo and discards consent after a state change', async (t) => {
-  const { session, control, wheels } = realTrial(t)
-  control.capabilities = { ...control.capabilities, backend: 'wayland-portal', pointerInject: true }
-  const prompts = []
-  const run = (request, confirm) => runTrialScroll(session, control, request, () => wheels().length, (dy) => {
-    prompts.push(dy)
-    return confirm()
-  })
-  assert.equal((await run({}, () => false)).executed, false)
-  assert.equal((await run({}, () => { session.stop(); return true })).executed, false)
-  assert.equal(wheels().length, 0)
-  assert.equal((await run({}, () => true)).ok, true)
-  assert.equal((await run({ undo: true }, () => false)).executed, false)
-  assert.deepEqual(prompts, [200, 200, 200, -200])
-  assert.deepEqual(wheels(), [['wheel', 200, 0]])
-})
-
-test('first real trial can bind the visible center window only while the panel owns focus', (t) => {
-  const { state, control, driver } = makeHarness(t, { dryRun: false })
-  control.target = null
-  state.foreground = null
-  driver.trialTargetAt = (point) => {
-    assert.deepEqual(point, { x: 600, y: 400 })
-    return 42
-  }
-  assert.throws(() => control.verifyTargetInArea(), /请先点击/)
-  state.panelFocused = true
-  const verified = control.verifyTargetInArea()
-  assert.equal(verified.targetId, 42)
-  assert.equal(control.focusToken(), 42)
-  driver.trialWindowAt = () => null
-  assert.throws(() => control.assertTrialTarget(verified), /目标已变化/)
-  control.target = null
-  state.panelBounds = { x: 500, y: 300, width: 200, height: 200 }
-  assert.throws(() => control.verifyTargetInArea(), /请先点击/)
 })
