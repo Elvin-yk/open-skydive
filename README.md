@@ -236,6 +236,8 @@ npm test
 
 **What desktop task would you hand over next?** [Report a bug or suggest a feature](https://github.com/Valen-Team/open-skydive/issues/new/choose) (please use sample data and redact private details from screenshots).
 
+**[Start with an issue](CONTRIBUTING.md#issue-first).** Wait for a maintainer to mark it `ready for PR`, then comment to claim the work and wait for assignment. Keep at most two PRs awaiting review. The guide lists exceptions.
+
 [Contributing guide](CONTRIBUTING.md) · [Pull requests](https://github.com/Valen-Team/open-skydive/pulls) · [Code of conduct](CODE_OF_CONDUCT.md) · [Report a vulnerability](SECURITY.md) · [Discord](https://discord.gg/TcVX8ks7bw) · [WeChat Group](https://valen-team.github.io/community/)
 
 We maintain always-current WeChat group QR codes on our [Community page](https://valen-team.github.io/community/) so links here never expire.

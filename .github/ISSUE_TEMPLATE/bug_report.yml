@@ -1,36 +1,44 @@
 name: Bug report / 问题反馈
 description: Report a reproducible problem or accessibility barrier. / 反馈故障或无障碍使用困难。
-labels: [bug]
+labels: ["needs triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        This report is public. Use sample data and remove private details. [Report vulnerabilities privately](https://github.com/Valen-Team/open-skydive/security/advisories/new).
-        这里的内容会公开。请使用示例数据并移除隐私信息。[安全漏洞请私下报告](https://github.com/Valen-Team/open-skydive/security/advisories/new)。
+        This report is public. Use fictional data and remove secrets and private window contents. [Report security or privacy vulnerabilities privately](https://github.com/Valen-Team/open-skydive/security/advisories/new).
+        这里的内容会公开。请使用虚构数据，移除密钥和其他窗口的隐私信息。[安全或隐私漏洞请私下报告](https://github.com/Valen-Team/open-skydive/security/advisories/new)。
+
+        Search existing issues first. If you only suspect a bug from reading code, use the change proposal form.
+        A `confirmed` bug still needs agreement on the fix. To contribute, wait for a maintainer to add `ready for PR`, then comment to claim the work and wait for assignment.
+
+        请先搜索已有 Issue。仅从代码推测、尚未复现的问题请选择“改动建议”。
+        `confirmed` 仅表示已确认故障。如想提交修复，请等维护者标记 `ready for PR` 后留言认领，获分配后再提 PR。
   - type: input
     id: environment
     attributes:
       label: Version and environment / 版本与环境
-      description: Include the app version or commit, OS or browser, and where the issue occurred. / 请注明版本或提交、系统或浏览器，以及出问题的场景。
+      description: Include the app version or commit, OS or browser and where this happened, such as the practice canvas or real desktop. / 请注明版本或提交、系统或浏览器及使用场景，如练习画布或真实桌面。
       placeholder: "v0.7.0 · Windows 11 · desktop / 真实桌面"
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: Steps to reproduce / 复现步骤
-      description: Include a sample command and relevant settings. / 可附上示例指令和相关设置。
+      label: Minimal reproduction / 最小复现
+      description: Give the shortest steps, a sample instruction and relevant settings or input methods. / 请提供最少的操作步骤、示例指令及相关设置或输入方式。
     validations:
       required: true
   - type: textarea
     id: result
     attributes:
-      label: Expected and actual behavior / 预期与实际结果
-      description: What did you expect, and what happened instead? / 你预期看到什么？实际发生了什么？
+      label: Expected behavior, actual result and impact / 预期、实际结果与影响
+      description: What did you expect, what happened and who is affected? / 预期和实际结果有何差异，影响到谁？
     validations:
       required: true
   - type: textarea
     id: context
     attributes:
-      label: Additional context / 补充信息
-      description: Optional. Include redacted errors or relevant assistive technology and input methods. / 选填。可提供脱敏后的错误信息、辅助技术或输入方式。
+      label: Evidence / 复现证据
+      description: Give a redacted error or a concrete example of the failure. For accessibility barriers, describe the interaction and any assistive technology used. Screenshots are optional. / 请提供脱敏后的报错或具体出错示例。遇到无障碍使用困难时，可用文字描述操作和使用的辅助技术。截图选填。
+    validations:
+      required: true

@@ -236,6 +236,8 @@ npm test
 
 **你最想交给它哪件事？** 欢迎[反馈问题或提出功能建议](https://github.com/Valen-Team/open-skydive/issues/new/choose)（请使用示例数据，并遮挡截图中的隐私信息）。
 
+**[先提 Issue](CONTRIBUTING.md#先提-issue)。** 请等维护者标记 `ready for PR` 后留言认领，获分配后再提 PR。每人同时待审的 PR 最多两个，例外情况见贡献指南。
+
 [贡献指南](CONTRIBUTING.md#简体中文) · [Pull Request](https://github.com/Valen-Team/open-skydive/pulls) · [行为准则](CODE_OF_CONDUCT.md#简体中文) · [私下报告安全漏洞](SECURITY.md#私下报告安全漏洞) · [Discord](https://discord.gg/TcVX8ks7bw) · [微信交流群](https://valen-team.github.io/zh-Hans/community/)
 
 所有项目的最新微信交流群二维码统一在[官网社区页](https://valen-team.github.io/zh-Hans/community/)维护，点击即可扫码入群。

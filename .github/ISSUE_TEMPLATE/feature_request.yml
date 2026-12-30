@@ -1,23 +1,27 @@
-name: Feature request / 功能建议
-description: Describe a task you want Open Skydive to support. / 描述希望 Open Skydive 支持的任务。
-labels: [enhancement]
+name: Change proposal / 改动建议
+description: Suggest a feature, platform, refactor, test or other improvement, or discuss an unverified problem. / 提议功能、平台适配、重构、测试等改动，或讨论待验证的问题。
+labels: ["needs triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        Use fictional examples. Keep private data out of this public thread. / 请使用虚构的例子，避免在公开讨论中披露隐私。
+        This proposal is public. Use fictional examples and remove private data. [Report security or privacy vulnerabilities privately](https://github.com/Valen-Team/open-skydive/security/advisories/new).
+        这里的内容会公开。请使用虚构示例并移除隐私信息。[安全或隐私漏洞请私下报告](https://github.com/Valen-Team/open-skydive/security/advisories/new)。
+
+        Search existing issues first. To contribute, wait for a maintainer to approve the scope and add `ready for PR`, then comment to claim the work and wait for assignment.
+        请先搜索已有 Issue。如想提交改动，请等维护者同意改动范围并标记 `ready for PR` 后留言认领，获分配后再提 PR。
   - type: textarea
     id: task
     attributes:
       label: What are you trying to do? / 想完成什么任务？
-      description: Describe your current steps and where you get stuck. / 请描述当前操作步骤和遇到的困难。
+      description: Describe your task and where you get stuck. For a suspected problem, link the relevant code and describe what remains unverified. / 请描述任务和遇到的困难。如仅从代码推测有问题，请附代码链接并说明哪些情况尚未验证。
     validations:
       required: true
   - type: textarea
     id: outcome
     attributes:
       label: What would a good result look like? / 理想的结果是什么？
-      description: A sample instruction and its expected outcome are helpful. / 可以给出一条示例指令及预期结果。
+      description: Give an example and explain how to check the outcome or reproduce the suspected problem. For new platforms or clients, describe the proposed scope and design. / 请举例说明如何验收或尝试复现问题。新增平台或客户端时，请说明范围和设计方案。
     validations:
       required: true
   - type: textarea
