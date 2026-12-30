@@ -73,8 +73,14 @@ test('runBenchmarkSuite produces complete 30-task schema with strict provenance 
   const tasks = report.categories.flatMap((c) => c.tasks)
   assert.equal(new Set(tasks.map((t) => t.id)).size, 30)
   assert.deepEqual(tasks.filter((t) => t.status === 'failed').map((t) => [t.id, t.error]), [])
-  assert.deepEqual(tasks.filter((t) => t.status === 'unsupported').map((t) => t.id), [])
-  assert.equal(report.summary.passed, 30)
+  assert.deepEqual(tasks.filter((t) => t.status === 'unsupported').map((t) => t.id), [
+    'w1_guide_only_zero_input',
+    'w2_guide_pause_resume_and_stop',
+    'w3_bg_browser_no_focus_or_clipboard',
+    'w4_bg_browser_captcha_or_domain_block',
+  ])
+  assert.equal(report.summary.passed, 26)
+  assert.equal(report.summary.unsupported, 4)
   assert.equal(report.summary.untested, 0)
 
   const m = report.metrics

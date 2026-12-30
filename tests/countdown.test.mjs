@@ -39,7 +39,7 @@ test('low-risk single click auto-approves after countdown and publishes countdow
     (s) => states.push(s),
     { countdownMs: 40 },
   )
-  session.config = { ...session.config, desktop: true, mode: 'vision', fastClicks: false }
+  session.config = { ...session.config, desktop: true, mode: 'vision', askPolicy: '', countdown: true, fastClicks: false }
 
   await session.submit('Click settings')
   const review = states.find((s) => s.phase === 'review')
@@ -72,7 +72,7 @@ test('takeOver, Escape, and Cancel abort countdown before click executes', async
       },
       { countdownMs: 35 },
     )
-    session.config = { ...session.config, desktop: true, mode: 'vision', fastClicks: false }
+    session.config = { ...session.config, desktop: true, mode: 'vision', askPolicy: '', countdown: true, fastClicks: false }
     await session.submit('Click button')
     await new Promise((r) => setTimeout(r, 60))
     assert.equal(performed.length, 0, `${abortKind} must cancel countdown without clicking`)
@@ -98,7 +98,7 @@ test('high-risk Valen clicks and typing NEVER start a countdown', async () => {
     },
     { countdownMs: 25 },
   )
-  session.config = { ...session.config, desktop: true, mode: 'vision', fastClicks: false }
+  session.config = { ...session.config, desktop: true, mode: 'vision', askPolicy: '', countdown: true, fastClicks: false }
 
   const run = session.submit('Click Delete')
   await new Promise((r) => setTimeout(r, 65))

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ptBR } from '../ui/pt-br.mjs'
 import { buildTrayMenuTemplate } from '../desktop/tray.mjs'
-import { detectTextLanguage, pickOfflineVoice, summarizeStateForSpeech, LocalTts } from '../desktop/tts.mjs'
 import { planLocal, shortcut } from '../src/local.mjs'
 import { quickPlan } from '../src/fast.mjs'
 
@@ -154,23 +153,14 @@ test('the practice demo still runs all three steps in pt-BR', async () => {
   })
 })
 
-test('tray and spoken status use Portuguese instead of falling back to Chinese', () => {
-  const labels = buildTrayMenuTemplate({ en: 'pt', visible: true, listening: false }).map((item) => item.label)
-  assert.ok(labels.includes('Ocultar na bandeja'))
-  assert.ok(labels.includes('Parada de emergência'))
-
-  const tts = new LocalTts({ platform: 'linux' })
-  tts.setLanguage('pt')
-  assert.equal(tts.language, 'pt')
-  const spoken = summarizeStateForSpeech({ phase: 'review' }, { lang: tts.language })
-  assert.equal(spoken, 'Confirme a ação.')
-  assert.equal(detectTextLanguage(spoken, tts.language), 'pt')
-  const voices = [
-    { name: 'en-US', locale: 'en-US', lang: 'en', novelty: false },
-    { name: 'pt-PT', locale: 'pt-PT', lang: 'pt', novelty: false },
-    { name: 'pt-BR', locale: 'pt-BR', lang: 'pt', novelty: false },
-  ]
-  assert.equal(pickOfflineVoice(voices, 'pt').locale, 'pt-BR')
+test('tray menu uses 4-row Portuguese labels instead of falling back to Chinese', () => {
+  const labels = buildTrayMenuTemplate({ en: 'pt' }).map((item) => item.label)
+  assert.deepEqual(labels, [
+    'Mostrar / Ocultar Open Skydive',
+    'Selecionar área…',
+    'Configurações…',
+    'Sair',
+  ])
 })
 
 test('Portuguese shortcuts and scrolling run locally', () => {
@@ -212,7 +202,7 @@ test('Portuguese shortcuts and scrolling run locally', () => {
     assert.deepEqual(quickPlan('Selecionar tudo.', { desktop: true, mode })?.map((a) => a.name), ['key', 'done'], mode)
   // The interface suggests these phrases, so they have to work as written.
   const hints = Object.values(ptBR).join('\n').match(/(?<=[“"(]|ex\.: )rol[ea][^”")\n]*/gi)
-  assert.ok(hints.length >= 5)
+  assert.ok(hints.length >= 3)
   for (const hint of hints) assert.equal(planLocal(hint)[0].name, 'scroll', hint)
 })
 

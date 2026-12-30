@@ -302,6 +302,40 @@ export async function verifyOcrClick(a, locate, signal) {
     throw Error('目标已移动，已取消点击，请重新下令')
 }
 
+export function matchObservedLabel(point, labels) {
+  if (!point || point.x == null || point.y == null || !Array.isArray(labels) || !labels.length) return null
+  const exact = labels.filter(
+    (b) =>
+      b &&
+      typeof b.text === 'string' &&
+      b.text.trim() &&
+      Math.abs(point.x - b.x) <= (b.width ?? 0) / 2 &&
+      Math.abs(point.y - b.y) <= (b.height ?? 0) / 2,
+  )
+  if (exact.length === 1) return exact[0].text.trim()
+  if (exact.length > 1) return null
+  const padded = labels.filter(
+    (b) =>
+      b &&
+      typeof b.text === 'string' &&
+      b.text.trim() &&
+      Math.abs(point.x - b.x) <= (b.width ?? 0) / 2 + 8 &&
+      Math.abs(point.y - b.y) <= (b.height ?? 0) / 2 + 6,
+  )
+  return padded.length === 1 ? padded[0].text.trim() : null
+}
+
+export function createLabelObserver(frames, scan) {
+  return async (point, { activity }, signal) => {
+    const frame = frames.get(activity)
+    if (!frame) return null
+    const readSignal = AbortSignal.any([signal, AbortSignal.timeout(700)])
+    const labels = await scan(frame, readSignal).catch(() => null)
+    signal.throwIfAborted()
+    return matchObservedLabel(point, labels)
+  }
+}
+
 // Only literal, newly visible OCR runs count. No timer or pixel difference can
 // by itself mean completion, and a pre-existing label has to disappear first.
 export async function watchRegion(command, parent, { capture, scan, interval = 2000, timeout = 600000 }) {

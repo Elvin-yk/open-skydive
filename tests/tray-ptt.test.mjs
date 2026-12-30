@@ -4,7 +4,6 @@ import { EventEmitter } from 'node:events'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createBridgeController, startBridge } from '../desktop/bridge.mjs'
 import { claimSingleInstance, revealWindow } from '../desktop/single-instance.mjs'
 import { registerShortcuts, shouldMinimizeOnClose } from '../desktop/window-policy.mjs'
 import {
@@ -135,7 +134,7 @@ function makeFakeApp({ platform = 'darwin', wasOpenedAtLogin = false } = {}) {
   }
 }
 
-test('tray residency, silent login, and listen-on-reveal default to off and disable cleanly back to close-to-quit', () => {
+test('tray residency defaults to enabled with openAtLogin off, intercepts close to hide, and disables cleanly back to close-to-quit', () => {
   const dir = mkdtempSync(join(tmpdir(), 'skydive-tray-defaults-'))
   try {
     const electron = makeFakeElectron()
@@ -161,24 +160,18 @@ test('tray residency, silent login, and listen-on-reveal default to off and disa
     })
 
     const initial = tray.status()
-    assert.equal(initial.trayEnabled, false)
+    assert.equal(initial.trayEnabled, true)
     assert.equal(initial.openAtLogin, false)
-    assert.equal(initial.listenOnReveal, false)
     assert.equal(initial.openAtLoginSupported, true)
     assert.equal(initial.trayActive, false)
     assert.equal(electron.trays.length, 0)
 
-    // With tray disabled, window close is NOT intercepted (standard close-to-quit).
+    // With tray enabled by default, window close creates icon and intercepts close to hide safely.
     let prevented = false
-    assert.equal(tray.handleWindowClose({ preventDefault: () => (prevented = true) }), false)
-    assert.equal(prevented, false)
-
-    // Turning on tray creates icon and intercepts window close to hide safely.
-    tray.setPreferences({ trayEnabled: true })
-    assert.equal(tray.status().trayActive, true)
-    assert.equal(electron.trays.length, 1)
     assert.equal(tray.handleWindowClose({ preventDefault: () => (prevented = true) }), true)
     assert.equal(prevented, true)
+    assert.equal(tray.status().trayActive, true)
+    assert.equal(electron.trays.length, 1)
     assert.equal(win.isVisible(), false)
     assert.deepEqual(stopReasons, ['window-close'])
 
@@ -189,7 +182,7 @@ test('tray residency, silent login, and listen-on-reveal default to off and disa
     assert.equal(electron.trays[0].isDestroyed(), true)
     assert.equal(win.isVisible(), true)
 
-    // Now closing window once again returns to normal close-to-quit.
+    // With tray disabled, window close is NOT intercepted (standard close-to-quit).
     let preventedAgain = false
     assert.equal(tray.handleWindowClose({ preventDefault: () => (preventedAgain = true) }), false)
     assert.equal(preventedAgain, false)
@@ -222,133 +215,62 @@ test('missing tray or refused OS login registration leaves a visible exit path',
   refused.destroy()
 })
 
-test('a failed tray preference write warns that automatic listening can revert after restart', (t) => {
+test('a failed tray preference write warns that startup preference may revert after restart', (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'tray-unsaved-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
-  const tray = createTrayController({ directory, platform: 'linux', electron: makeFakeElectron() })
+  const app = makeFakeApp({ platform: 'darwin' })
+  const tray = createTrayController({ directory, app, platform: 'darwin', electron: makeFakeElectron() })
   const target = join(directory, 'tray-preferences.json')
-  tray.setPreferences({ listenOnReveal: true })
-  assert.equal(loadTrayPreferences(directory).listenOnReveal, true)
+  tray.setPreferences({ openAtLogin: true })
+  assert.equal(loadTrayPreferences(directory, { platform: 'darwin', app }).openAtLogin, true)
   rmSync(target)
   mkdirSync(target)
-  const changed = tray.setPreferences({ listenOnReveal: false })
-  assert.equal(changed.listenOnReveal, false)
-  assert.match(changed.loginSyncError, /未保存.*自动收音/)
+  const changed = tray.setPreferences({ openAtLogin: false })
+  assert.equal(changed.openAtLogin, false)
+  assert.match(changed.loginSyncError, /未能保存/)
   rmSync(target, { recursive: true })
-  assert.equal(tray.setPreferences({ listenOnReveal: false }).loginSyncError, undefined)
-  assert.equal(loadTrayPreferences(directory).listenOnReveal, false)
+  assert.equal(tray.setPreferences({ openAtLogin: false }).loginSyncError, undefined)
+  assert.equal(loadTrayPreferences(directory, { platform: 'darwin', app }).openAtLogin, false)
 })
 
-test('unlock and wake must both complete before a hidden tray can start listening', () => {
+test('unlock and wake must both complete before a hidden tray can reveal or unblock capture', () => {
   const win = makeFakeWindow()
-  let starts = 0
   const tray = createTrayController({
     electron: makeFakeElectron(),
     platform: 'linux',
     hooks: {
       getWindow: () => win,
       onRevealWindow: () => revealWindow(win),
-      canRevealListen: () => true,
-      onToggleVoice: () => starts++,
     },
   })
-  tray.setPreferences({ trayEnabled: true, listenOnReveal: true })
+  tray.setPreferences({ trayEnabled: true })
   tray.hideToTray()
   tray.handlePowerSuspend('lock')
   tray.handlePowerSuspend()
   tray.handlePowerResume()
-  assert.equal(tray.reveal({ triggerVoice: true }), false)
+  assert.equal(tray.reveal(), false)
   assert.equal(tray.captureBlocked(), true)
   tray.handlePowerResume('lock')
   tray.setPreferences({ trayEnabled: false })
   assert.equal(tray.captureBlocked(), false)
   assert.equal(win.isVisible(), true)
-  assert.equal(starts, 0)
 })
 
-test('bridge controller suspends newly started endpoints and interrupts a pending annotation batch', async (t) => {
-  const token = 'tray-controller-test'
-  const first = Promise.withResolvers()
-  const gate = Promise.withResolvers()
-  let count = 0
-  const bridge = createBridgeController({
-    env: { SKYDIVE_MCP_PORT: '0', SKYDIVE_MCP_TOKEN: token },
-    handlers: {
-      status: () => ({ desktop: true, sharing: true }),
-      observe: () => 'frame',
-      annotate: async () => { count++; first.resolve(); await gate.promise },
-    },
-  })
-  t.after(() => bridge.close())
-  bridge.suspendDesktop('hidden')
-  const { port } = await bridge.startFromEnv()
-  const get = (path, opts) => fetch('http://127.0.0.1:' + port + '/v1/' + path, {
-    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, ...opts,
-  })
-  assert.equal((await get('observe')).status, 403)
-  assert.equal((await (await get('status')).json()).sharing, false)
-  bridge.resumeDesktop()
-  const pending = get('annotate', { method: 'POST', body: JSON.stringify({ actions: [{ name: 'clear' }, { name: 'clear' }] }) })
-  await first.promise
-  bridge.abortDesktop('sleep')
-  gate.resolve()
-  assert.equal((await pending).status, 403)
-  assert.equal(count, 1)
-  assert.equal((await get('observe')).status, 200)
-})
-
-test('hiding to tray stops mic, desktop capture, active tasks, and cuts off MCP bridge capture (including in-flight)', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'skydive-tray-bridge-'))
-  const TOKEN = 'tray-bridge-zero-capture-token'
-  const AUTH = { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }
+test('hiding to tray stops mic, desktop capture, and active tasks, and reveal never auto-resumes', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'skydive-tray-stop-'))
   let micActive = true
   let desktopAuthorized = true
   let activeTaskRunning = true
-  let observeCalls = 0
   let micStopCount = 0
   let captureStopCount = 0
   let taskStopCount = 0
-  let voiceToggleCount = 0
-  let inFlightObserved = null
 
   const electron = makeFakeElectron()
   const app = makeFakeApp({ platform: 'darwin' })
   const win = makeFakeWindow()
 
-  let tray
-  const bridge = await startBridge({
-    port: 0,
-    token: TOKEN,
-    status: () => ({
-      desktop: desktopAuthorized && !tray.isHidden(),
-      hidden: tray.isHidden(),
-    }),
-    observe: (signal) => {
-      observeCalls++
-      if (!desktopAuthorized) throw Error('请先开启桌面控制或桌面标注')
-      if (inFlightObserved) {
-        return new Promise((resolve, reject) => {
-          inFlightObserved.started()
-          signal.addEventListener('abort', () => reject(signal.reason || Error('aborted')), { once: true })
-        })
-      }
-      return 'data:image/jpeg;base64,FAKE'
-    },
-    annotate: () => {
-      if (!desktopAuthorized) throw Error('请先开启桌面控制或桌面标注')
-    },
-    act: () => {
-      if (!desktopAuthorized) throw Error('请先开启桌面控制或桌面标注')
-      return { phase: 'running' }
-    },
-    stop: () => {
-      micActive = false
-      activeTaskRunning = false
-    },
-  })
-
   try {
-    tray = createTrayController({
+    const tray = createTrayController({
       electron,
       app,
       directory: dir,
@@ -357,11 +279,7 @@ test('hiding to tray stops mic, desktop capture, active tasks, and cuts off MCP 
       argv: ['electron', '.'],
       hooks: {
         getWindow: () => win,
-        isMicOn: () => micActive,
-        isDesktopActive: () => desktopAuthorized,
-        canRevealListen: () => true,
-        onStopAll: (reason) => {
-          bridge.suspendDesktop('hidden:' + reason)
+        onStopAll: () => {
           if (micActive) {
             micActive = false
             micStopCount++
@@ -375,32 +293,13 @@ test('hiding to tray stops mic, desktop capture, active tasks, and cuts off MCP 
             taskStopCount++
           }
         },
-        onResumeDesktopGate: () => bridge.resumeDesktop(),
         onRevealWindow: () => revealWindow(win),
-        onToggleVoice: () => voiceToggleCount++,
         onQuit: () => app.quit(),
       },
     })
-    tray.setPreferences({ trayEnabled: true })
 
-    const base = `http://127.0.0.1:${bridge.port}`
-
-    // 1. Before hiding, MCP observe works.
-    const before = await fetch(`${base}/v1/observe`, { headers: { authorization: `Bearer ${TOKEN}` } })
-    assert.equal(before.status, 200)
-    assert.equal(observeCalls, 1)
-
-    // 2. Start an in-flight observe request, then hide to tray mid-capture.
-    const started = Promise.withResolvers()
-    inFlightObserved = { started: started.resolve }
-    const inFlightPromise = fetch(`${base}/v1/observe`, { headers: { authorization: `Bearer ${TOKEN}` } })
-    await started.promise
-    assert.equal(observeCalls, 2)
-
-    tray.hideToTray('user-hide')
-    const inFlightRes = await inFlightPromise
-    inFlightObserved = null
-    assert.equal(inFlightRes.status, 403)
+    assert.equal(tray.hideToTray('user-hide'), true)
+    assert.equal(tray.captureBlocked(), true)
     assert.equal(micActive, false)
     assert.equal(desktopAuthorized, false)
     assert.equal(activeTaskRunning, false)
@@ -408,48 +307,14 @@ test('hiding to tray stops mic, desktop capture, active tasks, and cuts off MCP 
     assert.equal(captureStopCount, 1)
     assert.equal(taskStopCount, 1)
 
-    // 3. While hidden, MCP observe/annotate/act are all blocked WITHOUT invoking capture.
-    const statusHidden = await (await fetch(`${base}/v1/status`, { headers: { authorization: `Bearer ${TOKEN}` } })).json()
-    assert.equal(statusHidden.desktop, false)
-    assert.equal(statusHidden.suspended, true)
-
-    const hiddenObserve = await fetch(`${base}/v1/observe`, { headers: { authorization: `Bearer ${TOKEN}` } })
-    assert.equal(hiddenObserve.status, 403)
-    assert.equal(observeCalls, 2) // Zero background captures!
-
-    const hiddenAnnotate = await fetch(`${base}/v1/annotate`, {
-      method: 'POST',
-      headers: AUTH,
-      body: JSON.stringify({ action: { name: 'clear' } }),
-    })
-    assert.equal(hiddenAnnotate.status, 403)
-
-    const hiddenAct = await fetch(`${base}/v1/act`, {
-      method: 'POST',
-      headers: AUTH,
-      body: JSON.stringify({ actions: [{ name: 'click', x: 500, y: 500 }] }),
-    })
-    assert.equal(hiddenAct.status, 403)
-
-    // 4. Reveal window: does NOT auto-resume unfinished task, does NOT re-authorize desktop sharing,
-    //    and does NOT start mic (listenOnReveal defaults to false).
-    tray.reveal()
+    // Reveal window: does NOT auto-resume unfinished task, desktop sharing, or mic.
+    assert.equal(tray.reveal(), true)
+    assert.equal(tray.captureBlocked(), false)
     assert.equal(win.isVisible(), true)
+    assert.equal(micActive, false)
     assert.equal(desktopAuthorized, false)
     assert.equal(activeTaskRunning, false)
-    assert.equal(voiceToggleCount, 0)
-
-    const postRevealObserve = await fetch(`${base}/v1/observe`, { headers: { authorization: `Bearer ${TOKEN}` } })
-    assert.equal(postRevealObserve.status, 400) // Requires fresh user desktop sharing consent!
-    assert.equal(observeCalls, 3)
-
-    // 5. Explicit user opt-in for listenOnReveal triggers voice on reveal from hidden state.
-    tray.setPreferences({ listenOnReveal: true })
-    tray.hideToTray('hide-again')
-    tray.reveal()
-    assert.equal(voiceToggleCount, 1)
   } finally {
-    await bridge.close()
     rmSync(dir, { recursive: true, force: true })
   }
 })
@@ -474,8 +339,10 @@ test('quit while recording, power suspend/resume, multi-instance wake-up, and pl
     linuxTray.setPreferences({ trayEnabled: true, openAtLogin: true })
     assert.equal(linuxTray.status().openAtLogin, false)
     assert.equal(linuxTray.status().openAtLoginSupported, false)
-    const startupItems = linuxElectron.trays[0].menu.template.find((i) => i.id === 'startupOptions').submenu
-    assert.equal(startupItems.some((i) => i.id === 'openAtLogin'), false)
+    assert.deepEqual(
+      linuxElectron.trays[0].menu.template.map((i) => i.id),
+      ['toggleVisible', 'selectWorkspace', 'openSettings', 'quit'],
+    )
     linuxTray.destroy()
 
     // 2. macOS / Windows silent login launch starts hidden with zero capture & zero voice trigger.
@@ -484,9 +351,8 @@ test('quit while recording, power suspend/resume, multi-instance wake-up, and pl
       const winApp = makeFakeApp({ platform: 'win32' })
       const winElectron = makeFakeElectron()
       const winWindow = makeFakeWindow()
-      winWindow.hide() // starts not yet shown before handleStartupShow
-      let stops = []
-      let voiceStarts = 0
+      winWindow.hide()
+      const stops = []
       const setupTray = createTrayController({
         electron: winElectron,
         app: winApp,
@@ -496,7 +362,7 @@ test('quit while recording, power suspend/resume, multi-instance wake-up, and pl
         argv: ['open-skydive.exe'],
         hooks: { getWindow: () => winWindow },
       })
-      setupTray.setPreferences({ openAtLogin: true, listenOnReveal: true })
+      setupTray.setPreferences({ openAtLogin: true })
       assert.equal(setupTray.status().trayEnabled, true)
       assert.equal(setupTray.status().openAtLogin, true)
       assert.deepEqual(winApp.loginCalls.at(-1), {
@@ -510,7 +376,7 @@ test('quit while recording, power suspend/resume, multi-instance wake-up, and pl
         args: [HIDDEN_LAUNCH_ARG],
       })
       // Re-enable for the silent reboot simulation below.
-      setupTray.setPreferences({ openAtLogin: true, listenOnReveal: true })
+      setupTray.setPreferences({ openAtLogin: true })
       setupTray.destroy()
 
       // Simulate reboot launching with --hidden.
@@ -528,40 +394,31 @@ test('quit while recording, power suspend/resume, multi-instance wake-up, and pl
         argv: ['open-skydive.exe', '--hidden'],
         hooks: {
           getWindow: () => silentWin,
-          isMicOn: () => micRunning,
-          canRevealListen: () => true,
           onStopAll: (r) => {
             micRunning = false
             stops.push(r)
           },
           onRevealWindow: () => revealWindow(silentWin),
-          onToggleVoice: () => {
-            voiceStarts++
-            micRunning = true
-          },
           onQuit: () => winApp.quit(),
         },
       })
       const startResult = bootedTray.handleStartupShow()
       assert.deepEqual(startResult, { shown: false, startedHidden: true })
       assert.equal(silentWin.isVisible(), false)
-      assert.equal(voiceStarts, 0) // Never listens on silent login!
       assert.deepEqual(stops, ['silent-login-start'])
 
       // Multi-instance launch wakes up the hidden window cleanly.
       assert.equal(claimSingleInstance(winApp, () => bootedTray.handleSecondInstance()), true)
       winApp.emit('second-instance')
       assert.equal(silentWin.isVisible(), true)
-      assert.equal(voiceStarts, 1) // listenOnReveal was explicitly enabled!
 
       // Power suspend stops mic & capture; power resume never restarts mic.
-      assert.equal(micRunning, true)
+      micRunning = true
       bootedTray.handlePowerSuspend()
       assert.equal(micRunning, false)
       assert.equal(stops.at(-1), 'power-suspend')
       bootedTray.handlePowerResume()
       assert.equal(micRunning, false)
-      assert.equal(voiceStarts, 1)
 
       // Quit while recording tears down mic, tray icon, and calls app.quit once.
       micRunning = true
@@ -842,134 +699,28 @@ test('SpeechPool.drain finalizes pending speech for the active generation withou
   pool.close()
 })
 
-test('visible power suspend aborts in-flight MCP bridge without permanently latching 403, while hidden stays locked', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'skydive-tray-power-bridge-'))
-  const TOKEN = 'power-suspend-bridge-test-token'
-  let desktopAuthorized = true
-  let inFlightGate = null
-  let resumeGateCalls = 0
-  const electron = makeFakeElectron()
-  const app = makeFakeApp({ platform: 'darwin' })
-  const win = makeFakeWindow()
-
-  let tray
-  const bridge = await startBridge({
-    port: 0,
-    token: TOKEN,
-    status: () => ({ desktop: desktopAuthorized && !tray.isHidden(), hidden: tray.isHidden() }),
-    observe: (signal) => {
-      if (!desktopAuthorized) throw Error('请先开启桌面控制或桌面标注')
-      if (inFlightGate) {
-        return new Promise((resolve, reject) => {
-          inFlightGate.started()
-          signal.addEventListener('abort', () => reject(signal.reason || Error('aborted')), { once: true })
-        })
-      }
-      return 'data:image/jpeg;base64,OK'
-    },
-  })
-
-  try {
-    tray = createTrayController({
-      electron,
-      app,
-      directory: dir,
-      iconPath: '/tmp/icon.png',
-      platform: 'darwin',
-      argv: ['electron', '.'],
-      hooks: {
-        getWindow: () => win,
-        onStopAll: (reason) => {
-          if (tray.isHidden() || reason === 'quit') bridge.suspendDesktop('hidden:' + reason)
-          else bridge.abortDesktop('suspend:' + reason)
-          desktopAuthorized = false
-        },
-        onResumeDesktopGate: () => {
-          resumeGateCalls++
-          bridge.resumeDesktop()
-        },
-        onRevealWindow: () => revealWindow(win),
-      },
-    })
-
-    const base = `http://127.0.0.1:${bridge.port}`
-
-    // 1. Visible window (tray off): power suspend aborts in-flight observe & revokes desktop sharing,
-    //    but does NOT permanently latch HTTP 403.
-    const started = Promise.withResolvers()
-    inFlightGate = { started: started.resolve }
-    const req = fetch(`${base}/v1/observe`, { headers: { authorization: `Bearer ${TOKEN}` } })
-    await started.promise
-    tray.handlePowerSuspend()
-    const aborted = await req
-    inFlightGate = null
-    assert.equal(aborted.status, 403)
-    assert.equal(desktopAuthorized, false)
-    assert.equal(bridge.isDesktopSuspended(), false)
-
-    // Still cannot observe until user explicitly re-grants desktop sharing (400, not permanent 403).
-    const beforeReauth = await fetch(`${base}/v1/observe`, { headers: { authorization: `Bearer ${TOKEN}` } })
-    assert.equal(beforeReauth.status, 400)
-
-    // Resume/unlock-screen fires onResumeDesktopGate when visible, still without auto-authorizing desktop.
-    tray.handlePowerResume()
-    assert.equal(resumeGateCalls, 1)
-    assert.equal(desktopAuthorized, false)
-
-    // After user explicitly re-enables desktop sharing, MCP observe works again immediately!
-    desktopAuthorized = true
-    const afterReauth = await fetch(`${base}/v1/observe`, { headers: { authorization: `Bearer ${TOKEN}` } })
-    assert.equal(afterReauth.status, 200)
-
-    // 2. Hidden to tray: power suspend + power resume keeps 403 latch intact until explicit reveal().
-    tray.setPreferences({ trayEnabled: true })
-    tray.hideToTray('user-hide')
-    assert.equal(bridge.isDesktopSuspended(), true)
-    tray.handlePowerSuspend()
-    tray.handlePowerResume()
-    assert.equal(resumeGateCalls, 1) // Did NOT clear gate while hidden!
-    assert.equal(bridge.isDesktopSuspended(), true)
-    const stillHidden = await fetch(`${base}/v1/observe`, { headers: { authorization: `Bearer ${TOKEN}` } })
-    assert.equal(stillHidden.status, 403)
-  } finally {
-    await bridge.close()
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
-
 test('desktop/main.mjs restores studio window bounds on hide/suspend from desktop control and wires unlock-screen', () => {
   const src = readFileSync(new URL('../desktop/main.mjs', import.meta.url), 'utf8')
-  const fnMatch = /function suspendCaptureAndBridge\([\s\S]*?\n\}/.exec(src)
-  assert.ok(fnMatch, 'suspendCaptureAndBridge must exist in desktop/main.mjs')
+  const fnMatch = /function suspendCapture\([\s\S]*?\n\}/.exec(src)
+  assert.ok(fnMatch, 'suspendCapture must exist in desktop/main.mjs')
   const body = fnMatch[0]
   assert.match(body, /const wasDesktop = !!control/)
   assert.match(body, /if \(wasDesktop && reason !== 'quit' && win && !win\.isDestroyed\(\)\) makeStudio\(\)/)
-  assert.match(body, /trayController\?\.isHidden\(\) \|\| reason === 'quit'/)
-  assert.match(body, /bridge\?\.abortDesktop\?\./)
   assert.match(src, /powerMonitor\.on\('unlock-screen'/)
-  assert.match(src, /if \(!trayController\?\.isHidden\(\)\) bridge\?\.resumeDesktop\?\.\(\)/)
   assert.match(src, /speech\.drain\(\)/)
 })
 
-test('buildTrayMenuTemplate includes localized show/hide, voice, emergency stop, startup options, and quit', () => {
-  const zh = buildTrayMenuTemplate({ en: false, visible: true, micOn: false, openAtLoginSupported: true })
-  assert.equal(zh[0].label, '隐藏到托盘')
-  assert.equal(zh[1].label, '开始语音')
-  assert.equal(zh[2].label, '紧急停止')
-  const zhSub = zh.find((i) => i.id === 'startupOptions').submenu
+test('buildTrayMenuTemplate renders the minimalist 4-row localized menu', () => {
+  const zh = buildTrayMenuTemplate({ en: false })
   assert.deepEqual(
-    zhSub.map((i) => i.id),
-    ['trayEnabled', 'openAtLogin', 'listenOnReveal'],
+    zh.map((i) => i.label),
+    ['唤出 / 收起 Open Skydive', '框选工作区…', '设置…', '退出'],
   )
 
-  const en = buildTrayMenuTemplate({ en: true, visible: false, micOn: true, openAtLoginSupported: false })
-  assert.equal(en[0].label, 'Show control panel')
-  assert.equal(en[1].label, 'Stop listening')
-  assert.equal(en[2].label, 'Emergency stop')
-  const enSub = en.find((i) => i.id === 'startupOptions').submenu
+  const en = buildTrayMenuTemplate({ en: true })
   assert.deepEqual(
-    enSub.map((i) => i.id),
-    ['trayEnabled', 'listenOnReveal'],
+    en.map((i) => i.label),
+    ['Show / Hide Open Skydive', 'Select Workspace…', 'Settings…', 'Quit'],
   )
 })
 

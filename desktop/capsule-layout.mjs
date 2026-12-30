@@ -1,4 +1,5 @@
-// Multi-screen layout, edge snap memory, target avoidance, and capsule vs tray shell transitions.
+// Multi-screen Spotlight bar layout (compact idle vs expanded active),
+// edge snap memory, target avoidance, and tray shell transitions.
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -13,48 +14,18 @@ import { findDisplayById, getDisplaysList, sameRect } from './virtual-pointer.mj
 import { applyPanelBounds } from './window-policy.mjs'
 
 export const CAPSULE_MODES = Object.freeze(['panel', 'capsule', 'tray'])
-export const CAPSULE_SIZES = Object.freeze(['compact', 'standard', 'large'])
-export const CAPSULE_THEMES = Object.freeze(['auto', 'light', 'dark'])
 export const CAPSULE_EDGES = Object.freeze(['left', 'right', 'top', 'bottom'])
 
-export const CAPSULE_SIZE_METRICS = Object.freeze({
-  compact: Object.freeze({
-    pillWidth: 268,
-    pillHeight: 46,
-    bubbleWidth: 320,
-    minHeight: 46,
-    maxBubbleHeight: 300,
-    padding: 16,
-  }),
-  standard: Object.freeze({
-    pillWidth: 312,
-    pillHeight: 52,
-    bubbleWidth: 376,
-    minHeight: 52,
-    maxBubbleHeight: 360,
-    padding: 18,
-  }),
-  large: Object.freeze({
-    pillWidth: 364,
-    pillHeight: 60,
-    bubbleWidth: 432,
-    minHeight: 60,
-    maxBubbleHeight: 420,
-    padding: 20,
-  }),
-})
-
-export const FULL_PANEL_WIDTH = 510
-export const FULL_PANEL_MIN_HEIGHT = 82
+export const SPOTLIGHT_COMPACT_WIDTH = 336
+export const SPOTLIGHT_COMPACT_HEIGHT = 56
+export const FULL_PANEL_WIDTH = 540
+export const FULL_PANEL_MIN_HEIGHT = 64
 const DEFAULT_MARGIN = 16
 const DEFAULT_SNAP_THRESHOLD = 28
 const PREFS_FILE = 'capsule-preferences.json'
 
 export const DEFAULT_CAPSULE_PREFERENCES = Object.freeze({
   mode: 'panel',
-  size: 'standard',
-  theme: 'auto',
-  reducedMotion: false,
   edgeMemory: Object.freeze({}),
 })
 
@@ -62,10 +33,6 @@ function clamp(value, min, max) {
   if (!Number.isFinite(value)) return min
   if (max < min) return min
   return Math.min(max, Math.max(min, value))
-}
-
-function normalizeChoice(value, allowed, fallback) {
-  return typeof value === 'string' && allowed.includes(value) ? value : fallback
 }
 
 export function displayWorkArea(display) {
@@ -90,26 +57,6 @@ export function displayKey(display) {
 export function displayScaleFactor(display) {
   const sf = Number(display?.scaleFactor)
   return Number.isFinite(sf) && sf > 0 ? sf : 1
-}
-
-export function dipToPhysical(rect, scaleFactor = 1) {
-  const sf = Number.isFinite(scaleFactor) && scaleFactor > 0 ? scaleFactor : 1
-  return {
-    x: Math.round(rect.x * sf),
-    y: Math.round(rect.y * sf),
-    width: Math.max(1, Math.round(rect.width * sf)),
-    height: Math.max(1, Math.round(rect.height * sf)),
-  }
-}
-
-export function physicalToDip(rect, scaleFactor = 1) {
-  const sf = Number.isFinite(scaleFactor) && scaleFactor > 0 ? scaleFactor : 1
-  return {
-    x: Math.round(rect.x / sf),
-    y: Math.round(rect.y / sf),
-    width: Math.max(1, Math.round(rect.width / sf)),
-    height: Math.max(1, Math.round(rect.height / sf)),
-  }
 }
 
 export function normalizeDipBounds(bounds, workArea, { margin = 0, minWidth = 1, minHeight = 1 } = {}) {
@@ -166,7 +113,6 @@ function nearestDisplayToPoint(displays, point) {
   return best
 }
 
-// Resolve which screen the capsule should appear on when woken (hotkey, tray, second instance).
 export function resolveWakeDisplay({
   screen,
   cursorPoint = null,
@@ -197,11 +143,7 @@ export function resolveWakeDisplay({
       if (typeof screen?.getDisplayNearestPoint === 'function') {
         try {
           const near = screen.getDisplayNearestPoint({ x: Math.round(point.x), y: Math.round(point.y) })
-          if (near) {
-            const matched = findDisplayById(screen, near.id)
-            if (matched) return matched
-            return near
-          }
+          if (near) return findDisplayById(screen, near.id) ?? near
         } catch {}
       }
       const nearest = nearestDisplayToPoint(displays, point)
@@ -217,7 +159,6 @@ export function resolveWakeDisplay({
   return screen?.getPrimaryDisplay?.() ?? displays[0]
 }
 
-// Snap dragged capsule bounds to the closest workArea edge and compute a resolution-independent ratio.
 export function snapToEdge(bounds, workArea, { margin = DEFAULT_MARGIN, snapThreshold = DEFAULT_SNAP_THRESHOLD } = {}) {
   const area = validRect(workArea) ? workArea : { x: 0, y: 0, width: 1280, height: 800 }
   const clamped = normalizeDipBounds(bounds, area, { margin: 0 })
@@ -229,16 +170,11 @@ export function snapToEdge(bounds, workArea, { margin = DEFAULT_MARGIN, snapThre
   const minY = area.y + effMarginY
   const maxY = area.y + area.height - clamped.height - effMarginY
 
-  const distLeft = Math.abs(clamped.x - minX)
-  const distRight = Math.abs(maxX - clamped.x)
-  const distTop = Math.abs(clamped.y - minY)
-  const distBottom = Math.abs(maxY - clamped.y)
-
   const candidates = [
-    { edge: 'left', dist: distLeft },
-    { edge: 'right', dist: distRight },
-    { edge: 'top', dist: distTop },
-    { edge: 'bottom', dist: distBottom },
+    { edge: 'left', dist: Math.abs(clamped.x - minX) },
+    { edge: 'right', dist: Math.abs(maxX - clamped.x) },
+    { edge: 'top', dist: Math.abs(clamped.y - minY) },
+    { edge: 'bottom', dist: Math.abs(maxY - clamped.y) },
   ].sort((a, b) => a.dist - b.dist)
 
   const closest = candidates[0]
@@ -288,7 +224,7 @@ export function resolvePopoverDirection(
   const area = validRect(workArea) ? workArea : { x: 0, y: 0, width: 1280, height: 800 }
   if (edge === 'bottom') return 'up'
   if (edge === 'top') return 'down'
-  const rect = validRect(anchorBounds) ? anchorBounds : { x: area.x, y: area.y, width: 280, height: 52 }
+  const rect = validRect(anchorBounds) ? anchorBounds : { x: area.x, y: area.y, width: SPOTLIGHT_COMPACT_WIDTH, height: SPOTLIGHT_COMPACT_HEIGHT }
   const spaceAbove = Math.max(0, rect.y - area.y - margin)
   const spaceBelow = Math.max(0, area.y + area.height - (rect.y + rect.height) - margin)
   if (spaceBelow >= popoverHeight) return 'down'
@@ -332,9 +268,16 @@ export function computeAnchoredBounds({
   const pillMinY = area.y + (area.height - basePillH >= 2 * margin ? margin : 0)
   const pillMaxY = area.y + area.height - basePillH - (area.height - basePillH >= 2 * margin ? margin : 0)
 
+  const hasFreePosition =
+    Number.isFinite(resolvedAnchor.freeCenterXRatio) && Number.isFinite(resolvedAnchor.freePillYRatio)
+
   let x
   let pillY
-  if (resolvedAnchor.edge === 'left') {
+  if (hasFreePosition) {
+    const centerX = area.x + clamp(resolvedAnchor.freeCenterXRatio, 0, 1) * area.width
+    x = clamp(Math.round(centerX - safeWidth / 2), minX, maxX)
+    pillY = clamp(Math.round(area.y + clamp(resolvedAnchor.freePillYRatio, 0, 1) * area.height), pillMinY, pillMaxY)
+  } else if (resolvedAnchor.edge === 'left') {
     x = minX
     pillY = Math.round(pillMinY + (pillMaxY - pillMinY) * ratio)
   } else if (resolvedAnchor.edge === 'right') {
@@ -354,13 +297,14 @@ export function computeAnchoredBounds({
       : resolvePopoverDirection(
           { x, y: pillY, width: safeWidth, height: basePillH },
           area,
-          { popoverHeight: Math.max(popoverHeight, safeHeight - basePillH), edge: resolvedAnchor.edge, margin },
+          {
+            popoverHeight: Math.max(popoverHeight, safeHeight - basePillH),
+            edge: hasFreePosition ? null : resolvedAnchor.edge,
+            margin,
+          },
         )
 
-  const y =
-    direction === 'up'
-      ? clamp(pillY + basePillH - safeHeight, minY, maxY)
-      : clamp(pillY, minY, maxY)
+  const y = direction === 'up' ? clamp(pillY + basePillH - safeHeight, minY, maxY) : clamp(pillY, minY, maxY)
 
   return {
     bounds: {
@@ -407,18 +351,14 @@ function buildAvoidanceCandidates(panelBounds, workArea, margin, preferredEdge) 
     { edge: 'left', x: left, y: midY },
   ].map((c) => ({ ...c, width, height }))
 
-  // Prioritize staying on the user's preferred edge, then closest movement distance.
   return all.sort((a, b) => {
     const aPref = preferredEdge && a.edge === preferredEdge ? 0 : 1
     const bPref = preferredEdge && b.edge === preferredEdge ? 0 : 1
     if (aPref !== bPref) return aPref - bPref
-    const da = Math.hypot(a.x - panelBounds.x, a.y - panelBounds.y)
-    const db = Math.hypot(b.x - panelBounds.x, b.y - panelBounds.y)
-    return da - db
+    return Math.hypot(a.x - panelBounds.x, a.y - panelBounds.y) - Math.hypot(b.x - panelBounds.x, b.y - panelBounds.y)
   })
 }
 
-// Move capsule/panel out of the way of either a target rectangle or an action's points/drag path.
 export function avoidTargetRect(
   panelBounds,
   target,
@@ -474,7 +414,6 @@ export function avoidTargetRect(
   }
 
   if (!chosen && targetRect) {
-    // Fallback: pick candidate with smallest overlap area, breaking ties by farthest from target center.
     const tcx = targetRect.x + targetRect.width / 2
     const tcy = targetRect.y + targetRect.height / 2
     let best = null
@@ -482,9 +421,7 @@ export function avoidTargetRect(
     for (const c of candidates) {
       const ox = Math.max(0, Math.min(c.x + c.width, targetRect.x + targetRect.width) - Math.max(c.x, targetRect.x))
       const oy = Math.max(0, Math.min(c.y + c.height, targetRect.y + targetRect.height) - Math.max(c.y, targetRect.y))
-      const overlapArea = ox * oy
-      const dist = Math.hypot(c.x + c.width / 2 - tcx, c.y + c.height / 2 - tcy)
-      const score = overlapArea * 1000 - dist
+      const score = ox * oy * 1000 - Math.hypot(c.x + c.width / 2 - tcx, c.y + c.height / 2 - tcy)
       if (score < bestScore) {
         bestScore = score
         best = c
@@ -515,11 +452,18 @@ function normalizeEdgeEntry(raw) {
   if (!raw || typeof raw !== 'object') return null
   if (!CAPSULE_EDGES.includes(raw.edge)) return null
   const ratio = Number(raw.ratio)
-  return {
+  const entry = {
     edge: raw.edge,
     ratio: clamp(Number.isFinite(ratio) ? Math.round(ratio * 1000) / 1000 : 0.5, 0, 1),
     horizontalAlign: ['left', 'center', 'right'].includes(raw.horizontalAlign) ? raw.horizontalAlign : 'center',
   }
+  const fx = Number(raw.freeCenterXRatio)
+  const fy = Number(raw.freePillYRatio)
+  if (Number.isFinite(fx) && Number.isFinite(fy)) {
+    entry.freeCenterXRatio = clamp(Math.round(fx * 10000) / 10000, 0, 1)
+    entry.freePillYRatio = clamp(Math.round(fy * 10000) / 10000, 0, 1)
+  }
+  return entry
 }
 
 export function normalizeCapsulePreferences(raw) {
@@ -534,9 +478,6 @@ export function normalizeCapsulePreferences(raw) {
   }
   return {
     mode: input.mode === 'capsule' ? 'capsule' : 'panel',
-    size: normalizeChoice(input.size, CAPSULE_SIZES, DEFAULT_CAPSULE_PREFERENCES.size),
-    theme: normalizeChoice(input.theme, CAPSULE_THEMES, DEFAULT_CAPSULE_PREFERENCES.theme),
-    reducedMotion: input.reducedMotion === true,
     edgeMemory,
   }
 }
@@ -556,7 +497,7 @@ export function saveCapsulePreferences(directory, prefs) {
   const normalized = normalizeCapsulePreferences(prefs)
   const target = join(directory, PREFS_FILE)
   const temp = join(directory, '.capsule-prefs-' + randomUUID() + '.tmp')
-  const payload = JSON.stringify({ version: 1, ...normalized }, null, 2)
+  const payload = JSON.stringify({ version: 2, ...normalized }, null, 2)
   try {
     mkdirSync(directory, { recursive: true, mode: 0o700 })
     writeFileSync(temp, payload + '\n', { flag: 'wx', mode: 0o600, flush: true })
@@ -571,34 +512,25 @@ export function saveCapsulePreferences(directory, prefs) {
 }
 
 export function capsuleDimensions({
-  mode = 'capsule',
-  size = 'standard',
-  popoverOpen = false,
-  popoverHeight = 0,
+  mode = 'panel',
   contentHeight = 0,
   width = null,
   workArea = null,
 } = {}) {
-  const metrics = CAPSULE_SIZE_METRICS[normalizeChoice(size, CAPSULE_SIZES, 'standard')]
   const maxW = validRect(workArea) ? workArea.width : 1280
   const maxH = validRect(workArea) ? workArea.height : 800
 
-  if (mode === 'panel') {
-    const w = Math.min(Number.isFinite(width) && width > 0 ? Math.ceil(width) : FULL_PANEL_WIDTH, maxW)
-    const rawH = Number.isFinite(contentHeight) && contentHeight > 0 ? Math.ceil(contentHeight) : 144
-    const h = clamp(rawH, Math.min(FULL_PANEL_MIN_HEIGHT, maxH), maxH)
-    return { width: w, height: h, pillHeight: h }
+  if (mode === 'capsule') {
+    const w = Math.min(Number.isFinite(width) && width > 0 ? Math.ceil(width) : SPOTLIGHT_COMPACT_WIDTH, maxW)
+    const rawH = Number.isFinite(contentHeight) && contentHeight > 0 ? Math.ceil(contentHeight) : SPOTLIGHT_COMPACT_HEIGHT
+    const h = clamp(rawH, Math.min(SPOTLIGHT_COMPACT_HEIGHT, maxH), maxH)
+    return { width: w, height: h, pillHeight: Math.min(SPOTLIGHT_COMPACT_HEIGHT, maxH) }
   }
 
-  const baseW = popoverOpen ? metrics.bubbleWidth : metrics.pillWidth
-  const w = Math.min(Number.isFinite(width) && width > 0 ? Math.ceil(width) : baseW, maxW)
-  const pillH = Math.min(metrics.pillHeight + metrics.padding, maxH)
-  const extraH = popoverOpen
-    ? Math.min(Math.max(0, Math.ceil(popoverHeight || 0)), metrics.maxBubbleHeight)
-    : 0
-  const measuredH = Number.isFinite(contentHeight) && contentHeight > 0 ? Math.ceil(contentHeight) : pillH + extraH
-  const h = clamp(Math.max(pillH, measuredH), Math.min(metrics.minHeight, maxH), maxH)
-  return { width: w, height: h, pillHeight: pillH }
+  const w = Math.min(Number.isFinite(width) && width > 0 ? Math.ceil(width) : FULL_PANEL_WIDTH, maxW)
+  const rawH = Number.isFinite(contentHeight) && contentHeight > 0 ? Math.ceil(contentHeight) : FULL_PANEL_MIN_HEIGHT
+  const h = clamp(rawH, Math.min(FULL_PANEL_MIN_HEIGHT, maxH), maxH)
+  return { width: w, height: h, pillHeight: Math.min(FULL_PANEL_MIN_HEIGHT, maxH) }
 }
 
 export function createCapsuleLayoutManager({
@@ -643,7 +575,21 @@ export function createCapsuleLayoutManager({
       edge: snapped.edge,
       ratio: snapped.ratio,
       horizontalAlign: snapped.horizontalAlign,
+      ...(!snapped.snapped
+        ? {
+            freeCenterXRatio:
+              Math.round(
+                clamp((snapped.bounds.x + snapped.bounds.width / 2 - area.x) / Math.max(1, area.width), 0, 1) * 10000,
+              ) / 10000,
+            freePillYRatio:
+              Math.round(clamp((snapped.bounds.y - area.y) / Math.max(1, area.height), 0, 1) * 10000) / 10000,
+          }
+        : {}),
     }
+    const popoverDirection = resolvePopoverDirection(snapped.bounds, area, {
+      edge: snapped.snapped ? snapped.edge : null,
+      margin,
+    })
     prefs = {
       ...prefs,
       edgeMemory: {
@@ -663,16 +609,14 @@ export function createCapsuleLayoutManager({
     return {
       ...snapped,
       display: resolvedDisplay,
-      popoverDirection: resolvePopoverDirection(snapped.bounds, area, { edge: snapped.edge, margin }),
+      popoverDirection,
     }
   }
 
   function computeBounds({
     display = null,
     mode = prefs.mode,
-    size = prefs.size,
     contentHeight = 0,
-    popoverOpen = false,
     popoverHeight = 0,
     width = null,
     currentBounds = null,
@@ -690,38 +634,18 @@ export function createCapsuleLayoutManager({
         followCursor: followWakeCursor,
       })
     if (!resolvedDisplay) return null
-
     const area = displayWorkArea(resolvedDisplay)
     if (!area) return null
 
-    const dims = capsuleDimensions({
-      mode,
-      size,
-      popoverOpen,
-      popoverHeight,
-      contentHeight,
-      width,
-      workArea: area,
-    })
-
+    const dims = capsuleDimensions({ mode, contentHeight, width, workArea: area })
     const anchor = getAnchorForDisplay(resolvedDisplay)
     let result
-    if (
-      !followWakeCursor &&
-      validRect(currentBounds) &&
-      rectsOverlap(currentBounds, area) &&
-      dodged
-    ) {
-      // Preserve a dodged position when only height changes (e.g. reply bubble opens),
-      // anchoring bottom if popover opens upward.
+    if (!followWakeCursor && validRect(currentBounds) && rectsOverlap(currentBounds, area) && dodged) {
       const dir = resolvePopoverDirection(currentBounds, area, {
         popoverHeight: Math.max(popoverHeight, dims.height - dims.pillHeight),
         margin,
       })
-      const nextY =
-        dir === 'up'
-          ? currentBounds.y + currentBounds.height - dims.height
-          : currentBounds.y
+      const nextY = dir === 'up' ? currentBounds.y + currentBounds.height - dims.height : currentBounds.y
       const nextX =
         currentBounds.x + currentBounds.width / 2 > area.x + area.width / 2
           ? currentBounds.x + currentBounds.width - dims.width
@@ -755,7 +679,6 @@ export function createCapsuleLayoutManager({
       workArea: area,
       scaleFactor: displayScaleFactor(resolvedDisplay),
       mode,
-      size,
       ...result,
     }
   }
@@ -793,9 +716,7 @@ export function createCapsuleLayoutManager({
     currentDisplayId = lastDisplayId,
     currentBounds = lastBounds,
     mode = prefs.mode,
-    size = prefs.size,
     contentHeight = 0,
-    popoverOpen = false,
     popoverHeight = 0,
   } = {}) {
     const displays = getDisplaysList(screen)
@@ -817,9 +738,7 @@ export function createCapsuleLayoutManager({
     const layout = computeBounds({
       display: targetDisplay,
       mode,
-      size,
       contentHeight,
-      popoverOpen,
       popoverHeight,
       currentBounds: displayRemoved ? null : currentBounds,
     })
@@ -871,10 +790,6 @@ export function createCapsuleLayoutManager({
   }
 }
 
-// Shell coordinator distinguishing:
-// - narrowing to a visible capsule (window stays visible, desktop/mic/bridge unaffected, stop & approval reachable)
-// - expanding to the full control panel
-// - hiding to system tray (MUST delegate to trayController.hideToTray so mic, capture, Live/TTS and MCP bridge stop).
 export function createCapsuleShellController({
   layoutManager,
   trayController = null,
@@ -910,12 +825,10 @@ export function createCapsuleShellController({
   }
 
   function narrowToCapsule({
-    popoverOpen = false,
-    popoverHeight = 0,
-    contentHeight = 0,
+    contentHeight = SPOTLIGHT_COMPACT_HEIGHT,
     followWakeCursor = false,
     cursorPoint = null,
-    reason = 'user-narrow',
+    reason = 'idle-narrow',
   } = {}) {
     if (isSelecting?.()) return { ok: false, reason: 'selecting', state: getState() }
     mode = 'capsule'
@@ -930,8 +843,6 @@ export function createCapsuleShellController({
     const layout = layoutManager.computeBounds({
       display: followWakeCursor ? null : controlDisplay,
       mode: 'capsule',
-      popoverOpen,
-      popoverHeight,
       contentHeight,
       currentBounds,
       followWakeCursor,
@@ -946,7 +857,7 @@ export function createCapsuleShellController({
   }
 
   function expandToPanel({
-    contentHeight = 144,
+    contentHeight = FULL_PANEL_MIN_HEIGHT,
     followWakeCursor = false,
     cursorPoint = null,
     reason = 'user-expand',
@@ -981,8 +892,6 @@ export function createCapsuleShellController({
     return mode === 'capsule' ? expandToPanel(options) : narrowToCapsule(options)
   }
 
-  // Iron rule: hiding to tray ALWAYS routes through trayController.hideToTray (or explicit hide hook)
-  // so mic, capture, Live/TTS, active tasks and MCP bridge are stopped.
   function hideToTray(reason = 'capsule-hide-to-tray') {
     if (isSelecting?.()) return false
     const hideFn =
@@ -992,7 +901,7 @@ export function createCapsuleShellController({
           ? onHideToTray
           : null
     if (!hideFn) {
-      throw Error('隐藏到托盘需要接入 trayController.hideToTray 以停止采集、麦克风与桥接')
+      throw Error('隐藏到托盘需要接入 trayController.hideToTray 以停止采集与麦克风')
     }
     const hid = hideFn(reason)
     if (!hid) return false
@@ -1001,20 +910,12 @@ export function createCapsuleShellController({
     return true
   }
 
-  // Wake onto the display under the cursor (or controlled display if active) and restore last visible mode.
-  function wake({
-    cursorPoint = null,
-    triggerVoice = false,
-    allowListen = true,
-    contentHeight = 0,
-    popoverOpen = false,
-    popoverHeight = 0,
-  } = {}) {
+  function wake({ cursorPoint = null, contentHeight = 0, expand = true } = {}) {
     if (isSelecting?.()) return { ok: false, reason: 'selecting', state: getState() }
-    const targetMode = mode === 'tray' ? lastVisibleMode : mode
+    const targetMode = expand ? 'panel' : mode === 'tray' ? lastVisibleMode : mode
     if (!isPanelSurfaceActive?.()) {
       if (typeof trayController?.reveal === 'function') {
-        const revealed = trayController.reveal({ triggerVoice, allowListen })
+        const revealed = trayController.reveal()
         if (!revealed) return { ok: false, reason: 'reveal-blocked', layout: null, state: getState() }
       } else {
         const win = getWindow?.()
@@ -1032,38 +933,33 @@ export function createCapsuleShellController({
     const effectiveHeight =
       contentHeight > 0
         ? contentHeight
-        : targetMode === 'panel' &&
-            mode !== 'capsule' &&
-            validRect(currentBounds) &&
-            currentBounds.width <= FULL_PANEL_WIDTH + 40
+        : targetMode === 'panel' && validRect(currentBounds) && currentBounds.width <= FULL_PANEL_WIDTH + 40
           ? currentBounds.height
           : 0
     const controlDisplay = getControlDisplay?.() ?? null
     const layout = layoutManager.computeBounds({
       mode: targetMode,
       contentHeight: effectiveHeight,
-      popoverOpen,
-      popoverHeight,
       followWakeCursor: !controlDisplay,
       cursorPoint,
       preferDisplayId: controlDisplay?.id ?? null,
     })
     applyLayout(layout)
     if (typeof trayController?.reveal === 'function') {
-      const revealed = trayController.reveal({ triggerVoice, allowListen })
+      const revealed = trayController.reveal()
       if (!revealed) return { ok: false, reason: 'reveal-blocked', layout, state: getState() }
-    } else {
-      const win = getWindow?.()
-      if (win && !win.isDestroyed?.()) {
-        if (win.isMinimized?.()) win.restore?.()
-        win.show?.()
-      }
+    } else if (win && !win.isDestroyed?.()) {
+      if (win.isMinimized?.()) win.restore?.()
+      win.show?.()
     }
+    win?.focus?.()
     mode = targetMode
+    lastVisibleMode = targetMode
+    layoutManager.setPreferences({ mode: targetMode })
     return { ok: true, layout, state: emitState('wake') }
   }
 
-  function resizeForContent({ contentHeight = 0, popoverOpen = false, popoverHeight = 0, width = null } = {}) {
+  function resizeForContent({ contentHeight = 0, popoverHeight = 0, width = null } = {}) {
     if (mode === 'tray' || !isPanelSurfaceActive?.()) return null
     const win = getWindow?.()
     const currentBounds = win && !win.isDestroyed?.() ? win.getBounds?.() : lastLayout?.bounds
@@ -1072,7 +968,6 @@ export function createCapsuleShellController({
       display: controlDisplay ?? lastLayout?.display ?? null,
       mode,
       contentHeight,
-      popoverOpen,
       popoverHeight,
       width,
       currentBounds,
@@ -1102,7 +997,7 @@ export function createCapsuleShellController({
     return remembered
   }
 
-  function handleDisplayChange({ contentHeight = 0, popoverOpen = false, popoverHeight = 0 } = {}) {
+  function handleDisplayChange({ contentHeight = 0, popoverHeight = 0 } = {}) {
     if (mode === 'tray' || !isPanelSurfaceActive?.()) return { recovered: false, skipped: true }
     const win = getWindow?.()
     const currentBounds = win && !win.isDestroyed?.() ? win.getBounds?.() : lastLayout?.bounds
@@ -1117,7 +1012,6 @@ export function createCapsuleShellController({
       currentBounds,
       mode,
       contentHeight: effectiveHeight,
-      popoverOpen,
       popoverHeight,
     })
     if (res.recovered && res.bounds) {

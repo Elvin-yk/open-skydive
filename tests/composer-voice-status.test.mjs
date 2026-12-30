@@ -25,7 +25,6 @@ test('computeComposerState never leaks transient voice status, retry hints, or p
     { label: 'ptt committing', input: { native: true, pttState: 'committing' }, status: 'committing', kind: 'status', key: '处理语音…' },
     { label: 'global ptt holding', input: { native: true, globalPttState: 'holding' }, status: 'global-ptt', kind: 'status', key: '全局按住说话中…' },
     { label: 'global ptt committing', input: { native: true, globalPttState: 'committing' }, status: 'committing', kind: 'status', key: '处理语音…' },
-    { label: 'tts speaking', input: { native: true, ttsSpeaking: true }, status: 'speaking', kind: '', key: '' },
   ]
 
   for (const tc of cases) {
@@ -34,7 +33,7 @@ test('computeComposerState never leaks transient voice status, retry hints, or p
     assert.equal(state.hasDraft, false, tc.label)
     assert.equal(state.liveKind, tc.kind, tc.label)
     assert.equal(state.liveTextKey, tc.key, tc.label)
-    assert.equal(state.placeholderKey, '说出或输入你想做的事…', tc.label)
+    assert.equal(state.placeholderKey, '说出或输入你想做的事…（输入 / 调出工作流）', tc.label)
     for (const forbidden of FORBIDDEN_PLACEHOLDER_STRINGS) {
       assert.equal(state.placeholderKey.includes(forbidden), false, `${tc.label} leaked "${forbidden}" into placeholder`)
     }
@@ -53,7 +52,7 @@ test('partial ASR transcripts and retry hints route to live region without touch
   assert.equal(partial.hasDraft, true)
   assert.equal(partial.liveKind, 'partial')
   assert.equal(partial.liveTextRaw, 'click Save')
-  assert.equal(partial.placeholderKey, '说出或输入你想做的事…')
+  assert.equal(partial.placeholderKey, '说出或输入你想做的事…（输入 / 调出工作流）')
   assert.equal(partial.placeholderKey.includes('click Save'), false)
 
   const hint = computeComposerState({
@@ -67,7 +66,7 @@ test('partial ASR transcripts and retry hints route to live region without touch
   assert.equal(hint.hasDraft, true)
   assert.equal(hint.liveKind, 'hint')
   assert.equal(hint.liveTextRaw, '请再说一遍，或输入完整指令')
-  assert.equal(hint.placeholderKey, '说出或输入你想做的事…')
+  assert.equal(hint.placeholderKey, '说出或输入你想做的事…（输入 / 调出工作流）')
   assert.equal(hint.placeholderKey.includes('或输入完整指令'), false)
 
   // Active and paused states keep static composer hints and accurate machine-readable status.

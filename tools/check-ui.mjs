@@ -12,6 +12,7 @@ const standalone = process.env.SKYDIVE_TEST_URL || pathToFileURL(resolve('out/op
 const server = start(0)
 await once(server, 'listening')
 const origin = 'http://127.0.0.1:' + server.address().port
+
 function findChromium() {
   const candidates = [
     process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
@@ -23,12 +24,15 @@ function findChromium() {
   ].filter(Boolean)
   return candidates.find((p) => existsSync(p))
 }
+
 const browser = await chromium.launch({ executablePath: findChromium() })
 const failures = []
+
 try {
   for (const path of ['/.env', '/desktop/config.mjs', '/.git/config', '/package.json', '/%2e%2e/.env']) {
     assert.equal((await fetch(origin + path)).status, 404)
   }
+
   const layouts = [
     [origin + '/ui/index.html', 'zh-CN', 1100, 800],
     [standalone, 'en', 1120, 820],
@@ -36,6 +40,7 @@ try {
     [standalone, 'en', 390, 844],
     [standalone, 'pt-BR', 390, 844],
   ]
+
   async function checkWorkflowForms() {
     for (const [fixture, key] of [
       ['studio', 'agenda'],
@@ -43,7 +48,6 @@ try {
     ]) {
       const page = await browser.newPage({ offline: true })
       try {
-        // Serve just this form and its handler without changing the demo server's allowlist.
         for (const ext of ['html', 'js']) {
           const file = fixture + '.' + ext
           await page.route(origin + '/' + file, (route) =>
@@ -53,10 +57,9 @@ try {
         await page.goto(origin + '/' + fixture + '.html')
         const check = await observeWorkflowForm(page, key)
         await check(0)
-        // A stored JSON null is still a write.
-        await page.evaluate((key) => localStorage.setItem(key, 'null'), key)
+        await page.evaluate((k) => localStorage.setItem(k, 'null'), key)
         await assert.rejects(check(0), /Unexpected stored draft/)
-        await page.evaluate((key) => localStorage.removeItem(key), key)
+        await page.evaluate((k) => localStorage.removeItem(k), key)
         if (fixture === 'studio') {
           await page.locator('#evening').click()
           await page.locator('input').fill('Practical Color Theory')
@@ -71,7 +74,6 @@ try {
         await page.locator('form input').first().press('Enter')
         assert.deepEqual(await check(2), first)
         await assert.rejects(check(1), /Unexpected form submission count/)
-        // A replacement form may submit again without changing the saved value.
         await page.evaluate(() => {
           const replacement = document.createElement('form')
           replacement.addEventListener('submit', (event) => event.preventDefault())
@@ -79,7 +81,7 @@ try {
           replacement.requestSubmit()
         })
         assert.deepEqual(await check(3), first)
-        await page.evaluate((key) => localStorage.removeItem(key), key)
+        await page.evaluate((k) => localStorage.removeItem(k), key)
         await assert.rejects(check(0), /Unexpected form submission count/)
       } finally {
         await page.close()
@@ -87,6 +89,7 @@ try {
     }
     console.log('Workflow forms reject duplicate submissions OK')
   }
+
   async function checkLayout([url, lang, width, height]) {
     if (url.startsWith('file:') && !existsSync('out/open-skydive.html'))
       throw Error('Run npm run build:demo first')
@@ -96,18 +99,18 @@ try {
     })
     page.on('pageerror', (e) => failures.push(e.message))
     const $ = (selector) => page.locator(selector)
-    const wait = async (phase) =>
-      page.waitForFunction((p) => document.querySelector('#feedback').dataset.phase === p, phase, {
-        timeout: 4000,
-      })
     await page.goto(url + '?lang=' + lang)
     await page.waitForSelector('body[data-ready=yes]', { timeout: 5000 })
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     assert(await $('#launch').isHidden())
-    assert(await $('#launchSettings').isHidden())
     assert(await $('#panel').isVisible())
-    if (process.env.SKYDIVE_SCREENSHOTS)
+    assert.equal(await $('.deskbar').count(), 0)
+    assert.equal(await $('#panelToolsMenu').count(), 0)
+    assert.equal(await $('#settingsTabs').count(), 0)
+
+    if (process.env.SKYDIVE_SCREENSHOTS) {
       await page.screenshot({ path: process.env.SKYDIVE_SCREENSHOTS + '/ui-' + lang + width + '.png' })
+    }
     if (url !== standalone) {
       assert.equal(
         await page.evaluate(async () => {
@@ -122,29 +125,46 @@ try {
         0,
       )
     }
+
     await $('#prompt').fill('draft text')
     await $('#prompt').press('Escape')
     assert.equal(await $('#prompt').inputValue(), '')
-    if (!(await $('#panelToolsMenu').evaluate((el) => el.open))) {
-      await $('#panelToolsMenu summary').click()
-    }
-    await $('#narrowCapsule').click()
+
+    // Spotlight compact <-> expanded single-row bar round-trip
+    await page.evaluate(() => window.__setSpotlightMode('capsule'))
     assert.equal(await page.evaluate(() => document.body.dataset.shellMode), 'capsule')
-    assert(await $('#panel').isHidden())
-    await $('.skydive-capsule-root .skydive-capsule-expand').click()
-    assert.equal(await page.evaluate(() => document.body.dataset.shellMode), 'panel')
+    assert.equal(await $('#panel').getAttribute('data-spotlight-mode'), 'capsule')
     assert(await $('#panel').isVisible())
+    await $('#prompt').focus()
+    assert.equal(await page.evaluate(() => document.body.dataset.shellMode), 'panel')
+    assert.equal(await $('#panel').getAttribute('data-spotlight-mode'), 'panel')
+
+    // `/` workflow menu empty state & close on Escape
+    await $('#prompt').fill('/')
+    assert(await $('#wfPopover').isVisible())
+    assert(await $('#wfSlashEmpty').isVisible())
+    await $('#prompt').press('Escape')
+    assert(await $('#wfPopover').isHidden())
+    assert.equal(await $('#prompt').inputValue(), '')
+
+    // Tab-less 5-item single-page Settings
     await $('#config').press('Enter')
-    const focusedId = () => page.evaluate(() => document.activeElement.id)
+    const focusedId = () => page.evaluate(() => document.activeElement?.id || '')
     assert.equal(await focusedId(), 'closeSettings')
-    await page.keyboard.press('Tab')
-    assert.equal(await focusedId(), 'tabGeneral')
+    for (const id of [
+      '#settingsItemModel',
+      '#settingsItemVoice',
+      '#settingsItemShortcuts',
+      '#settingsItemSafety',
+      '#settingsItemGeneral',
+    ]) {
+      assert(await $(id).isVisible())
+    }
     await page.keyboard.press('Escape')
     assert(await $('#settings').isHidden())
     assert.equal(await focusedId(), 'config')
-    await $('#config').click()
-    assert(await $('#micDeviceBox').isHidden())
-    await $('#closeSettings').click()
+
+    // Globe language menu
     const locales = ['en', 'es-419', 'pt-BR', 'zh-CN']
     const langBtn = $('#languageBtn')
     const langPopover = $('#languagePopover')
@@ -158,15 +178,27 @@ try {
       const b = document.getElementById('languageBtn').getBoundingClientRect()
       const p = document.getElementById('languagePopover').getBoundingClientRect()
       const el = document.getElementById('languagePopover')
-      return { btnBottom: b.bottom, popTop: p.top, popBottom: p.bottom, vh: innerHeight, scrollH: el.scrollHeight, clientH: el.clientHeight }
+      return {
+        btnBottom: b.bottom,
+        popTop: p.top,
+        popBottom: p.bottom,
+        vh: innerHeight,
+        scrollH: el.scrollHeight,
+        clientH: el.clientHeight,
+      }
     })
     assert.ok(popBox.popTop >= popBox.btnBottom && popBox.popBottom <= popBox.vh && popBox.scrollH <= popBox.clientH + 1)
     await page.keyboard.press('Escape')
     assert(await langPopover.isHidden())
+
     const current = lang.slice(0, 2)
     assert.equal(await $('#language').inputValue(), current)
     const first = current === 'pt' ? 'en' : 'pt-BR'
-    const targets = [first, ...locales.filter(l => l !== first && !l.startsWith(current)), locales.find(l => l.startsWith(current))]
+    const targets = [
+      first,
+      ...locales.filter((l) => l !== first && !l.startsWith(current)),
+      locales.find((l) => l.startsWith(current)),
+    ]
     for (const nextLang of targets) {
       await $('#languageBtn').click()
       await $('#languagePopover').locator(`.langOption[data-lang="${nextLang.slice(0, 2)}"]`).click()
@@ -182,6 +214,7 @@ try {
     console.log(lang, width, url === standalone ? 'standalone' : 'dev server', 'OK')
     await page.close()
   }
+
   async function checkSpanishDemo() {
     if (!existsSync('out/open-skydive.html')) throw Error('Run npm run build:demo first')
     const page = await browser.newPage({ viewport: { width: 1120, height: 820 }, locale: 'es-419' })
@@ -195,11 +228,12 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     assert(await $('#panel').isVisible())
     await $('#config').click()
-    assert.equal(await $('#tabPermissions').innerText(), 'Permisos')
+    assert.equal(await $('#settingsHeading').innerText(), 'Configuración')
     await $('#closeSettings').click()
     console.log('es-419 1120 standalone demo OK')
     await page.close()
   }
+
   await checkWorkflowForms()
   await Promise.all([
     ...layouts.map(checkLayout),

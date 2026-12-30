@@ -5,11 +5,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  MIRROR_PREFIXES,
   VoiceSourceError,
   downloadVoiceArchive,
-  probeSource,
-  rankSources,
   voiceArchiveUrl,
   voiceSources,
 } from '../tools/voice-download.mjs'
@@ -39,22 +36,8 @@ function respond(body, init) {
   return new Response(body, { status: 200, headers: { 'content-length': String(body.length) } })
 }
 
-test('voiceSources lists direct GitHub plus HTTPS mirrors and allows overrides', () => {
+test('voiceSources lists direct GitHub HTTPS and allows HTTPS SKYDIVE_VOICE_URL override', () => {
   assert.deepEqual(voiceSources(modelUrl, {}), [{ id: 'direct', label: 'GitHub', url: modelUrl }])
-  const defaults = voiceSources(modelUrl, { SKYDIVE_GITHUB_MIRRORS: 'auto' })
-  assert.deepEqual(
-    defaults.slice(1).map((source) => source.url),
-    MIRROR_PREFIXES.map((prefix) => prefix + modelUrl),
-  )
-
-  const configured = voiceSources(modelUrl, {
-    SKYDIVE_GITHUB_MIRRORS:
-      'https://a.example, https://b.example/path/, http://insecure.example, https://me:pass@other.example',
-  })
-  assert.deepEqual(
-    configured.map((source) => source.url),
-    [modelUrl, 'https://a.example/' + modelUrl, 'https://b.example/path/' + modelUrl],
-  )
 
   const custom = voiceSources(modelUrl, { SKYDIVE_VOICE_URL: 'https://downloads.example/pack.tar.bz2' })
   assert.deepEqual(custom, [
@@ -66,131 +49,6 @@ test('voiceSources lists direct GitHub plus HTTPS mirrors and allows overrides',
   )
 })
 
-test('rankSources prefers a fast direct route and otherwise the fastest reachable mirror', () => {
-  const probe = (id, bytesPerSecond, ok = true) => ({
-    id,
-    label: id,
-    url: id,
-    ok,
-    bytes: ok ? 1024 : 0,
-    bytesPerSecond,
-  })
-
-  assert.deepEqual(
-    rankSources([probe('mirror', 5e6), probe('direct', 2e6)]).map((item) => item.id),
-    ['direct', 'mirror'],
-  )
-  assert.deepEqual(
-    rankSources([probe('mirror', 5e6), probe('direct', 200e3)]).map((item) => item.id),
-    ['mirror', 'direct'],
-  )
-  assert.deepEqual(
-    rankSources([probe('mirror-b', 1e6), probe('mirror-a', 3e6), probe('direct', 0, false)]).map(
-      (item) => item.id,
-    ),
-    ['mirror-a', 'mirror-b'],
-  )
-  assert.deepEqual(rankSources([]), [])
-})
-
-test('probeSource reads a bounded ranged sample and learns the total size', async () => {
-  const calls = []
-  const fetchImpl = async (url, init) => {
-    calls.push({ url, init })
-    return respond(payload, init)
-  }
-  const source = { id: 'mirror', label: 'mirror.example', url: 'https://mirror.example/file' }
-  const probe = await probeSource(source, { fetchImpl, sampleBytes: 4, timeoutMs: 1000 })
-
-  assert.equal(probe.ok, true)
-  assert.equal(probe.bytes, 4)
-  assert.equal(probe.total, payload.length)
-  assert.ok(Number.isFinite(probe.bytesPerSecond) && probe.bytesPerSecond > 0)
-  assert.equal(calls.length, 1)
-  assert.equal(calls[0].init.headers.range, 'bytes=0-3')
-  assert.equal(calls[0].init.redirect, 'manual')
-  assert.match(calls[0].init.headers['user-agent'], /open-skydive/)
-
-  await assert.rejects(
-    probeSource(source, {
-      fetchImpl: async () => new Response('busy', { status: 503 }),
-      sampleBytes: 4,
-      timeoutMs: 1000,
-    }),
-    /HTTP 503/,
-  )
-})
-
-test('downloadVoiceArchive uses a mirror when GitHub is unreachable', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'skydive-voice-'))
-  const file = join(directory, 'speech.tar.bz2')
-  const mirrorUrl = 'https://mirror.example/' + modelUrl
-  const requested = []
-  const fetchImpl = async (url, init) => {
-    requested.push(url)
-    if (url === mirrorUrl) return respond(payload, init)
-    throw Error('blocked')
-  }
-  try {
-    const progress = []
-    const logs = []
-    const source = await downloadVoiceArchive({
-      expectedSha256,
-      url: modelUrl,
-      file,
-      env: { SKYDIVE_GITHUB_MIRRORS: 'https://mirror.example/' },
-      fetchImpl,
-      log: (line) => logs.push(line),
-      onProgress: (received, total) => progress.push([received, total]),
-      probeTimeoutMs: 500,
-    })
-
-    assert.equal(source.id, 'mirror.example')
-    assert.deepEqual(readFileSync(file), payload)
-    assert.deepEqual(progress.at(-1), [payload.length, payload.length])
-    assert.ok(requested.includes(modelUrl))
-    assert.ok(logs.some((line) => line.includes('mirror.example')))
-  } finally {
-    rmSync(directory, { recursive: true, force: true })
-  }
-})
-
-test('downloadVoiceArchive retries the next source when a mirror fails mid-download', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'skydive-voice-'))
-  const file = join(directory, 'speech.tar.bz2')
-  const fastUrl = 'https://fast.example/' + modelUrl
-  const slowUrl = 'https://slow.example/' + modelUrl
-  const fetchImpl = async (url, init) => {
-    if (url === fastUrl) {
-      if (rangeOf(init.headers)) return respond(payload, init)
-      return new Response('busy', { status: 503 })
-    }
-    if (url === slowUrl) {
-      if (rangeOf(init.headers)) await new Promise((resolve) => setTimeout(resolve, 30))
-      return respond(payload, init)
-    }
-    throw Error('blocked')
-  }
-  try {
-    const logs = []
-    const source = await downloadVoiceArchive({
-      expectedSha256,
-      url: modelUrl,
-      file,
-      env: { SKYDIVE_GITHUB_MIRRORS: 'https://slow.example/,https://fast.example/' },
-      fetchImpl,
-      log: (line) => logs.push(line),
-      probeTimeoutMs: 1000,
-    })
-
-    assert.equal(source.id, 'slow.example')
-    assert.deepEqual(readFileSync(file), payload)
-    assert.ok(logs.some((line) => line.includes('下载失败（fast.example）')))
-  } finally {
-    rmSync(directory, { recursive: true, force: true })
-  }
-})
-
 test('downloadVoiceArchive rejects an incomplete response and an unreachable network', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'skydive-voice-'))
   const file = join(directory, 'speech.tar.bz2')
@@ -200,15 +58,8 @@ test('downloadVoiceArchive rejects an incomplete response and an unreachable net
         expectedSha256,
         url: modelUrl,
         file,
-        env: { SKYDIVE_GITHUB_MIRRORS: 'https://short.example/' },
-        fetchImpl: async (url, init) => {
-          if (!rangeOf(init.headers)) {
-            return new Response(payload, { status: 200, headers: { 'content-length': '999' } })
-          }
-          return respond(payload, init)
-        },
+        fetchImpl: async () => new Response(payload, { status: 200, headers: { 'content-length': '999' } }),
         log: () => {},
-        probeTimeoutMs: 500,
       }),
       /下载不完整/,
     )
@@ -217,14 +68,12 @@ test('downloadVoiceArchive rejects an incomplete response and an unreachable net
         expectedSha256,
         url: modelUrl,
         file,
-        env: { SKYDIVE_GITHUB_MIRRORS: 'https://offline.example/' },
         fetchImpl: async () => {
           throw Error('offline')
         },
         log: () => {},
-        probeTimeoutMs: 200,
       }),
-      (error) => error instanceof VoiceSourceError && /无法连接 GitHub 或镜像/.test(error.message),
+      (error) => error instanceof VoiceSourceError && /语音包下载失败/.test(error.message),
     )
   } finally {
     rmSync(directory, { recursive: true, force: true })
@@ -312,12 +161,11 @@ test('invalid hashes and URLs are rejected before sending requests', async (t) =
       downloadVoiceArchive({ ...options, env: { SKYDIVE_VOICE_URL: url }, fetchImpl }),
       /HTTPS/,
     )
-    await assert.rejects(probeSource({ url }, { fetchImpl }), /HTTPS/)
   }
   assert.equal(requests, 0)
 })
 
-test('probe and download reject insecure redirects, embedded credentials and infinite loops', async (t) => {
+test('download rejects insecure redirects, embedded credentials and infinite loops', async (t) => {
   const options = fixture(t)
   for (const location of ['http://plain.example/unsafe', 'https://alice@example.com/unsafe', '/loop']) {
     const calls = []
@@ -327,29 +175,15 @@ test('probe and download reject insecure redirects, embedded credentials and inf
       return new Response(null, { status: 302, headers: { location } })
     }
     const message = location === '/loop' ? /重定向/ : /HTTPS/
-    await assert.rejects(probeSource({ url: modelUrl }, { fetchImpl }), message)
     await assert.rejects(downloadVoiceArchive({ ...options, fetchImpl }), message)
-    assert.equal(calls.length, location === '/loop' ? 12 : 2)
+    assert.equal(calls.length, location === '/loop' ? 6 : 1)
     assert.ok(calls.every((url) => url.startsWith('https://github.com/')))
   }
 })
 
-test('checksum mismatch falls through to another source and never leaves a damaged file', async (t) => {
+test('checksum mismatch never leaves a damaged file', async (t) => {
   const options = fixture(t)
-  const transfers = []
   const corrupt = Buffer.alloc(payload.length)
-  await downloadVoiceArchive({
-    ...options,
-    env: { SKYDIVE_GITHUB_MIRRORS: 'https://mirror.example' },
-    minDirectBytesPerSecond: 0,
-    fetchImpl: async (url, init) => {
-      if (rangeOf(init.headers)) return respond(payload, init)
-      transfers.push(url)
-      return respond(url === modelUrl ? corrupt : payload, init)
-    },
-  })
-  assert.deepEqual(transfers, [modelUrl, 'https://mirror.example/' + modelUrl])
-  assert.deepEqual(readFileSync(options.file), payload)
   await assert.rejects(
     downloadVoiceArchive({ ...options, fetchImpl: async () => new Response(corrupt) }),
     /校验失败/,

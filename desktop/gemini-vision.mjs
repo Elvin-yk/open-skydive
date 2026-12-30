@@ -76,13 +76,7 @@ export async function planGemini(provider, task, image, signal, send = fetch, fo
   if (!key) throw Error('未配置 Gemini API 密钥')
   const model = normalizeGeminiModel(provider.model === undefined ? DEFAULT_GEMINI_MODEL : provider.model, key)
   const { mimeType, data: imgData } = splitImage(image)
-  const shortReview = Boolean(task.reviewing || task.verifyingGoal)
-  const effortResolution = task.effortResolution ?? null
-  const effortThinking = effortResolution
-    ? effortResolution.supported && effortResolution.applied && effortResolution.params?.thinkingConfig
-      ? effortResolution.params.thinkingConfig
-      : null
-    : geminiThinkingConfig(model, { minimal: shortReview || Boolean(format) })
+  const effortThinking = geminiThinkingConfig(model, { minimal: Boolean(format) })
   const body = {
     systemInstruction: {
       parts: [{ text: format?.instructions ?? withScreenshotCoordinates(plannerInstructions(task), task.screenshotSize) }],
@@ -117,17 +111,14 @@ export async function planGemini(provider, task, image, signal, send = fetch, fo
     ],
     generationConfig: {
       temperature: format?.temperature ?? 0,
-      maxOutputTokens: format?.maxTokens ?? (shortReview ? 2048 : 4096),
+      maxOutputTokens: format?.maxTokens ?? (task?.reviewing ? 2048 : 4096),
       responseMimeType: 'application/json',
       ...(effortThinking ? { thinkingConfig: effortThinking } : {}),
     },
   }
-  const { signal: combined, expiresAt } = planDeadline(
-    signal,
-    Number.isFinite(effortResolution?.timeoutMs) ? effortResolution.timeoutMs : 45000,
-  )
+  const { signal: combined, expiresAt } = planDeadline(signal, 45000)
   let res, data, axContext
-  const sendRequest = async () => {
+  try {
     const request = (options) =>
       send(geminiEndpoint(model, options?.stream === true).href, {
         method: 'POST',
@@ -139,19 +130,7 @@ export async function planGemini(provider, task, image, signal, send = fetch, fo
         redirect: 'error',
         signal: combined,
       })
-    return requestPlan(task, combined, request, { protocol: 'gemini', expiresAt, buffered: Boolean(format) })
-  }
-  try {
-    ;({ res, data, axContext } = await sendRequest())
-    if (
-      !res.ok &&
-      (res.status === 400 || res.status === 422) &&
-      effortResolution?.applied &&
-      body.generationConfig.thinkingConfig
-    ) {
-      delete body.generationConfig.thinkingConfig
-      ;({ res, data, axContext } = await sendRequest())
-    }
+    ;({ res, data, axContext } = await requestPlan(task, combined, request, { protocol: 'gemini', expiresAt, buffered: Boolean(format) }))
   } catch (e) {
     signal?.throwIfAborted()
     if (e?.message === '无障碍观测已失效') throw e

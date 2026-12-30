@@ -255,17 +255,16 @@ test('unsupported streaming can fall back once to JSON, but unrelated failures d
   assert.equal(cancelled, 0)
 })
 
-test('one-step, reviewer, tag, slow and non-subscribed routes keep ordinary JSON; guide stays read-only', async () => {
+test('one-step, reviewer, slow and non-subscribed routes keep ordinary JSON; guide stays read-only', async () => {
   for (const route of [
     { unit: true },
     { reviewing: true },
-    { landmarks: [click], label: 'Help' },
     { config: { speed: 'normal' } },
     { onStreamAction: undefined },
   ]) {
     await run((_url, opts) => {
       assert.equal(JSON.parse(opts.body).stream, undefined)
-      return json(route.landmarks ? '{"id":1}' : body)
+      return json(body)
     }, route)
   }
   let calls = 0
@@ -308,55 +307,6 @@ test('compatible chat accepts SSE, plain JSON or one explicit unsupported-parame
     assert.deepEqual(calls, mode === 'reject' ? [true, undefined] : [true])
     assert.deepEqual(candidates, mode === 'reject' || mode === 'ignore' ? [] : [click])
   }
-})
-
-test('a closed numbered choice streams only a point from the current frame, with no extra fields', async () => {
-  const tagged = { streamTag: true, landmarks: [click], unit: true, label: 'Reports' }
-  const seen = []
-  const source = live()
-  const result = run(
-    (_url, opts) => {
-      assert.equal(JSON.parse(opts.body).stream, true)
-      return source.response
-    },
-    { ...tagged, onStreamAction: (a, i) => seen.push([a, i]) },
-  )
-  source.push(event('{"id":'))
-  await new Promise((resolve) => setImmediate(resolve))
-  assert.deepEqual(seen, [])
-  source.push(event('1}'))
-  await new Promise((resolve) => setImmediate(resolve))
-  assert.deepEqual(seen, [[click, 0]])
-  source.push(event('', 'stop') + done)
-  assert.deepEqual(await result, [click])
-  for (const payload of ['{"id":0}', '{"id":2}', '{"id":1,"x":1}', '{"id":1,"id":1}', '[{"id":1}]']) {
-    const candidates = []
-    await assert.rejects(
-      run(() => sse(event(payload, 'stop') + done), {
-        ...tagged,
-        onStreamAction: (a) => candidates.push(a),
-      }),
-    )
-    assert.deepEqual(candidates, [])
-  }
-  await assert.rejects(run(() => sse(event('{"id":1}') + event('{"id":1}', 'stop') + done), tagged))
-  await assert.rejects(run(() => sse(event('{"id":1}')), tagged))
-})
-
-test('buffered numbered replies reject duplicate keys, fractional IDs and refusals', async () => {
-  const tagged = { streamTag: true, landmarks: [click], unit: true, label: 'Reports' }
-  for (const payload of ['{"id":1,"id":1}', '{"id":1.0}', '{"id":1e0}', '{"id":1,"action":"click"}']) {
-    await assert.rejects(run(() => json(payload), tagged))
-  }
-  await assert.rejects(
-    run(
-      () =>
-        Response.json({
-          choices: [{ finish_reason: 'stop', message: { content: '{"id":1}', refusal: 'declined' } }],
-        }),
-      tagged,
-    ),
-  )
 })
 
 test('canvas control IDs bind the same local point in the preview and the validated full interaction', async () => {

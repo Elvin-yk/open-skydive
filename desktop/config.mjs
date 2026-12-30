@@ -1,40 +1,14 @@
-import { resolveQwenConfig, publicQwenConfig } from './live/config.mjs'
 import { parseEnv } from 'node:util'
 import { readFileSync } from 'node:fs'
 import { DEFAULT_VALEN_MODEL, DEFAULT_VALEN_URL } from './valen-decision.mjs'
 import { ANTHROPIC_URL, DEFAULT_ANTHROPIC_MODEL } from './anthropic.mjs'
 import { CLI_SPECS, isCliProvider } from './cli-planner.mjs'
-import { DEFAULT_GEMINI_LIVE_MODEL, GEMINI_LIVE_ORIGIN } from './live/providers/gemini.mjs'
-import {
-  DEFAULT_OPENAI_REALTIME_MODEL,
-  DEFAULT_OPENAI_REALTIME_VOICE,
-  OPENAI_REALTIME_ORIGIN,
-  normalizeOpenAiRealtimeModel,
-  normalizeOpenAiRealtimeVoice,
-} from './openai-realtime.mjs'
 import { DEFAULT_GEMINI_MODEL, GEMINI_ORIGIN, normalizeGeminiModel } from './gemini-vision.mjs'
 import { isOllamaCloudModel } from './local-discovery.mjs'
 import { isLoopbackUrl, isPrivateNetworkUrl } from './chat-vision.mjs'
 import { isDeepSeekTextModel } from './text-model.mjs'
 import { inspectApiKey } from '../src/key-detect.mjs'
 import { DEFAULT_OPENAI_MODEL, OPENAI_MODELS } from '../src/openai-models.mjs'
-
-// Privacy preferences are not provider settings: an environment variable or a
-// renderer payload must never enable recovery at startup. The only persisted
-// opt-in is the private local preference written by the desktop settings UI.
-// Re-read it at the storage boundary instead of trusting a cached opt-in.
-export function checkpointRecoveryPreference(store) {
-  return {
-    read() {
-      try { return store.isEnabled() === true }
-      catch { return false } // absent, inaccessible, or invalid is always off
-    },
-    write(enabled) {
-      if (typeof enabled !== 'boolean') throw Error('SESSION_MEMORY_INVALID_PREFERENCE')
-      store.setEnabled(enabled)
-    },
-  }
-}
 
 function endpoint(base, suffix) {
   const url = new URL(String(base).trim())
@@ -59,13 +33,10 @@ export function loadConfig(file, env = process.env) {
     if (e.code !== 'ENOENT') throw e
   }
   const opts = { ...dot, ...env }
-  // Keep the two providers' credentials isolated, even if both are configured.
   const proxy = Boolean(opts.BASE_URL)
   const responses = endpoint(opts.BASE_URL || opts.OPENAI_BASE_URL || 'https://api.openai.com', 'responses')
   const token = (proxy ? opts.AUTH_TOKEN : opts.OPENAI_API_KEY)?.trim()
   const explicitProvider = opts.SKYDIVE_PROVIDER?.trim() || ''
-  // Explicit official OpenAI API key boundary (for 05 OpenAI Realtime):
-  // never treat proxy AUTH_TOKEN, custom OPENAI_BASE_URL/path, ChatGPT subscription, or recognized third-party keys as official OpenAI keys.
   const rawOpenAiKey = opts.OPENAI_API_KEY?.trim() || ''
   const explicitOpenAiKey =
     !proxy &&
@@ -76,30 +47,9 @@ export function loadConfig(file, env = process.env) {
     inspectApiKey(rawOpenAiKey).kind !== 'suggested'
       ? rawOpenAiKey
       : ''
-  let openaiRealtimeModel = DEFAULT_OPENAI_REALTIME_MODEL
-  try {
-    openaiRealtimeModel = normalizeOpenAiRealtimeModel(
-      opts.OPENAI_REALTIME_MODEL?.trim() || DEFAULT_OPENAI_REALTIME_MODEL,
-      explicitOpenAiKey,
-    )
-  } catch {
-    openaiRealtimeModel = null
-  }
-  let openaiRealtimeVoice = DEFAULT_OPENAI_REALTIME_VOICE
-  try {
-    openaiRealtimeVoice = normalizeOpenAiRealtimeVoice(
-      opts.OPENAI_REALTIME_VOICE?.trim() || DEFAULT_OPENAI_REALTIME_VOICE,
-    )
-  } catch {
-    openaiRealtimeVoice = DEFAULT_OPENAI_REALTIME_VOICE
-  }
   const model = opts.SKYDIVE_MODEL?.trim() || (proxy ? 'deepseek-v4.1-flash' : DEFAULT_OPENAI_MODEL)
-  const alternate = opts.SKYDIVE_ALTERNATE_MODEL?.trim()
-  const profile = (name) => ({
-    model: name,
-    textOnly: isDeepSeekTextModel(name),
-    effort: opts.SKYDIVE_EFFORT ?? (OPENAI_MODELS.includes(name) ? 'low' : undefined),
-  })
+  const textOnly = isDeepSeekTextModel(model)
+  const effort = opts.SKYDIVE_EFFORT ?? (OPENAI_MODELS.includes(model) ? 'low' : undefined)
   const valenEnabled = opts.VALEN_DISABLED !== '1'
   const valenUrl = valenEnabled
     ? endpoint(opts.VALEN_API_URL?.trim() || DEFAULT_VALEN_URL, 'decisions')
@@ -116,14 +66,7 @@ export function loadConfig(file, env = process.env) {
   try {
     geminiModel = normalizeGeminiModel(opts.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL, geminiKey)
   } catch {
-    // Omit a misconfigured profile before sending model names to the renderer or doctor.
     geminiKey = ''
-  }
-  let geminiLiveModel = DEFAULT_GEMINI_LIVE_MODEL
-  try {
-    geminiLiveModel = normalizeGeminiModel(opts.GEMINI_LIVE_MODEL?.trim() || DEFAULT_GEMINI_LIVE_MODEL, geminiKey)
-  } catch {
-    geminiLiveModel = null
   }
   const customChat = Boolean(opts.CHAT_BASE_URL?.trim())
   const openrouterKey = opts.OPENROUTER_API_KEY?.trim() || ''
@@ -164,17 +107,14 @@ export function loadConfig(file, env = process.env) {
   return {
     provider: inferredProvider,
     explicitOpenAiKey,
-    openaiRealtimeModel,
-    openaiRealtimeVoice,
     responses,
-    ...profile(model),
-    alternate: alternate && alternate !== model ? profile(alternate) : null,
+    model,
+    textOnly,
+    effort,
     ocrLang: opts.SKYDIVE_OCR_LANG || 'eng',
     token,
     deepseekKey: opts.DEEPSEEK_API_KEY?.trim(),
     geminiKey,
-    geminiLiveModel,
-    ...resolveQwenConfig(opts),
     geminiModel,
     customAnthropic,
     anthropicUrl,
@@ -192,19 +132,8 @@ export function loadConfig(file, env = process.env) {
     valenUrl,
     valenModel,
     valenKey: opts.VALEN_API_KEY?.trim() || '',
-    goalDecider: opts.SKYDIVE_GOAL_DECIDER?.trim() || 'valen',
-    dualDecider: opts.SKYDIVE_DUAL_DECIDER?.trim() || 'valen',
-    valenDualModel: opts.VALEN_MODEL?.trim() || 'valen-4b',
-    // Distinguish an explicit BASE_URL from a direct OpenAI planner.
     usesProxy: proxy,
-    decisionUrl: opts.SKYDIVE_DUAL_DECIDER?.trim() === 'decisions' && opts.DECISION_BASE_URL?.trim()
-      ? endpoint(opts.DECISION_BASE_URL, 'decisions') : null,
-    decisionKey: opts.DECISION_API_KEY?.trim() || '',
-    decisionModel: opts.DECISION_MODEL?.trim() || '',
-    jevModel: opts.JEV_MODEL?.trim() || 'jev-latest',
-    typesafeKey: opts.TYPESAFE_API_KEY?.trim() || opts.JEV_API_KEY?.trim() || '',
     voicePath: opts.SKYDIVE_ASR_DIR?.trim() || undefined,
-    customVoiceSource: Boolean(opts.SKYDIVE_VOICE_URL || opts.SKYDIVE_GITHUB_MIRRORS),
   }
 }
 
@@ -227,12 +156,9 @@ const chatReady = (config) =>
 const anthropicReady = (config) =>
   Boolean(config.anthropicKey || (config.customAnthropic && config.anthropicUrl && isLoopbackUrl(config.anthropicUrl)))
 
-// Choose a configured image model for the launch form. An available public
-// endpoint alone is not consent to share a screenshot.
 export function defaultVisionSlot(config) {
   if (config.deepseekKey) return 'deepseek'
   if (config.token && !config.textOnly) return 'primary'
-  if (config.token && config.alternate && !config.alternate.textOnly) return 'alternate'
   if (config.geminiKey) return 'gemini'
   if (anthropicReady(config)) return 'anthropic'
   if (chatReady(config)) return 'chat'
@@ -241,12 +167,9 @@ export function defaultVisionSlot(config) {
   return null
 }
 
-// Primary and alternate share one endpoint. Native profiles have their own
-// isolated credential and never inherit a proxy token. Only a settings change
-// can select another model. A failed text request must never trigger a screenshot.
 export function selectModel(config, slot = 'primary') {
-  if (slot === 'primary' || (slot === 'alternate' && config.alternate)) {
-    const { model, textOnly, effort } = slot === 'primary' ? config : config.alternate
+  if (slot === 'primary') {
+    const { model, textOnly, effort } = config
     return { model, textOnly, effort, responses: config.responses, token: config.token }
   }
   if (slot === 'valen' && config.valenUrl)
@@ -300,36 +223,18 @@ export function selectModel(config, slot = 'primary') {
   throw Error('所选模型未配置，请检查设置')
 }
 
-// Explicit allowlist for renderer IPC. Do not forward a config or URL object.
 export function modelMenu(config) {
   const describe = ({ model, textOnly }) => ({ model, textOnly })
   const loopback = config.chatUrl && isLoopbackUrl(config.chatUrl)
   const ollamaCloud = loopback && isOllamaCloudModel(config.chatModel)
   return {
     ...describe(config),
-    alternate: config.alternate ? describe(config.alternate) : null,
     vision: !!config.token,
     ...(config.valenUrl && {
       valen: { ...describe(selectModel(config, 'valen')), endpoint: config.valenUrl.origin },
     }),
     ...(config.geminiKey && {
       gemini: { ...describe(selectModel(config, 'gemini')), endpoint: GEMINI_ORIGIN },
-    }),
-    ...publicQwenConfig(config.qwenLive),
-    ...(config.geminiKey && config.geminiLiveModel && {
-      geminiLive: {
-        configured: true,
-        model: config.geminiLiveModel,
-        endpoint: GEMINI_LIVE_ORIGIN,
-      },
-    }),
-    ...(hasExplicitOpenAiKey(config) && config.openaiRealtimeModel && {
-      openaiRealtime: {
-        configured: true,
-        model: config.openaiRealtimeModel,
-        voice: config.openaiRealtimeVoice,
-        endpoint: OPENAI_REALTIME_ORIGIN,
-      },
     }),
     ...(anthropicReady(config) && {
       anthropic: {

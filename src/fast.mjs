@@ -1,5 +1,4 @@
 import { action } from './actions.mjs'
-import { evaluateMath } from './instant-math.mjs'
 import { declined, parseControlNumberCommand, shortcut, withdrawn } from './local.mjs'
 
 // Exact shortcuts only. The broad offline grammar must not swallow
@@ -209,11 +208,6 @@ export function quickPlan(text, cfg, previous, now = performance.now(), knownApp
     if (!label || label.length > 90) throw Error('请提供简短的控件文字')
     const gesture = /^(click |点击)$/i.test(target[1]) ? 'click' : 'mark'
     return [{ name: 'locate', gesture, label }, done]
-  }
-  const math = evaluateMath(text)
-  if (math) {
-    if (!math.ok) throw Error(math.error)
-    return [action({ name: 'done', text: `${math.expression} = ${math.formatted}` })]
   }
   if (knownApps) {
     const appCmd = parseAppCommand(text)

@@ -282,18 +282,3 @@ test('a newer utterance supersedes a late classifier even on the same paused tas
   assert.equal(planned.length, 1)
   session.stop()
 })
-
-test('a classifier cannot replace a revision with a background lookup', async () => {
-  const { session, planned } = makeSession({
-    classifyFollowUp: () => ({ choice: 'append', mergedText: 'background search https://example.com for sample' }),
-  }, { backgroundBrowser: true })
-  const work = session.submit('整理项目周报')
-  await tick()
-  session.takeOver()
-  await work
-  await session.submit('附上风险清单')
-  assert.equal(session.state.phase, 'paused')
-  assert.equal(session.state.followUp, true)
-  assert.equal(planned.length, 1)
-  session.stop()
-})

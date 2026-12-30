@@ -1,12 +1,9 @@
-// Cross-platform Global Push-to-Talk (Global PTT) engine and custom shortcut
-// lifecycle manager for the Electron main process.
-// Never registers a persistent global keyboard hook: physical key-state polling
-// runs ONLY while a Global PTT hold is active, and fails closed on any error.
+// Cross-platform Global Push-to-Talk (Global PTT) engine and 2-slot shortcut
+// lifecycle manager (toggle + globalPtt; Emergency Stop is fixed to physical Esc).
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  SHORTCUT_SLOTS,
   VISIBLE_SHORTCUT_SLOTS,
   acceleratorToPhysicalKeys,
   defaultShortcutConfig,
@@ -100,10 +97,11 @@ export function loadShortcutPreferences(
   if (!directory) return defaultShortcutConfig(platform)
   try {
     const raw = JSON.parse(readFileSync(join(directory, SHORTCUTS_FILE), 'utf8'))
-    const prefs = normalizeShortcutConfig(raw, { platform, activeSlots })
-    const toggle = validateShortcut(raw?.toggle, { platform, slot: 'toggle' })
-    if (toggle.ok) prefs.toggle = toggle.normalized
-    return prefs
+    const migrated =
+      raw && typeof raw === 'object' && !raw?.shortcuts?.toggle && typeof raw.toggle === 'string'
+        ? { ...raw, shortcuts: { ...(raw.shortcuts || {}), toggle: raw.toggle } }
+        : raw
+    return normalizeShortcutConfig(migrated, { platform, activeSlots })
   } catch {
     return defaultShortcutConfig(platform)
   }
@@ -120,10 +118,9 @@ export function saveShortcutPreferences(
   const temp = join(directory, '.shortcuts-' + randomUUID() + '.tmp')
   const payload = JSON.stringify(
     {
-      version: 1,
+      version: 2,
       globalPttEnabled: normalized.globalPttEnabled === true,
       shortcuts: normalized.shortcuts,
-      toggle: prefs.toggle,
     },
     null,
     2,
@@ -145,14 +142,13 @@ export function createGlobalPttController({
   platform = process.platform,
   env = process.env,
   accelerator = defaultShortcuts(platform).globalPtt,
-  enabled = false,
+  enabled = true,
   pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
   maxHoldMs = MAX_GLOBAL_PTT_HOLD_MS,
   createReader = () => createPlatformKeyStateReader({ platform, env }),
   isScreenLocked = null,
   isCaptureBlocked = null,
   hasVoicePack = () => true,
-  isRealtimeActive = () => false,
   onStart,
   onCommit,
   onCancel,
@@ -161,14 +157,14 @@ export function createGlobalPttController({
   setTimer = setTimeout,
   clearTimer = clearTimeout,
 } = {}) {
-  let state = 'idle' // 'idle' | 'starting' | 'holding' | 'committing'
+  let state = 'idle'
   let generation = 0
   let sequence = 0
   let activePttId = null
   let pollTimer = null
   let holdWatchdog = null
   let reader = null
-  let isEnabled = enabled === true
+  let isEnabled = enabled !== false
   let currentAccelerator = ''
   let descriptor = null
   let heldChord = null
@@ -290,8 +286,7 @@ export function createGlobalPttController({
     schedulePoll(gen)
   }
 
-  async function trigger(dictationKey = null) {
-    // Key-repeat idempotency: repeated globalShortcut callbacks while held MUST be ignored.
+  async function trigger() {
     if (state !== 'idle') {
       return { started: false, reason: 'already-active', pttId: activePttId }
     }
@@ -300,8 +295,7 @@ export function createGlobalPttController({
       onBlocked?.(cap.reason, cap)
       return { started: false, reason: cap.reason }
     }
-    const chord = dictationKey ? acceleratorToPhysicalKeys(dictationKey, platform) : descriptor
-    if ((!dictationKey && !isEnabled) || !chord) {
+    if (!isEnabled || !descriptor) {
       return { started: false, reason: 'disabled' }
     }
     if (isCaptureBlocked?.()) {
@@ -316,10 +310,6 @@ export function createGlobalPttController({
     if (lock.locked) {
       onBlocked?.('screen-locked')
       return { started: false, reason: 'screen-locked' }
-    }
-    if (isRealtimeActive?.()) {
-      onBlocked?.('realtime-active')
-      return { started: false, reason: 'realtime-active' }
     }
     if (!hasVoicePack?.()) {
       onBlocked?.('voice-pack-missing')
@@ -336,7 +326,7 @@ export function createGlobalPttController({
 
     const gen = ++generation
     const pttId = 'global-ptt-' + ++sequence
-    heldChord = chord
+    heldChord = descriptor
     reader = nextReader
     activePttId = pttId
     emitState('starting', { reason: 'triggered' })
@@ -344,7 +334,7 @@ export function createGlobalPttController({
     schedulePoll(gen)
 
     try {
-      const started = await onStart?.(pttId, { accelerator: chord.accelerator, dictation: Boolean(dictationKey) })
+      const started = await onStart?.(pttId, { accelerator: heldChord.accelerator })
       if (gen !== generation) {
         if (started !== false) {
           await Promise.resolve(onCancel?.('aborted-after-start', pttId)).catch(() => {})
@@ -444,34 +434,20 @@ export function createShortcutManager({
   env = process.env,
   directory = null,
   reservedExternal = () => [],
-  controlNumbersEnabled = () => false,
-  controlNumbersActive = true,
   handlers = {},
   onChange,
 } = {}) {
-  function activeSlots() {
-    return controlNumbersEnabled() ? [...SHORTCUT_SLOTS] : [...VISIBLE_SHORTCUT_SLOTS]
-  }
-
   const cap = detectGlobalPttCapability({ platform, env })
-  let prefs = loadShortcutPreferences(directory, { platform, activeSlots: activeSlots() })
+  let prefs = loadShortcutPreferences(directory, { platform, activeSlots: VISIBLE_SHORTCUT_SLOTS })
   if (!cap.supported) prefs.globalPttEnabled = false
 
   const registeredBySlot = {
+    toggle: '',
     globalPtt: '',
-    voiceToggle: '',
-    emergencyStop: '',
-    controlNumbers: '',
   }
   const osConflicts = {
+    toggle: false,
     globalPtt: false,
-    voiceToggle: false,
-    emergencyStop: false,
-    controlNumbers: false,
-  }
-  if (handlers.toggle) {
-    registeredBySlot.toggle = ''
-    osConflicts.toggle = false
   }
   let saveError = ''
   let suspended = false
@@ -509,17 +485,26 @@ export function createShortcutManager({
         .filter(Boolean),
     )
 
+    const defaults = defaultShortcuts(platform)
     const registerSlot = (slot, enabled = true) => {
       if (!enabled) return
-      const accel = slot === 'toggle' ? prefs.toggle : prefs.shortcuts[slot]
+      const accel = prefs.shortcuts[slot]
       const handler = handlers[slot]
       if (typeof handler !== 'function') return
-      let candidates = [accel]
-      if (slot === 'toggle' && !accel) candidates = shortcutCandidates(platform).toggle
-      if (slot === 'voiceToggle' && accel === defaultShortcuts(platform).voiceToggle)
-        candidates = shortcutCandidates(platform).voice
+      const candidates =
+        slot === 'toggle' && accel === defaults.toggle
+          ? shortcutCandidates(platform).toggle
+          : [accel]
       for (const candidate of candidates) {
-        if (externalResolved.has(resolveAccelerator(candidate, platform))) continue
+        const resolved = resolveAccelerator(candidate, platform)
+        if (!resolved || externalResolved.has(resolved)) continue
+        if (
+          slot === 'toggle' &&
+          registeredBySlot.globalPtt &&
+          resolveAccelerator(registeredBySlot.globalPtt, platform) === resolved
+        ) {
+          continue
+        }
         if (tryRegister(candidate, handler)) {
           registeredBySlot[slot] = candidate
           return
@@ -528,23 +513,18 @@ export function createShortcutManager({
       osConflicts[slot] = true
     }
 
-    registerSlot('globalPtt', cap.supported && prefs.globalPttEnabled === true)
-    registerSlot('emergencyStop', true)
-    registerSlot('controlNumbers', controlNumbersActive && controlNumbersEnabled())
-    // Prefer explicit bindings over default fallback keys.
-    registerSlot('toggle')
-    registerSlot('voiceToggle')
+    registerSlot('globalPtt', cap.supported && prefs.globalPttEnabled !== false)
+    registerSlot('toggle', true)
   }
 
   function status() {
     return {
-      globalPttEnabled: cap.supported && prefs.globalPttEnabled === true,
+      globalPttEnabled: cap.supported && prefs.globalPttEnabled !== false,
       values: { ...prefs.shortcuts },
       defaults: defaultShortcuts(platform),
       registered: { ...registeredBySlot },
       conflicts: { ...osConflicts },
-      visibleSlots: activeSlots(),
-      controlNumbersSupported: controlNumbersEnabled() === true,
+      visibleSlots: [...VISIBLE_SHORTCUT_SLOTS],
       globalPttSupported: cap.supported,
       globalPttDegraded: cap.degraded,
       globalPttReason: cap.reason,
@@ -554,45 +534,27 @@ export function createShortcutManager({
 
   applyRegistrations()
 
-  function setHotkey(input) {
-    const key = validateShortcut(input, { platform, slot: 'toggle' })
-    if (!key.ok) return { ok: false, reason: key.reason }
-    const old = registeredBySlot.toggle
-    const same = resolveAccelerator(old, platform) === key.resolved
-    const check = validateShortcutMap(prefs.shortcuts, {
-      platform, activeSlots: activeSlots(), globalPttEnabled: prefs.globalPttEnabled, reservedExternal: [key.normalized],
-    })
-    // Acquire the new key before retiring the last working way to summon the panel.
-    if (!check.ok || (!same && !tryRegister(key.normalized, handlers.toggle))) return { ok: false, reason: 'conflict' }
-    const next = { ...prefs, toggle: same ? old : key.normalized }
-    if (directory && !saveShortcutPreferences(directory, next, { platform, activeSlots: activeSlots() })) {
-      if (!same) globalShortcut.unregister(next.toggle)
-      return { ok: false, reason: 'save' }
+  function update(patch = {}, { rollbackOnConflict = false } = {}) {
+    const previous = {
+      globalPttEnabled: prefs.globalPttEnabled,
+      shortcuts: { ...prefs.shortcuts },
     }
-    if (old && !same) globalShortcut.unregister(old)
-    prefs = next
-    saveError = ''
-    registeredBySlot.toggle = prefs.toggle
-    osConflicts.toggle = false
-    onChange?.(status())
-    return { ok: true, hotkey: prefs.toggle }
-  }
-
-  function update(patch = {}) {
     const nextEnabled =
       typeof patch.globalPttEnabled === 'boolean'
         ? cap.supported && patch.globalPttEnabled
-        : prefs.globalPttEnabled
+        : prefs.globalPttEnabled !== false
+    const rawPatchShortcuts = patch.shortcuts && typeof patch.shortcuts === 'object' ? patch.shortcuts : {}
     const nextShortcuts = {
       ...prefs.shortcuts,
-      ...(patch.shortcuts && typeof patch.shortcuts === 'object' ? patch.shortcuts : {}),
+      ...rawPatchShortcuts,
+      ...(typeof patch.toggle === 'string' ? { toggle: patch.toggle } : {}),
     }
     const ext = typeof reservedExternal === 'function' ? reservedExternal() : reservedExternal || []
     const check = validateShortcutMap(nextShortcuts, {
       platform,
-      activeSlots: activeSlots(),
-      globalPttEnabled: nextEnabled || patch.shortcuts?.globalPtt !== undefined,
-      reservedExternal: [...ext, registeredBySlot.toggle || prefs.toggle],
+      activeSlots: VISIBLE_SHORTCUT_SLOTS,
+      globalPttEnabled: nextEnabled || rawPatchShortcuts.globalPtt !== undefined,
+      reservedExternal: ext,
     })
     if (!check.ok) {
       return {
@@ -603,22 +565,51 @@ export function createShortcutManager({
       }
     }
 
-    const merged = { ...prefs.shortcuts }
-    for (const slot of activeSlots()) {
-      merged[slot] = check.normalized[slot]
-    }
     prefs = {
-      ...prefs,
       globalPttEnabled: nextEnabled,
-      shortcuts: merged,
+      shortcuts: {
+        toggle: check.normalized.toggle,
+        globalPtt: check.normalized.globalPtt,
+      },
     }
     suspended = false
     applyRegistrations()
     if (directory) {
-      saveError = saveShortcutPreferences(directory, prefs, { platform, activeSlots: activeSlots() })
+      saveError = saveShortcutPreferences(directory, prefs, { platform, activeSlots: VISIBLE_SHORTCUT_SLOTS })
         ? ''
         : '快捷键设置未能保存到磁盘，重启后可能恢复默认值'
     }
+
+    if (rollbackOnConflict) {
+      const patchedSlots = VISIBLE_SHORTCUT_SLOTS.filter(
+        (slot) => rawPatchShortcuts[slot] !== undefined || (slot === 'toggle' && typeof patch.toggle === 'string'),
+      )
+      const conflictSlot = patchedSlots.find((slot) => osConflicts[slot]) || null
+      if (conflictSlot || saveError) {
+        const reason = conflictSlot ? 'conflict' : 'save'
+        const message =
+          reason === 'conflict'
+            ? '快捷键已被系统或其他应用占用，请选择其他组合键'
+            : saveError
+        prefs = previous
+        saveError = ''
+        applyRegistrations()
+        if (directory && reason === 'conflict') {
+          saveShortcutPreferences(directory, prefs, { platform, activeSlots: VISIBLE_SHORTCUT_SLOTS })
+        }
+        const restoredStatus = status()
+        onChange?.(restoredStatus)
+        return {
+          ok: false,
+          reason,
+          error: message,
+          errors: conflictSlot ? { [conflictSlot]: { reason: 'os-conflict', message } } : {},
+          conflicts: conflictSlot ? { [conflictSlot]: true } : {},
+          status: restoredStatus,
+        }
+      }
+    }
+
     const nextStatus = status()
     onChange?.(nextStatus)
     return {
@@ -629,16 +620,24 @@ export function createShortcutManager({
     }
   }
 
+  function setHotkey(input) {
+    const key = validateShortcut(input, { platform, slot: 'toggle' })
+    if (!key.ok) return { ok: false, reason: key.reason }
+    const res = update({ shortcuts: { toggle: key.normalized } }, { rollbackOnConflict: true })
+    if (!res.ok) return { ok: false, reason: res.reason || 'conflict' }
+    return { ok: true, hotkey: res.status.values.toggle }
+  }
+
   function reset() {
     const defaults = defaultShortcutConfig(platform)
     prefs = {
-      globalPttEnabled: false,
+      globalPttEnabled: cap.supported && defaults.globalPttEnabled !== false,
       shortcuts: defaults.shortcuts,
     }
     suspended = false
     applyRegistrations()
     if (directory) {
-      saveError = saveShortcutPreferences(directory, prefs, { platform, activeSlots: activeSlots() })
+      saveError = saveShortcutPreferences(directory, prefs, { platform, activeSlots: VISIBLE_SHORTCUT_SLOTS })
         ? ''
         : '快捷键设置未能保存到磁盘，重启后可能恢复默认值'
     }
@@ -670,17 +669,6 @@ export function createShortcutManager({
     update,
     reset,
     setSuspended,
-    setControlNumbersActive(active) {
-      if (controlNumbersActive === active) return
-      controlNumbersActive = active
-      if (active) applyRegistrations()
-      else {
-        if (registeredBySlot.controlNumbers) globalShortcut.unregister(registeredBySlot.controlNumbers)
-        registeredBySlot.controlNumbers = ''
-        osConflicts.controlNumbers = false
-      }
-      onChange?.(status())
-    },
     isSuspended: () => suspended,
     unregisterAll: unregisterAllCustom,
     reapply: applyRegistrations,

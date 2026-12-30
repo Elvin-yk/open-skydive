@@ -28,7 +28,6 @@ import {
   verifyIsolation,
 } from '../desktop/codex-planner.mjs'
 import { defaultVisionSlot, loadConfig, modelMenu, selectModel } from '../desktop/config.mjs'
-import { runDoctor } from '../desktop/doctor.mjs'
 import { executionSettings, nativePlanner } from '../desktop/native-route.mjs'
 import { probeConnection, testImage as BLUE_PNG } from '../desktop/probe.mjs'
 import { createSetup, draftConfig } from '../desktop/setup.mjs'
@@ -942,14 +941,12 @@ test('config, setup, probe, native-route, doctor, and Session approval rules int
   assert.throws(() => draftConfig({ provider: 'codex', effort: 'bad level' }), /reasoning level/)
   assert.throws(() => draftConfig({ provider: 'codex', model: 'bad model!' }), /valid model ID/)
 
-  for (const brain of ['single', 'dual']) {
-    const cfg = executionSettings({ mode: 'vision', desktop: true, modelSlot: 'codex', brain, axTree: true, prelocate: true }, setup.config)
-    assert.equal(cfg.modelSlot, 'codex')
-    assert.equal(cfg.brain, brain)
-    assert.equal(cfg.axTree, false)
-    assert.equal(cfg.prelocate, false)
-    assert.equal(needsReview({ name: 'click', x: 500, y: 500 }, cfg), true)
-  }
+  const cfg = executionSettings({ mode: 'vision', desktop: true, modelSlot: 'codex', axTree: true, prelocate: true }, setup.config)
+  assert.equal(cfg.modelSlot, 'codex')
+  assert.equal(cfg.brain, 'single')
+  assert.equal(cfg.axTree, false)
+  assert.equal(cfg.prelocate, false)
+  assert.equal(needsReview({ name: 'click', x: 500, y: 500 }, cfg), true)
   assert.equal(typeof nativePlanner('codex', selectModel(setup.config, 'codex')), 'function')
 
   const mock = createFakeCodexSpawn(defaultRpcHandler())
@@ -957,15 +954,6 @@ test('config, setup, probe, native-route, doctor, and Session approval rules int
     await probeConnection({ provider: 'codex', model: 'gpt-6.3-astra' }, { codex: { binary: '/fake/codex', spawn: mock.spawn } }),
     'vision',
   )
-
-  const doc = await runDoctor({
-    config: setup.config,
-    exec: async () => {
-      throw Error('no tesseract')
-    },
-    checkVoice: () => false,
-  })
-  assert.match(doc.checks.find((c) => c.id === 'models').detail, /Codex \(gpt-6\.3-astra\)/)
 })
 
 test('Codex blocks non-OpenAI routes, non-ChatGPT auth and changed thread settings before sending an image', async () => {

@@ -47,23 +47,19 @@ test('voice retry prompt is translated in English and preserved in Chinese', asy
   assert.equal(en.t('正在聆听…'), 'Listening…')
 })
 
-test('unknown and incomplete dual-brain speech turns emit retry hint after final reset', async (t) => {
+test('incomplete and unknown single-brain speech turns emit retry hint after final reset', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const events = []
   const send = (op, data) => events.push({ op, data })
-  let verdict = 'unknown'
+  let owner = null
   const turns = new SpeechTurns({
     preview: { partial() {}, cancel() {} },
     timing() {},
-    prepare: () => ({ partial() {}, cancel() {}, seal() {} }),
-    classify: () => async () => {
-      if (verdict === 'error') throw Error('offline')
-      return verdict
-    },
+    followUpOwner: () => owner,
     takeover: () => send('state', { phase: 'paused' }),
     transcript: (text, final) => send('transcript', { text, final }),
-    incomplete: (turn) => {
-      if (turn.assess) send('transcript', { text: '请再说一遍，或输入完整指令', final: true, hint: true })
+    incomplete: () => {
+      send('transcript', { text: '请再说一遍，或输入完整指令', final: true, hint: true })
     },
     submit: (text, route) => {
       if (route === 'unknown') {
@@ -76,9 +72,19 @@ test('unknown and incomplete dual-brain speech turns emit retry hint after final
     stop() {},
   })
 
-  // 1. Unknown route: normal final reset happens first, then retry hint with hint: true.
-  turns.local('嗯', false)
-  turns.local('嗯那个', true)
+  // 1. Incomplete unfinished repair turn timeout emits retry hint with hint: true after final reset.
+  turns.local('点击日落，不对', false)
+  turns.local('点击日落，不对', true)
+  t.mock.timers.tick(1200)
+  assert.deepEqual(events.slice(-2), [
+    { op: 'transcript', data: { text: '', final: true } },
+    { op: 'transcript', data: { text: '请再说一遍，或输入完整指令', final: true, hint: true } },
+  ])
+
+  // 2. Unfinished follow-up on active owner routes as unknown -> emits retry hint with hint: true.
+  events.length = 0
+  owner = { id: 'task-1', runId: 1 }
+  turns.local('请把', true)
   await flush()
   assert.deepEqual(events.slice(-3), [
     { op: 'transcript', data: { text: '', final: true } },
@@ -86,29 +92,9 @@ test('unknown and incomplete dual-brain speech turns emit retry hint after final
     { op: 'transcript', data: { text: '请再说一遍，或输入完整指令', final: true, hint: true } },
   ])
 
-  // 2. Incomplete unfinished turn timeout emits retry hint with hint: true after final reset.
+  // 3. Normal committed final transcript sends plain final without hint.
   events.length = 0
-  turns.local('click', false)
-  turns.local('click', true)
-  t.mock.timers.tick(1200)
-  assert.deepEqual(events.slice(-2), [
-    { op: 'transcript', data: { text: '', final: true } },
-    { op: 'transcript', data: { text: '请再说一遍，或输入完整指令', final: true, hint: true } },
-  ])
-
-  // 3. Classifier failure emits retry hint with hint: true after final reset.
-  events.length = 0
-  verdict = 'error'
-  turns.local('click Save', true)
-  await flush()
-  assert.deepEqual(events.slice(-2), [
-    { op: 'transcript', data: { text: '', final: true } },
-    { op: 'transcript', data: { text: '请再说一遍，或输入完整指令', final: true, hint: true } },
-  ])
-
-  // 4. Normal committed final transcript sends plain final without hint.
-  events.length = 0
-  verdict = 'start'
+  owner = null
   turns.local('click Save', false)
   turns.local('click Save', true)
   await flush()

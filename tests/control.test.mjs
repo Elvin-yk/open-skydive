@@ -13,8 +13,7 @@ import { createMacAxReader } from '../desktop/ax-macos.mjs'
 import { captureAxPreview, captureDesktopSample, isEligibleAxPlan, observeDesktopFrame } from '../desktop/ax.mjs'
 import { snapshot, snapshotWithMeta, visualEvidence } from '../desktop/capture.mjs'
 import { loadConfig, selectModel } from '../desktop/config.mjs'
-import { buildDeciders, configureExecution } from '../desktop/decision-provider.mjs'
-import { nativePlanner } from '../desktop/native-route.mjs'
+import { executionSettings, nativePlanner } from '../desktop/native-route.mjs'
 import { makeFakeAxApi } from '../tools/ax-test-helpers.mjs'
 import { Session, defaults } from '../src/session.mjs'
 import { createAxContext, isAxClick, modelAction, observedLabel, ocrTarget, toPoint } from '../src/actions.mjs'
@@ -1205,14 +1204,14 @@ test('E2E Session -> PlanningTurn -> Control -> macOS AX hitTest -> driver.butto
 
 for (const pointerSample of [true, false]) {
   const backend = pointerSample ? 'native' : 'portal'
-  test(`live ${backend} clicks are cancelled before mouse-down and uncertain after it`, async (t) => {
+  test(`${backend} clicks are cancelled before mouse-down and balanced after mouse-down on stop`, async (t) => {
     for (const afterDown of [false, true]) {
       const { control, driver, state } = harness(t, { driver: { capabilities: { pointerSample } } })
       const session = new Session({
         focusToken: () => driver.foreground(),
         plan(task) {
           task.observe({ hash: 'before' })
-          return task.live.actions
+          return [{ name: 'click', x: 500, y: 500 }]
         },
         reportsMouseDown: true,
         perform: control.perform.bind(control),
@@ -1225,20 +1224,14 @@ for (const pointerSample of [true, false]) {
         driver[event] = original
         session.stop(undefined, 'barge_in')
       }
-      let result
-      const live = {
-        actions: [{ name: 'click', x: 500, y: 500 }],
-        settle(outcome) { result = outcome },
-      }
-      const run = session.submit('Choose Completed', { live })
+      const run = session.submit('Choose Completed')
       await flush()
       assert.equal(session.state.phase, 'review')
       session.review(session.state.id, true)
       await run
       const buttons = state.events.filter(([name]) => name === 'button')
       assert.deepEqual(buttons.map(([, , down]) => down), afterDown ? [true, false] : [])
-      assert.equal(result.status, afterDown ? 'unknown' : 'cancelled')
-      assert.equal(live.inputStarted, afterDown)
+      assert.equal(session.state.phase, 'idle')
     }
   })
 }
@@ -1550,29 +1543,27 @@ test('3F-2: cross-module HTTP E2E from configureExecution -> observeDesktopFrame
     AUTH_TOKEN: 'local-test-token',
     SKYDIVE_MODEL: 'gpt-6.1-terra',
   })
-  const deciders = buildDeciders(cfg)
 
   async function executeFlow(testMode) {
     mode = testMode
     httpRequests = []
     const axEnabled = testMode !== 'ax-off'
-    const settings = configureExecution(
-      {
-        desktop: true,
-        mode: 'vision',
-        modelSlot: 'primary',
-        brain: 'single',
-        speed: testMode === 'sse' || testMode === 'sse-fallback' ? 'fast' : 'normal',
-        axTree: axEnabled,
-        quick: testMode === 'quick-shortcut',
-        fastClicks: testMode === 'protected-only',
-        countdown: false,
-      },
-      cfg,
-      deciders,
-      false,
-      { platform: 'darwin', env: {} },
-    )
+    const settings = {
+      ...executionSettings(
+        {
+          desktop: true,
+          mode: 'vision',
+          modelSlot: 'primary',
+          axTree: axEnabled,
+          quick: testMode === 'quick-shortcut',
+          askPolicy: testMode === 'protected-only' ? 'smart' : 'always',
+        },
+        cfg,
+        { platform: 'darwin', env: {} },
+      ),
+      speed: testMode === 'sse' || testMode === 'sse-fallback' ? 'fast' : 'normal',
+      fastClicks: testMode === 'protected-only',
+    }
     assert.equal(settings.axTree, axEnabled)
 
     // Build controlled AX tree with Billing Save FIRST (c1) and Profile Save SECOND (c2).

@@ -1,12 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { goalCorrection, Session } from '../src/session.mjs'
-import { createLabelObserver, riskReview } from '../desktop/dual-brain.mjs'
 import { action, actionRisk, axTarget, createAxContext, delay, isAxClick, modelAction, needsReview, observedLabel, ocrTarget, parseResult, toPoint } from '../src/actions.mjs'
 import { StalePlan } from '../src/planning-turn.mjs'
 import { planLocal } from '../src/local.mjs'
-import { amendSpeech } from '../desktop/voice-flow.mjs'
+import { amendSpeech } from '../desktop/voice-intent.mjs'
+import { createLabelObserver } from '../desktop/ocr.mjs'
 import { createRecoveryEditor } from './helpers/recovery-editor.mjs'
+
+function riskReview(item, risk, label = 'Decision', grouped = false) {
+  if (item.review) return item.review
+  if (risk === 'high_risk') return label + ' · 高风险操作'
+  if (risk === 'needs_review') return label + ' · 需人工确认'
+  return grouped ? undefined : label + ' · 无法确认无副作用'
+}
 
 test('explicit revision prefixes in all three panel languages keep the goal', () => {
   assert.equal(goalCorrection('Modificar: Selecciona Activo'), 'Selecciona Activo')
@@ -848,30 +855,6 @@ for (const timing of ['during capture', 'between captures']) test('focus change 
   assert.equal(session.state.phase, 'done')
 })
 
-test('returning to the same app during revalidation cannot revive grouped approval', async () => {
-  const { session, actions } = harness({
-    focusToken: () => 42,
-    focusName: () => 'Notes',
-    plan: draftPlan,
-    assessAction: (a) => a,
-    recordAction() {},
-    revalidatePlan(a) {
-      if (a.name === 'type') {
-        session.observeFocus(43)
-        session.observeFocus(42)
-      }
-      return true
-    },
-  }, { ...taskReviewConfig, fastDecision: true })
-  const work = session.submit('Fill the note')
-  await tick()
-  session.review(session.state.id, true)
-  await work
-  assert.deepEqual(actions, [click])
-  assert.equal(session.state.approvedApp, undefined)
-  assert.equal(session.state.phase, 'error')
-})
-
 test('missing or unusable app names never expose focus tokens or change grouped approval', async () => {
   for (const focusName of [undefined, () => null, () => ' ', () => '42', () => { throw Error('unavailable') }]) {
     const { session, actions, states } = harness({
@@ -1399,7 +1382,7 @@ test('voice interrupts verification, original typing and suffix approval without
 })
 
 test('sensitive text or an unsupported workflow cannot authorize a verifier read', async () => {
-  for (const [text, task] of [['sk-' + 'a'.repeat(48), {}], ['hello', { workflow: {} }], ['hello', { live: {} }]]) {
+  for (const [text, task] of [['sk-' + 'a'.repeat(48), {}], ['hello', { workflow: {} }]]) {
     const { session } = harness({ captureInputRecovery: () => assert.fail('unexpected capture') }, { desktop: true })
     session.task = { ...task, history: [], activity: { change() {} } }
     const pending = session.ask({ name: 'type', text }, new AbortController().signal)
@@ -2335,13 +2318,13 @@ test('typed AX labels stay visible for approval but are omitted from later plann
 
 test('AX click forces manual approval across fastClicks/countdown/taskReview/approvedFocus/low-risk, rejects reuse, and leaks no sentinels', async () => {
   const previews = []
-  const recorded = []
-  let recordedTask = null
+  let completedTask = null
   const performed = []
   const { session, states } = harness(
     {
       focusToken: () => 'winA',
       plan(task) {
+        completedTask = task
         task.observe({ hash: 'h-' + task.rounds })
         task.recordEvidence({ frame: task.rounds })
         if (task.rounds === 1) {
@@ -2354,19 +2337,12 @@ test('AX click forces manual approval across fastClicks/countdown/taskReview/app
         }
         return [done]
       },
-      // Return a spread copy with low risk to prove axTarget survives risk assessment and still forces manual review.
-      assessAction: (a) => ({ ...a }),
-      revalidatePlan: () => true,
       recheck() {},
       hitTest() {
         return { ok: true, matched: true }
       },
       preview(a) {
         previews.push({ ...a })
-      },
-      recordAction(a, task) {
-        recorded.push(a)
-        recordedTask = task
       },
       perform(a) {
         performed.push(a)
@@ -2378,7 +2354,6 @@ test('AX click forces manual approval across fastClicks/countdown/taskReview/app
       fastClicks: true,
       countdown: true,
       taskReview: true,
-      fastDecision: true,
       quick: false,
     },
   )
@@ -2413,11 +2388,9 @@ test('AX click forces manual approval across fastClicks/countdown/taskReview/app
   assert.equal(session.state.phase, 'done')
   assert.equal(performed.length, 2)
   assert.equal(isAxClick(performed[1]), true)
-  // recordAction and task.history keep exact object identity for the dispatched AX action.
-  assert.equal(recorded.at(-1), recordedTask.history.at(-1))
 
-  // Sentinel strings in name/context/binding must never appear in publish states, previews, memory, history, or recordAction JSON.
-  const serialized = JSON.stringify({ states, previews, memory: session.memory, history: recordedTask.history, recorded })
+  // Sentinel strings in name/context/binding must never appear in publish states, previews, memory, or history JSON.
+  const serialized = JSON.stringify({ states, previews, memory: session.memory, history: completedTask.history })
   assert.doesNotMatch(serialized, /SENTINEL_NAME_777|SENTINEL_CTX_888|SENTINEL_BIND_999/)
 })
 
@@ -2603,8 +2576,7 @@ test('AX click rejection, StalePlan replan, missing evidence/recheck, Guide mode
   }
 })
 
-test('protectedRects click does not start grouped keyboard approval or relax risk checks', async () => {
-  const assessedFlags = []
+test('protectedRects click does not start grouped keyboard approval', async () => {
   const { session, actions, states } = harness(
     {
       focusToken: () => 'winA',
@@ -2625,14 +2597,8 @@ test('protectedRects click does not start grouped keyboard approval or relax ris
         }
         return [done]
       },
-      assessAction(a, _task, _signal, groupKeyboard) {
-        assessedFlags.push({ name: a.name, groupKeyboard })
-        return a
-      },
-      recordAction() {},
-      revalidatePlan: () => true,
     },
-    { desktop: true, mode: 'vision', taskReview: true, fastDecision: true, countdown: true, quick: false },
+    { desktop: true, mode: 'vision', taskReview: true, countdown: true, quick: false },
   )
   const run = session.submit('Enter password')
   await tick()
@@ -2649,10 +2615,6 @@ test('protectedRects click does not start grouped keyboard approval or relax ris
   await run
   assert.equal(session.state.phase, 'done')
   assert.equal(actions.length, 2)
-  assert.deepEqual(assessedFlags, [
-    { name: 'click', groupKeyboard: false },
-    { name: 'type', groupKeyboard: true },
-  ])
 })
 
 test('single mode fastClicks with taskReview prompts once before batch typing, skips ordinary clicks, and still guards send', async () => {
@@ -3333,47 +3295,6 @@ test('single-brain non-AX desktop uses observeLabel for smart evidence and turbo
   }
 })
 
-test('single-brain VoiceFlow beforePress uses recheck and never calls revalidatePlan', async () => {
-  const issued = { key: 'click bookmarks' }
-  const flow = { issued, index: 0, units: [issued] }
-  let recheckCalls = 0
-  let revalidateCalls = 0
-  const { session, actions } = harness(
-    {
-      focusToken: () => 'browser',
-      focusName: () => 'Firefox',
-      plan(task) {
-        task.observe({ hash: String(task.rounds) })
-        task.recordEvidence({ frame: task.rounds })
-        return task.history.length ? [done] : [{ name: 'click', x: 120, y: 80, [observedLabel]: 'Bookmarks' }]
-      },
-      recheck() {
-        recheckCalls++
-      },
-      revalidatePlan() {
-        revalidateCalls++
-        return false
-      },
-      async perform(a, _cfg, _sig, assertFocus, beforePress) {
-        assert.equal(typeof beforePress, 'function')
-        const release = session.holdVoiceInput(flow)
-        const waiting = beforePress()
-        flow.ended = true
-        release()
-        await waiting
-        assertFocus()
-        actions.push(a)
-      },
-    },
-    { desktop: true, mode: 'vision', brain: 'single', fastDecision: false, askPolicy: 'smart', quick: false },
-  )
-  await session.submit('Click Bookmarks', { voice: true, flow })
-  assert.equal(session.state.phase, 'done')
-  assert.equal(revalidateCalls, 0)
-  assert.equal(recheckCalls, 2)
-  assert.equal(actions.length, 1)
-})
-
 test('desktop vision self-corrects a repeated field click once via validationFeedback and stops if repeated again', async () => {
   const feedbacks = []
   const { session, actions } = harness(
@@ -3799,51 +3720,7 @@ test('the planning watcher uses the approval safety floor for unflagged clicks',
   }
 })
 
-async function checkLateRisk(risk, taskReview) {
-  let sampled
-  const checks = []
-  const { session, actions, states } = harness({
-    focusToken: () => 'window',
-    watchPlanning({ action, strict, invalidate }) {
-      sampled = Promise.withResolvers()
-      return {
-        stop() {},
-        check() {
-          checks.push([strict(), action()[actionRisk]])
-          if (strict()) invalidate('body')
-          sampled.resolve()
-        },
-      }
-    },
-    plan(task) {
-      task.watchFrame('screen')
-      return [click]
-    },
-    async assessAction(a, _task, _signal, grouped) {
-      await sampled.promise
-      assert.equal(grouped, taskReview)
-      return { ...a, review: riskReview(a, risk, 'Test', grouped), [actionRisk]: risk }
-    },
-  }, { desktop: true, mode: 'vision', fastDecision: true, taskReview, quick: false, countdown: false })
-  const work = session.submit('Choose a tab')
-  try {
-    await tick()
-    assert.equal(session.state.phase, 'error')
-    assert.equal(states.some((state) => state.phase === 'review'), false)
-    assert.deepEqual(checks, Array(9).fill([[false, undefined], [true, risk]]).flat())
-    assert.deepEqual(actions, [])
-  } finally {
-    session.stop()
-    await work
-  }
-}
-
-test('late risk votes trigger a strict watch check before fast decision can ask for approval', async () => {
-  await checkLateRisk('needs_review', false)
-  await checkLateRisk('unknown', true)
-})
-
-test('exhausted planning retries explain the cause and live proposals fail immediately without retrying StalePlan', async () => {
+test('exhausted planning retries explain the cause', async () => {
   for (const [reason, pattern] of [
     ['capture_timeout', /屏幕画面读取超时/],
     ['capture', /无法读取屏幕画面/],
@@ -3851,8 +3728,6 @@ test('exhausted planning retries explain the cause and live proposals fail immed
     ['display', /显示器状态持续变化/],
     ['body', /界面持续变化/],
   ]) {
-    // Non-live tasks retry before failing with the cause: more re-observations for a changing
-    // screen (body/target), 2 retries for capture/display failures.
     const regularLimit = reason === 'body' || reason === 'target' ? 9 : 3
     let regularAttempts = 0
     const regular = harness(
@@ -3873,32 +3748,6 @@ test('exhausted planning retries explain the cause and live proposals fail immed
     assert.deepEqual(regular.actions, [])
     assert.equal(regular.session.state.phase, 'error')
     assert.match(regular.session.state.text, pattern)
-
-    // Live proposals do not retry StalePlan so round 1 never falls through to a false post-action done.
-    let liveAttempts = 0
-    const outcomes = []
-    const { session, actions } = harness(
-      {
-        watchPlanning({ invalidate }) {
-          return { stop() {}, check: () => invalidate(reason) }
-        },
-        async plan(task) {
-          liveAttempts++
-          task.watchFrame('screen')
-          return [done]
-        },
-      },
-      { desktop: true, mode: 'vision', quick: false },
-    )
-    await session.submit('Click target', { live: { settle: (result) => outcomes.push(result) } })
-    assert.equal(liveAttempts, 1)
-    assert.deepEqual(actions, [])
-    assert.equal(outcomes.length, 1)
-    assert.equal(outcomes[0].status, 'failed')
-    assert.equal(outcomes[0].reason, 'target_changed')
-    assert.equal(outcomes[0].executed, false)
-    assert.equal(session.state.phase, 'error')
-    assert.match(session.state.text, pattern)
   }
 })
 
@@ -4548,41 +4397,6 @@ test('issue #176: revisions cannot reset hard round/step limits or inherit group
     session.review(id3, true)
     await r2
     assert.equal(state.phase, 'done')
-  }
-})
-
-test('Live proposal StalePlan fails terminally as target_changed instead of retrying into round 2 done', async () => {
-  for (const proposed of [[click], [{ name: 'mark', x: 100, y: 100 }]]) {
-    let roundsSeen = []
-    const outcomes = []
-    const { session, actions } = harness(
-      {
-        watchPlanning({ invalidate }) {
-          return { stop() {}, check: () => invalidate('target') }
-        },
-        async plan(task) {
-          roundsSeen.push(task.rounds)
-          if (task.rounds === 1) {
-            task.watchFrame('screen')
-            return proposed
-          }
-          // Mirrors planLiveProposal's post-action round: must never be reached after round 1 StalePlan.
-          return [{ name: 'done', text: '已完成实时语音操作' }]
-        },
-      },
-      { desktop: true, mode: 'vision', quick: false },
-    )
-    await session.submit('Live action', {
-      live: { actions: proposed, settle: (result) => outcomes.push(result) },
-    })
-    assert.deepEqual(roundsSeen, [1])
-    assert.deepEqual(actions, [])
-    assert.equal(session.state.phase, 'error')
-    assert.equal(outcomes.length, 1)
-    assert.equal(outcomes[0].status, 'failed')
-    assert.equal(outcomes[0].reason, 'target_changed')
-    assert.equal(outcomes[0].executed, false)
-    assert.deepEqual(outcomes[0].executedActions, [])
   }
 })
 

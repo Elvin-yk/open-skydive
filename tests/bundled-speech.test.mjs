@@ -28,7 +28,6 @@ import {
   resolveVoiceDir,
 } from '../desktop/speech.mjs'
 import { loadConfig } from '../desktop/config.mjs'
-import { runDoctor } from '../desktop/doctor.mjs'
 import { collectBundledVoiceFiles, root } from '../tools/stage-app.mjs'
 import { parseBuildArgs } from '../tools/build-installers.mjs'
 import { parsePackageArgs } from '../tools/package-desktop.mjs'
@@ -166,8 +165,6 @@ test('unreadable cache falls back to the bundle without breaking boot or doctor'
   assert.equal(resolveVoice({ env, resourcesPath }).dir, bundled)
   assert.equal(resolveVoice({ env, resourcesPath: '', appRoot: '' }), null)
   assert.equal(resolveVoice({ env, resourcesPath, voicePath: cache }), null)
-  const report = await runDoctor({ env, resourcesPath, exec: async () => ({ stdout: '' }), checkTts: async () => ({ available: false }) })
-  assert.match(report.checks.find((item) => item.id === 'speech').detail, /bundled/)
   chmodSync(cache, 0o700)
   chmodSync(join(cache, 'tokens.txt'), 0)
   assert.equal(resolveVoice({ env, resourcesPath }).dir, bundled)
@@ -194,45 +191,6 @@ test('cross-platform packaged resource paths map consistently to resources/voice
       assert.equal(resolved?.source, 'bundled', `${label} should resolve bundled source`)
       assert.equal(resolved?.dir, expectedDir, `${label} should resolve bundled directory`)
     }
-  } finally {
-    rmSync(temp, { recursive: true, force: true })
-  }
-})
-
-test('runDoctor reports bundled speech ready with empty HOME cache and warns in no-voice builds', async () => {
-  const temp = mkdtempSync(join(tmpdir(), 'skydive-doctor-bundled-'))
-  try {
-    const emptyHome = join(temp, 'home')
-    mkdirSync(emptyHome, { recursive: true })
-    const resourcesPath = join(temp, 'resources')
-    writeMockModel(join(resourcesPath, 'voice', modelName))
-
-    const bundledReport = await runDoctor({
-      platform: 'linux',
-      nodeVersion: '22.14.0',
-      env: { HOME: emptyHome, DISPLAY: ':0' },
-      config: loadConfig('/missing', {}),
-      exec: async () => ({ stdout: 'eng\n' }),
-      resourcesPath,
-      appRoot: '',
-    })
-    const bundledSpeech = bundledReport.checks.find((c) => c.id === 'speech')
-    assert.equal(bundledSpeech.status, 'ok')
-    assert.match(bundledSpeech.detail, /bundled/)
-    assert.equal(bundledSpeech.fix, '')
-
-    const lightReport = await runDoctor({
-      platform: 'linux',
-      nodeVersion: '22.14.0',
-      env: { HOME: emptyHome, DISPLAY: ':0' },
-      config: loadConfig('/missing', {}),
-      exec: async () => ({ stdout: 'eng\n' }),
-      resourcesPath: join(temp, 'no-voice'),
-      appRoot: '',
-    })
-    const lightSpeech = lightReport.checks.find((c) => c.id === 'speech')
-    assert.equal(lightSpeech.status, 'warn')
-    assert.match(lightSpeech.fix, /voice:install/)
   } finally {
     rmSync(temp, { recursive: true, force: true })
   }

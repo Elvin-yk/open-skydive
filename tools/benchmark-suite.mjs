@@ -18,8 +18,7 @@ import { createMacAxReader } from '../desktop/ax-macos.mjs'
 import { Speech, modelFiles, modelName, pendingRepair } from '../desktop/speech.mjs'
 import { PttSession } from '../desktop/ptt.mjs'
 import { SpeechPool } from '../desktop/speech-pool.mjs'
-import { amendSpeech, awaitingReplacement, vetoSpeech } from '../desktop/voice-flow.mjs'
-import { cancelled } from '../desktop/voice-intent.mjs'
+import { amendSpeech, awaitingReplacement, cancelled, vetoSpeech } from '../desktop/voice-intent.mjs'
 import { makeFakeAxApi } from './ax-test-helpers.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))

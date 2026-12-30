@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { resolveOpenAiRealtimeApiKey, validateOpenAiRealtimeEndpoint } from '../desktop/openai-realtime.mjs'
 import { selectControlNumberTargets } from '../desktop/control-numbers.mjs'
 import { makeBenchmarkControlObservation } from '../tools/benchmark-suite.mjs'
 import { Session, defaults } from '../src/session.mjs'
@@ -16,10 +15,8 @@ import { loadConfig, selectModel } from '../desktop/config.mjs'
 import { createSetup } from '../desktop/setup.mjs'
 import { nativePlanner } from '../desktop/native-route.mjs'
 import { AudioCoordinator } from '../desktop/duplex.mjs'
-import { LocalTts } from '../desktop/tts.mjs'
 import { SpeechPool } from '../desktop/speech-pool.mjs'
 import { PttSession } from '../desktop/ptt.mjs'
-import { createBridgeController, readBridgeDiscovery } from '../desktop/bridge.mjs'
 import { createTrayController } from '../desktop/tray.mjs'
 import { evaluateWaylandCapabilities } from '../desktop/wayland.mjs'
 import { isEligibleAxPlan } from '../desktop/ax.mjs'
@@ -222,34 +219,24 @@ test('Combo 2: Gemini Vision, loopback local model, and Codex routes obey askPol
   }
 })
 
-test('Combo 3: AudioCoordinator mutual exclusion between local speech/TTS and Live/Realtime voice + Session safety floor', async () => {
+test('Combo 3: AudioCoordinator single-source mutual exclusion + Session safety floor', async () => {
   const audio = new AudioCoordinator()
   const stopped = []
   audio.claimInput({ id: 'local-mic', stop: (r) => stopped.push(['local-mic', r]) })
-  audio.claimOutput({ id: 'local-tts', stop: (r) => stopped.push(['local-tts', r]) })
+  audio.claimOutput({ id: 'audio-cue', stop: (r) => stopped.push(['audio-cue', r]) })
 
-  audio.claimInput({ id: 'live-voice', stop: (r) => stopped.push(['live-voice', r]) })
-  audio.claimOutput({ id: 'live-voice-audio', stop: (r) => stopped.push(['live-voice-audio', r]) })
-  assert.equal(audio.inputOwner?.id, 'live-voice')
-  assert.equal(audio.outputOwner?.id, 'live-voice-audio')
+  audio.claimInput({ id: 'ptt-mic', stop: (r) => stopped.push(['ptt-mic', r]) })
+  assert.equal(audio.inputOwner?.id, 'ptt-mic')
+  assert.equal(audio.outputOwner, null)
   assert.deepEqual(stopped.slice(0, 2), [
-    ['local-tts', 'input-claimed'],
+    ['audio-cue', 'input-claimed'],
     ['local-mic', 'superseded'],
   ])
 
-  const tts = new LocalTts({
-    enabled: false,
-    spawnImpl: () => {
-      throw Error('must not spawn when disabled')
-    },
-  })
-  assert.equal(tts.status().enabled, false)
-
   const dispatched = []
-  let settledOutcome = null
   const session = new Session(
     {
-      plan: async (task) => (task.rounds === 1 ? task.live.actions : [{ name: 'done', text: 'Done' }]),
+      plan: async (task) => (task.rounds === 1 ? [{ name: 'type', text: 'rm -rf /tmp/demo' }] : [{ name: 'done', text: 'Done' }]),
       perform: async (a) => {
         dispatched.push(a)
       },
@@ -259,30 +246,17 @@ test('Combo 3: AudioCoordinator mutual exclusion between local speech/TTS and Li
   )
   session.config = { ...defaults, desktop: true, mode: 'vision', askPolicy: 'smart', autoOrdinary: true }
   session.observeFocus('win-terminal')
-  const run = session.submit('run rm', {
-    voice: true,
-    live: {
-      callId: 'call-1',
-      actions: [{ name: 'type', text: 'rm -rf /tmp/demo' }],
-      settle: (res) => {
-        settledOutcome = res
-      },
-    },
-  })
+  const run = session.submit('run rm', { voice: true })
   for (let i = 0; i < 40 && session.state.phase !== 'review'; i++) await new Promise((r) => setTimeout(r, 5))
   assert.equal(session.state.phase, 'review')
   assert.equal(dispatched.length, 0)
   session.review(session.state.id, false)
   await run
   assert.equal(dispatched.length, 0)
-  assert.equal(settledOutcome?.status, 'rejected')
-  assert.equal(settledOutcome?.executed, false)
 })
 
-test('Combo 4: MCP auto-discovery + secondary display overlay-hidden capture + tray hide 403 suspension & resume', async () => {
+test('Combo 4: secondary display overlay-hidden capture + tray hide capture block & reveal', async () => {
   const base = mkdtempSync(join(tmpdir(), 'skydive-combo4-'))
-  // Let the bridge create its own private directory and apply the host's permissions.
-  const discovery = { dir: join(base, 'mcp'), env: { LOCALAPPDATA: base } }
   let overlayHiddenDuringCapture = false
   let overlayCurrentlyHidden = false
   const guard = createOverlayCaptureGuard({
@@ -335,26 +309,8 @@ test('Combo 4: MCP auto-discovery + secondary display overlay-hidden capture + t
   }
   const fakePanel = makePanel({ x: -500, y: 14, width: 480, height: 144 })
 
-  let trayRef = null
-  const bridge = createBridgeController({
-    ...discovery,
-    handlers: {
-      status: () => ({
-        desktop: !trayRef?.isHidden(),
-        displayId: secondary.id,
-      }),
-      observe: async (sig) => {
-        const meta = await snapshotWithMeta(fakePlatform, fakeControl, fakePanel, null, sig, false, { overlay: guard })
-        return meta.image
-      },
-      annotate: () => {},
-      act: () => ({ phase: 'review' }),
-      submit: () => ({ phase: 'review' }),
-      stop: () => {},
-    },
-  })
-
   let winVisible = true
+  let stoppedReasons = []
   const fakeWin = {
     isDestroyed: () => false,
     isVisible: () => winVisible,
@@ -374,7 +330,7 @@ test('Combo 4: MCP auto-discovery + secondary display overlay-hidden capture + t
     on() {}
     destroy() {}
   }
-  trayRef = createTrayController({
+  const trayRef = createTrayController({
     electron: {
       Tray: FakeTray,
       Menu: { buildFromTemplate: (t) => t },
@@ -389,51 +345,41 @@ test('Combo 4: MCP auto-discovery + secondary display overlay-hidden capture + t
     platform: 'darwin',
     hooks: {
       getWindow: () => fakeWin,
-      isMicOn: () => false,
-      isDesktopActive: () => true,
       isSelecting: () => false,
       hasGlobalShortcut: () => true,
-      canRevealListen: () => false,
-      onStopAll: () => bridge.suspendDesktop('Hidden to tray'),
-      onResumeDesktopGate: () => {},
+      onStopAll: (r) => stoppedReasons.push(r),
       onRevealWindow: () => {
         winVisible = true
       },
-      onToggleVoice: () => {},
-      onEmergencyStop: () => {},
       onStatusChange: () => {},
       onQuit: () => {},
     },
   })
 
   try {
-    const st = await bridge.setDiscovery(true)
-    assert.equal(st.enabled, true)
-    const disc = readBridgeDiscovery(discovery)
-    assert.equal(disc.ok, true)
-    const headers = { authorization: `Bearer ${disc.token}` }
-
-    const obs1 = await fetch(`http://127.0.0.1:${disc.port}/v1/observe`, { headers })
-    assert.equal(obs1.status, 200)
+    const meta1 = await snapshotWithMeta(
+      fakePlatform,
+      fakeControl,
+      fakePanel,
+      null,
+      new AbortController().signal,
+      false,
+      { overlay: guard },
+    )
+    assert.ok(meta1.frame)
     assert.equal(overlayHiddenDuringCapture, true)
     assert.equal(overlayCurrentlyHidden, false)
 
-    trayRef.setPreferences({ trayEnabled: true })
     assert.equal(trayRef.hideToTray('close'), true)
-
-    const obs2 = await fetch(`http://127.0.0.1:${disc.port}/v1/observe`, { headers })
-    assert.equal(obs2.status, 403)
-    const statusHidden = await (await fetch(`http://127.0.0.1:${disc.port}/v1/status`, { headers })).json()
-    assert.equal(statusHidden.desktop, false)
-    assert.equal(statusHidden.suspended, true)
+    assert.equal(trayRef.captureBlocked(), true)
+    assert.equal(winVisible, false)
+    assert.deepEqual(stoppedReasons, ['close'])
 
     trayRef.reveal()
-    bridge.resumeDesktop()
-    const obs3 = await fetch(`http://127.0.0.1:${disc.port}/v1/observe`, { headers })
-    assert.equal(obs3.status, 200)
+    assert.equal(trayRef.captureBlocked(), false)
+    assert.equal(winVisible, true)
   } finally {
     trayRef.destroy()
-    await bridge.close()
     rmSync(base, { recursive: true, force: true })
   }
 })
@@ -866,8 +812,6 @@ test('Combo 10: Guide-only blocks all real OS input and proxy tokens stay isolat
     })
     assert.equal(proxyCfg.usesProxy, true)
     assert.equal(proxyCfg.deepseekKey || '', '')
-    assert.equal(resolveOpenAiRealtimeApiKey(proxyCfg), '')
-    assert.throws(() => validateOpenAiRealtimeEndpoint('wss://proxy.example.com/v1/realtime'))
 
     const selected = selectControlNumberTargets(makeBenchmarkControlObservation(60))
     assert.equal(selected.items.length, 48)

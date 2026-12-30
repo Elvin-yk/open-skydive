@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PttSession } from '../desktop/ptt.mjs'
 import { planLocal, parseControlNumberCommand } from '../src/local.mjs'
-import { chooseTarget, narrowTarget, controlStrip } from '../desktop/narrow-target.mjs'
 import { createGrid } from '../desktop/grid.mjs'
 import { quickPlan } from '../src/fast.mjs'
 import { Session } from '../src/session.mjs'
@@ -23,7 +22,6 @@ import {
   verifyHitIdentity,
 } from '../desktop/control-numbers.mjs'
 import { createOverlayCaptureGuard } from '../desktop/virtual-pointer.mjs'
-import { createShortcutManager } from '../desktop/global-ptt.mjs'
 import { executionSettings } from '../desktop/native-route.mjs'
 
 const AREA = { x: 100, y: 80, width: 1000, height: 800 }
@@ -357,108 +355,6 @@ test('offline operation makes zero network calls, zero model history writes, and
   assert.equal(emptyHarness.performed.length, 0)
   assert.equal(emptyHarness.session.memory.length, 0)
   assert.equal(fetchCalls, 0)
-})
-
-for (const scenario of ['local', 'disabled', 'denyText', 'text', 'invalid', 'outOfRange', 'denyImage', 'crop', 'stale', 'tooMany', 'sensitive']) {
-  test('narrow candidates with independent grants · ' + scenario, async () => {
-    const entries = Array.from({ length: scenario === 'tooMany' ? 5 : 2 }, (_, i) => {
-      const item = makeCandidate({ id: 'internal-' + i, name: 'Save', rx: 150 + 135 * i, ry: 220 })
-      item.candidate.context = scenario === 'local' && i === 1 ? 'right panel' : 'toolbar'
-      return item
-    })
-    const h = makeHarness({ observation: makeObservation(entries), config: { mode:'vision', askPolicy:'turbo' } })
-    const requests = [], approvals = [], captures = []
-    h.host.resolveNarrowTarget = (cmd, signal) => narrowTarget(cmd, signal, {
-      numbers: h.controller,
-      allow: () => scenario !== 'disabled',
-      confirm(data, strip) {
-        approvals.push(Boolean(strip))
-        if (scenario === 'stale') h.controller.notifyScroll()
-        return scenario !== 'denyText' && !(scenario === 'denyImage' && strip)
-      },
-      ask(data, strip) {
-        requests.push(strip)
-        assert.equal(data.candidates.length, 2)
-        assert.doesNotMatch(JSON.stringify(data), /internal-|rawRect|observationId/)
-        if (scenario === 'invalid') return null
-        if (scenario === 'outOfRange') return 3
-        return scenario === 'text' || strip ? 2 : 0
-      },
-      crop() {
-        captures.push(true)
-        return 'just the controls'
-      },
-    })
-    const pending = h.session.submitTarget('Save', scenario === 'sensitive' ? 'password' : 'right')
-    await new Promise(resolve => setImmediate(resolve))
-    if (['local','text','crop'].includes(scenario)) {
-      assert.equal(h.session.state.phase,'review',h.session.state.text)
-      assert.equal(h.performed.length,0)
-      h.session.review(h.session.state.id,true)
-      await pending
-      assert.equal(h.performed.length,1,h.session.state.text)
-      assert.equal(h.performed[0].action.x, entries[1].candidate.x)
-      assert.ok(h.hitCalls.length >= 2)
-    } else {
-      await pending
-      assert.equal(h.performed.length,0)
-      if (scenario !== 'stale') assert.equal(h.session.state.disambiguate,true,h.session.state.text)
-      else assert.equal(h.session.state.phase,'error')
-    }
-    if (['local','disabled','tooMany','sensitive'].includes(scenario)) assert.deepEqual(approvals,[])
-    assert.deepEqual(requests, scenario==='crop' ? [null,'just the controls'] :
-      ['denyImage','text','invalid','outOfRange'].includes(scenario) ? [null] : [])
-    assert.equal(captures.length, ['denyImage','crop'].includes(scenario) ? 1 : 0)
-    assert.equal(h.session.memory.length,0)
-  })
-}
-
-test('only a single candidate number is accepted and text stage has no image fields', async () => {
-  const config = { model:'fixture',token:'test',responses:'https://example.invalid' }
-  const data = { hint: 'panel', candidates: [{ number: 1 }, { number: 2 }] }
-  for (const answer of ['2','0','3','{"x":4,"y":4}','1 or 2']) {
-    const result = await chooseTarget(config, data, null, new AbortController().signal, (_, options) => {
-      assert.doesNotMatch(options.body,/image_url|input_image|base64/)
-      assert.equal(options.redirect,'error')
-      return Response.json({ status:'completed', output:[{content:[{type:'output_text',text:answer}]}] })
-    })
-    assert.equal(result, answer === '2' ? 2 : answer === '0' ? 0 : null)
-  }
-})
-
-test('incomplete and filtered replies cannot enable capture', async () => {
-  const config = { model: 'fixture', token: 'test', responses: 'https://example.invalid' }
-  const chat = { model: 'fixture', chatKey: 'test', chatUrl: 'https://example.invalid' }
-  const data = { candidates: [{ number: 1 }, { number: 2 }] }
-  for (const [provider, reply, expected] of [
-    [config, { status: 'incomplete', output: [{ content: [{ type: 'output_text', text: '0' }] }] }, null],
-    [chat, { choices: [{ finish_reason: 'length', message: { content: '0' } }] }, null],
-    [chat, { choices: [{ finish_reason: 'content_filter', message: { content: '0' } }] }, null],
-    [chat, { choices: [{ finish_reason: 'stop', message: { content: '0' } }] }, 0],
-  ]) {
-    const result = await chooseTarget(provider, data, null, new AbortController().signal, () => Response.json(reply))
-    assert.equal(result, expected)
-  }
-})
-
-test('patches contain no intervening window or screen pixels', () => {
-  const bitmap = {
-    createFromDataURL: () => ({
-      getSize: () => ({width:1000,height:800}),
-      crop: ({x,y,width,height}) => {
-        assert.equal(y,120)
-        assert.equal(width,80)
-        assert.equal(height,30)
-        return {toBitmap:()=>Buffer.alloc(width*height*4,x===100?1:2)}
-      },
-    }),
-    createFromBitmap: (data,size) => ({toDataURL:()=>({data,size})}),
-  }
-  const {data,size} = controlStrip(bitmap, 'local', AREA, [200,720].map(x=>({rawRect:{x,y:200,width:80,height:30}})))
-  assert.deepEqual(size,{width:80,height:72})
-  assert.equal(data[80*4*5],1)
-  assert.equal(data[80*4*35],255)
-  assert.equal(data[80*4*42],2)
 })
 
 test('same-name Save controls never blindly pick one; overlay highlights only candidate numbers 1 and 2 for selection', async () => {
@@ -842,36 +738,13 @@ test('overlay rendering, capture guard, executionSettings localAx/dryRun, and co
   applyOverlayAction(null, null, { name: 'clearControlNumbers' }, { numbersLayer })
   assert.equal(numbersLayer.children.length, 0)
 
-  const registered = new Map()
-  const toggle = () => {}
-  const manager = createShortcutManager({
-    platform: 'darwin',
-    globalShortcut: {
-      register(key, handler) { registered.set(key, handler); return true },
-      unregister(key) { registered.delete(key) },
-    },
-    controlNumbersEnabled: () => true,
-    handlers: { controlNumbers: toggle },
-  })
-  const key = 'CommandOrControl+Shift+G'
-  assert.equal(manager.status().registered.controlNumbers, key)
-  assert.equal(registered.get(key), toggle)
-  manager.setSuspended(true)
-  assert.equal(registered.has(key), false)
-  manager.setSuspended(false)
-  assert.equal(registered.get(key), toggle)
-
-  // executionSettings allows localAx in keyless local mode and dryRun mode without enabling remote axTree
   const s = executionSettings(
-    { desktop: true, mode: 'local', localAx: true, dryRun: true },
+    { desktop: true, mode: 'local', localAx: true },
     {},
-    false,
-    false,
     { platform: 'darwin', env: {} },
   )
   assert.equal(s.localAx, true)
   assert.equal(s.axTree, false)
-  assert.equal(s.dryRun, true)
 })
 
 test('48 realistic long-named/contextualized controls all bind in axContext and clicking #48 succeeds while remote default cap remains 4000 chars', async () => {
@@ -1037,29 +910,10 @@ test('real macOS wheelSeq and X11 Button4-7 wheel mask immediately invalidate ac
   }
 })
 
-test('main.mjs invalidates controlNumbers on tray emergency-stop, external MCP cancel, and chooseRegion, and guards openAddress in dryRun', async () => {
+test('main.mjs invalidates controlNumbers on chooseRegion and guards openAddress in dryRun', () => {
   const mainSrc = readFileSync(new URL('../desktop/main.mjs', import.meta.url), 'utf8')
-  assert.match(mainSrc, /onEmergencyStop:\s*\(\)\s*=>\s*triggerEmergencyStop\('tray-emergency-stop'\)[\s\S]*?function triggerEmergencyStop\([^)]*\)\s*\{[\s\S]*?controlNumbers\.invalidate\('stopped'\)/)
-  assert.match(mainSrc, /function cancelExternalMcpTask\(\)\s*\{[\s\S]*?controlNumbers\.invalidate\('stopped'\)/)
   assert.match(mainSrc, /async function chooseRegion\([^)]*\)\s*\{[\s\S]*?controlNumbers\.invalidate\('area_changed'\)/)
   assert.match(mainSrc, /async openAddress\([^)]*\)\s*\{[\s\S]*?if\s*\(session\.config\.dryRun\)\s*throw Error/)
-
-  // Verify dryRun interruption never reports executed: true on a live task after previewControlTarget.
-  const btn = makeCandidate({ id: 'b1', name: 'Save', rx: 280, ry: 240 })
-  const h = makeHarness({ observation: makeObservation([btn]), dryRun: true })
-  await h.session.submit('显示编号')
-  let settledOutcome = null
-  h.session.task = {
-    history: [{ name: 'click', x: 280, y: 240 }],
-    live: {
-      settle(outcome) {
-        settledOutcome = outcome
-      },
-    },
-  }
-  h.session.interrupt('cancelled')
-  assert.equal(settledOutcome?.status, 'cancelled')
-  assert.equal(settledOutcome?.executed, false)
 })
 
 test('local numbering uses the native reader before model caps and finds a second Save at the end', async () => {
@@ -1171,7 +1025,7 @@ test('dry-run driver supplies read-only focus to local AX while refusing every i
       focusPid: (id) => id === 123 ? 5000 : null,
       close: () => { closed = true },
     })
-    const config = executionSettings({ mode: 'local', desktop: true, localAx: true, dryRun: true }, {}, false, false, { platform, env: {} })
+    const config = executionSettings({ mode: 'local', desktop: true, localAx: true }, {}, { platform, env: {} })
     assert.equal(config.axTree, false)
     assert.equal(driver.capabilities.focusTracking, true)
     assert.equal(driver.capabilities.windowActivation, false)
@@ -1591,11 +1445,10 @@ test('drag rejects a shifted control even inside normal click tolerance', async 
 
 test('pointing defaults on only within authorized desktop control and can be switched off', async () => {
   const settings = extra => executionSettings(
-    { desktop: true, localAx: true, mode: 'local', ...extra }, {}, false, false, { platform: 'linux', env: {} },
+    { desktop: true, localAx: true, mode: 'local', ...extra }, {}, { platform: 'linux', env: {} },
   )
   assert.equal(settings({}).pointAndSpeak, true)
-  assert.equal(settings({ dryRun: true }).pointAndSpeak, true)
-  for (const change of [{ desktop: false }, { localAx: false }, { guide: true }, { pointAndSpeak: false }]) {
+  for (const change of [{ desktop: false }, { localAx: false }, { guide: true }, { dryRun: true }, { pointAndSpeak: false }]) {
     const cfg = settings(change)
     assert.equal(cfg.pointAndSpeak, false)
     const h = makeHarness({ observation: saveButton(), config: cfg })

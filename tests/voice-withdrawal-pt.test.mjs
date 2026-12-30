@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cancelled, recordingIntent } from '../desktop/voice-intent.mjs'
-import { isCancelUtterance } from '../desktop/voice-flow.mjs'
+import { cancelled, isCancelUtterance, recordingIntent } from '../desktop/voice-intent.mjs'
 import { withdrawn } from '../src/local.mjs'
 
 test('spoken Portuguese withdrawals release nothing and cancel the turn', () => {

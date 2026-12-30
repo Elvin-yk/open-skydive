@@ -57,7 +57,7 @@
     opacity 0.12s,
     transform 0.12s;
 }
-#scene:hover .annotation .dismiss,
+.annotation:hover .dismiss,
 .annotation .dismiss:focus-visible {
   pointer-events: auto;
   opacity: 0.78;

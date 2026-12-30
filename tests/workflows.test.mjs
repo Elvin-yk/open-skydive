@@ -8,18 +8,17 @@ import { evaluateApproval } from '../src/safety-floor.mjs'
 import { Session } from '../src/session.mjs'
 import {
   MAX_WORKFLOW_STEPS,
-  exportWorkflowJson,
   extractPlaceholders,
   extractWorkflowDraft,
   findWorkflowByNameOrId,
   isSameFocusOwner,
-  importWorkflowJson,
   matchSemanticControl,
   parseWorkflowTrigger,
   renderWorkflowSteps,
   resolveCanvasWorkflowStep,
   resolveWorkflowParams,
   validateWorkflow,
+  validateWorkflowStore,
 } from '../src/workflows.mjs'
 import { resolveAxFocusTarget } from '../desktop/ax.mjs'
 import { requestText } from '../desktop/vision.mjs'
@@ -192,13 +191,13 @@ test('empty optional parameters retain final-field validation and sensitive targ
   }
 })
 
-test('imported optional workflow parameters start replay without a missing-parameter prompt', async () => {
-  const [workflow] = importWorkflowJson(exportWorkflowJson({
+test('optional workflow parameters start replay without a missing-parameter prompt', async () => {
+  const workflow = validateWorkflow({
     name: 'Report',
     scope: 'canvas',
     params: [{ name: 'note', required: false }],
     steps: [{ name: 'type', text: 'Report{{note}}' }],
-  }))
+  })
   assert.equal(workflow.params[0].required, false)
   const submitted = []
   const session = {
@@ -225,7 +224,7 @@ test('imported optional workflow parameters start replay without a missing-param
   ])
 })
 
-test('import/export enforces strict schema, rejects prototype pollution, oversized inputs, secrets, screenshots and tokens', () => {
+test('workflow schema enforces strict validation, rejects prototype pollution, oversized inputs, secrets, screenshots and tokens', () => {
   const valid = validateWorkflow({
     name: '导出周报',
     scope: 'desktop',
@@ -246,20 +245,22 @@ test('import/export enforces strict schema, rejects prototype pollution, oversiz
     ],
     params: [{ name: '周报主题', label: '周报主题', defaultValue: '研发周报' }],
   })
-  const exported = exportWorkflowJson(valid)
-  const reimported = importWorkflowJson(exported)
-  assert.equal(reimported.length, 1)
-  assert.equal(reimported[0].name, '导出周报')
-  assert.equal(reimported[0].steps[1].text, '{{周报主题}}')
+  const reloaded = validateWorkflowStore({ version: 1, workflows: [valid] }).workflows
+  assert.equal(reloaded.length, 1)
+  assert.equal(reloaded[0].name, '导出周报')
+  assert.equal(reloaded[0].steps[1].text, '{{周报主题}}')
 
   // Prototype pollution payloads MUST be rejected before normalization.
+  assert.throws(
+    () => validateWorkflowStore(JSON.parse('{"version":1,"__proto__":{"polluted":true},"workflows":[]}')),
+    /原型污染|非法字段名|保留关键字/,
+  )
   for (const malicious of [
-    '{"format":"open-skydive-workflows","version":1,"__proto__":{"polluted":true},"workflows":[]}',
     '{"name":"ok","steps":[{"name":"wait","ms":200,"constructor":{"prototype":{"x":1}}}]}',
     '{"name":"ok","steps":[{"name":"type","text":"hi"}],"params":[{"name":"__proto__","defaultValue":"x"}]}',
     '{"name":"ok","steps":[{"name":"wait","ms":200}],"prototype":{"bad":1}}',
   ]) {
-    assert.throws(() => importWorkflowJson(malicious), /原型污染|非法字段名|保留关键字/)
+    assert.throws(() => validateWorkflow(JSON.parse(malicious)), /原型污染|非法字段名|保留关键字/)
   }
   assert.equal(({}).polluted, undefined)
 
@@ -1203,7 +1204,7 @@ test('a saved draft cannot repeat private inputs in its name, id, effect, or lit
       { name: 'key', key: 'enter', messageReview: { recipient: 'Alex {{contact}}', text } },
     ],
   })
-  assert.doesNotMatch(exportWorkflowJson(workflow), /orion|untrusted|Alex|contact/i)
+  assert.doesNotMatch(JSON.stringify(workflow), /orion|untrusted|Alex|contact/i)
   assert.equal(workflow.params.length, 3)
   assert.ok(workflow.params.every((param) => !param.defaultValue))
 })
@@ -1317,7 +1318,7 @@ test('commands use names while UI selections and pending submissions use ids', (
     const store = createWorkflowStore({ directory })
     const steps = [{ name: 'type', text: '{{value}}' }]
     store.save({ id: 'original', name: 'Report', steps })
-    store.importJson(exportWorkflowJson({ id: 'Report', name: 'Other', steps }))
+    store.save({ id: 'Report', name: 'Other', steps })
     const runner = createWorkflowRunner({ store, session: { config: { desktop: false } } })
     for (const voice of [false, true]) {
       assert.equal(runner.handleCommand('run workflow Report', { voice }).workflow.id, 'original')

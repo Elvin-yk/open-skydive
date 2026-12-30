@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { Activity, TaskBudget, parseBudget } from '../src/activity.mjs'
 import { Session } from '../src/session.mjs'
 import { infer, responseEstimate } from '../desktop/vision.mjs'
-import { createDecider } from '../desktop/dual-brain.mjs'
 import { requestPlan } from '../desktop/action-stream.mjs'
 const cfg = { model: 'gpt-6.1-terra', responses: 'https://api.openai.com/v1/responses', token: 'fixture' }
 const done = [{ name: 'done', text: 'OK' }]
@@ -82,15 +81,18 @@ test('unknown pricing refuses before transport and explicit call budget resumes 
   assert.equal(s.state.report.budget, '1/1 calls')
   assert.ok(!JSON.stringify(sent).includes('/budget'))
 })
-test('dual planner and independent decision share one counter even before either resolves', async () => {
+test('overlapping planner and decision requests share one counter even before either resolves', async () => {
   const states = []
   let queries = 0
-  const decide = createDecider({
-    query: async () => {
+  const decide = async ({ activity }) => {
+    const settle = activity.request()
+    try {
       queries++
       return { answers: [] }
-    },
-  })
+    } finally {
+      settle()
+    }
+  }
   const s = new Session(
     {
       plan: async ({ activity }, signal) => {

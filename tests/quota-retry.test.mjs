@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { requestPlan } from '../desktop/action-stream.mjs'
-import { indexDeepSeek } from '../desktop/deepseek-vision.mjs'
 import { infer } from '../desktop/vision.mjs'
 import { Activity, TaskBudget } from '../src/activity.mjs'
 
@@ -99,9 +98,6 @@ test('default quota waits fit the plan deadline and account for time already spe
       await assert.rejects(infer({ token: 'test' }, planTask(), '', signal, send), /HTTP 429/)
       assert.deepEqual(calls, expected)
     }
-    const index = t.mock.fn(() => limited())
-    await assert.rejects(indexDeepSeek({ deepseekKey: 'test' }, 'data:image/jpeg;base64,AAAA', signal, index), /HTTP 429/)
-    assert.equal(index.mock.callCount(), 1)
   })
 })
 

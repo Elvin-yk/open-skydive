@@ -2,8 +2,7 @@
 // Buffers ASR segments while the user holds the panel or global trigger, commits at
 // most once on clean release, and discards incomplete/cancelled speech on any
 // abort (blur, Esc, suspend, mic disconnect, key-up loss).
-import { recordingIntent, unfinished } from './voice-intent.mjs'
-import { amendSpeech, awaitingReplacement } from './voice-flow.mjs'
+import { amendSpeech, awaitingReplacement, recordingIntent, unfinished } from './voice-intent.mjs'
 
 // Preserve word boundaries in the spaced scripts supported by the speech packs.
 // An Indic vowel sign or a decomposed accent can end a segment.

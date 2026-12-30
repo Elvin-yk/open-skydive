@@ -5,7 +5,6 @@ import { withdrawn } from './local.mjs'
 import { isSensitiveLabel, isSensitiveRole, looksLikeSecretText } from './safety-floor.mjs'
 
 export const WORKFLOW_SCHEMA_VERSION = 1
-export const WORKFLOW_EXPORT_FORMAT = 'open-skydive-workflows'
 export const MAX_WORKFLOWS = 100
 export const MAX_WORKFLOW_STEPS = 40
 export const MAX_WORKFLOW_PARAMS = 24
@@ -15,7 +14,6 @@ export const MAX_FIELD_LEN = 240
 export const MAX_TEXT_LEN = 500
 export const MAX_PARAM_NAME_LEN = 48
 export const MAX_PARAM_VALUE_LEN = 500
-export const MAX_IMPORT_BYTES = 256 * 1024
 
 export const WORKFLOW_ACTION_NAMES = Object.freeze([
   'click',
@@ -836,68 +834,6 @@ export function renderWorkflowSteps(workflow, providedValues = {}) {
     }
     return out
   })
-}
-
-export function exportWorkflowJson(workflowOrList) {
-  const rawList = Array.isArray(workflowOrList) ? workflowOrList : [workflowOrList]
-  if (!rawList.length || rawList.length > MAX_WORKFLOWS) {
-    throw Error('导出的工作流数量无效')
-  }
-  const workflows = rawList.map((wf) => validateWorkflow(wf))
-  const payload = {
-    format: WORKFLOW_EXPORT_FORMAT,
-    version: WORKFLOW_SCHEMA_VERSION,
-    exportedAt: new Date().toISOString(),
-    workflows,
-  }
-  const json = JSON.stringify(payload, null, 2) + '\n'
-  assertNoSensitivePayload(json)
-  return json
-}
-
-export function importWorkflowJson(rawJson) {
-  if (typeof rawJson !== 'string' || !rawJson.trim()) {
-    throw Error('导入内容不能为空')
-  }
-  if (rawJson.length > MAX_IMPORT_BYTES) {
-    throw Error('导入的 JSON 体积超出限制')
-  }
-  assertNoSensitivePayload(rawJson)
-  let parsed
-  try {
-    parsed = JSON.parse(rawJson)
-  } catch {
-    throw Error('导入内容不是有效的 JSON')
-  }
-  assertSafeObjectTree(parsed)
-  if (!parsed || typeof parsed !== 'object') {
-    throw Error('导入的 JSON 格式无效')
-  }
-  let rawList
-  if (Array.isArray(parsed)) {
-    rawList = parsed
-  } else if (Array.isArray(parsed.workflows)) {
-    if (parsed.format != null && parsed.format !== WORKFLOW_EXPORT_FORMAT) {
-      throw Error('不支持的工作流导出格式')
-    }
-    if (parsed.version != null && parsed.version !== WORKFLOW_SCHEMA_VERSION) {
-      throw Error('不支持的工作流版本')
-    }
-    rawList = parsed.workflows
-  } else if (parsed.steps && parsed.name) {
-    rawList = [parsed]
-  } else {
-    throw Error('未在 JSON 中找到有效的工作流列表')
-  }
-  if (!rawList.length || rawList.length > MAX_WORKFLOWS) {
-    throw Error(`导入的工作流数量须在 1 到 ${MAX_WORKFLOWS} 条之间`)
-  }
-  const workflows = rawList.map((wf) => validateWorkflow(wf))
-  if (new Set(workflows.map(w => w.id)).size !== workflows.length) {
-    throw Error('导入内容包含重复的工作流 id')
-  }
-  assertNoSensitivePayload(JSON.stringify(workflows))
-  return workflows
 }
 
 function unquote(value) {

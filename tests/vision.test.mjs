@@ -61,54 +61,12 @@ test('HTTP errors do not leak the server body', async () => {
   )
 })
 
-test('switching is explicit, uses one endpoint and never changes the default OCR path', () => {
-  const pair = loadConfig('/missing', {
-    BASE_URL: 'https://example.invalid/private/deployment',
-    AUTH_TOKEN: 'proxy-only',
-    OPENAI_API_KEY: 'other-key',
-    SKYDIVE_ALTERNATE_MODEL: 'gpt-6-luna',
-  })
-  assert.equal(selectModel(pair).model, 'deepseek-v4.1-flash')
-  assert.equal(selectModel(pair).textOnly, true)
-  const alternate = selectModel(pair, 'alternate')
-  assert.equal(alternate.model, 'gpt-6-luna')
-  assert.equal(alternate.textOnly, false)
-  assert.equal(alternate.effort, 'low')
-  assert.equal(alternate.responses, pair.responses)
-  assert.equal(alternate.token, 'proxy-only')
-  assert.equal(selectModel(pair, 'primary').textOnly, true)
-  assert.equal(pair.effort, undefined)
-  assert.throws(() => selectModel(pair, 'gpt-6-luna'), /未配置/)
-  assert.deepEqual(modelMenu(pair), {
-    model: 'deepseek-v4.1-flash',
-    textOnly: true,
-    vision: true,
-    valen: { model: 'valen-2b', textOnly: false, endpoint: 'https://api.valen-team.workers.dev' },
-    endpoint: 'https://example.invalid',
-    alternate: { model: 'gpt-6-luna', textOnly: false },
-  })
-})
-
-test('alternate is opt-in and does not change an existing image model or provider credentials', () => {
-  const env = { BASE_URL: 'https://example.invalid', SKYDIVE_MODEL: 'gpt-6-luna', OPENAI_API_KEY: 'other' }
-  for (const name of [undefined, '', '  ', env.SKYDIVE_MODEL]) {
-    const single = loadConfig('/missing', { ...env, SKYDIVE_ALTERNATE_MODEL: name })
-    assert.equal(single.textOnly, false)
-    assert.equal(modelMenu(single).alternate, null)
-    assert.throws(() => selectModel(single, 'alternate'), /未配置/)
-  }
-  const pair = loadConfig('/missing', { ...env, SKYDIVE_ALTERNATE_MODEL: 'deepseek-v4.1-flash' })
-  assert.equal(selectModel(pair, 'alternate').textOnly, true)
-  assert.equal(selectModel(pair, 'alternate').effort, undefined)
-  assert.equal(selectModel(pair, 'alternate').token, undefined)
-  assert.equal(modelMenu(pair).vision, false)
+test('default model and plain or four-digit DeepSeek Flash IDs route primary slot accurately', () => {
   const defaultModel = selectModel(loadConfig('/missing', {}))
   assert.equal(defaultModel.model, 'gpt-6.1-terra')
   assert.equal(defaultModel.effort, 'low')
   assert.equal(loadConfig('/missing', { SKYDIVE_MODEL: 'gpt-6.2-sol' }).effort, 'low')
-})
 
-test('only plain or four-digit DeepSeek Flash IDs route both model slots to OCR', () => {
   for (const [suffix, textOnly] of [
     ['', true],
     ['-1017', true],
@@ -117,13 +75,11 @@ test('only plain or four-digit DeepSeek Flash IDs route both model slots to OCR'
   ]) {
     const model = 'deepseek-v4.1-flash' + suffix
     const primary = loadConfig('/missing', { SKYDIVE_MODEL: model })
-    const pair = loadConfig('/missing', { SKYDIVE_ALTERNATE_MODEL: model })
     assert.equal(selectModel(primary).textOnly, textOnly, 'primary ' + model)
-    assert.equal(selectModel(pair, 'alternate').textOnly, textOnly, 'alternate ' + model)
   }
 })
 
-test('Responses primary and alternate project only safe uiControls, keep private fields local, and omit AX on canvas/reviewer/empty', async () => {
+test('Responses primary projects only safe uiControls, keeps private fields local, and omits AX on canvas/reviewer/empty', async () => {
   const ALLOW_ONCE = 'ALLOW_ONCE_LABEL_111'
   const PRIVATE_OBS = 'PRIVATE_OBS_901'
   const PRIVATE_WIN = 'pid:42:win:PRIVATE_WIN_902'
@@ -147,10 +103,9 @@ test('Responses primary and alternate project only safe uiControls, keep private
   const pairCfg = loadConfig('/missing', {
     OPENAI_API_KEY: 'key-oa',
     SKYDIVE_MODEL: 'gpt-6.1-terra',
-    SKYDIVE_ALTERNATE_MODEL: 'gpt-6-luna',
   })
 
-  for (const slot of ['primary', 'alternate']) {
+  for (const slot of ['primary']) {
     let sentBody
     const actions = await infer(
       selectModel(pairCfg, slot),
@@ -225,16 +180,13 @@ test('infer preserves internal stream validation errors instead of masking them 
   )
 })
 
-test('requestText forwards validationFeedback to the primary planner only, never to reviewers or goal checks', () => {
+test('requestText forwards validationFeedback to the primary planner only, never to reviewers', () => {
   const feedback = { rejectedAction: '点击 (100, 200)', reason: 'Avoid repeating the same click.' }
   const primary = JSON.parse(requestText({ ...task, validationFeedback: feedback }))
   assert.deepEqual(primary.validationFeedback, feedback)
 
   const reviewer = JSON.parse(requestText({ ...task, reviewing: true, validationFeedback: feedback }))
   assert.equal(reviewer.validationFeedback, undefined)
-
-  const goalCheck = JSON.parse(requestText({ ...task, verifyingGoal: true, validationFeedback: feedback }))
-  assert.equal(goalCheck.validationFeedback, undefined)
 })
 
 test('requestText keeps short history verbatim and compacts long histories cleanly for primary planning only', () => {
@@ -251,17 +203,13 @@ test('requestText keeps short history verbatim and compacts long histories clean
   assert.equal(longReq.completedActions.length, 12)
   assert.deepEqual(longReq.completedActions, longHistory.slice(-12))
   assert.equal(longReq.totalCompletedActions, 55)
-  // 55 - 12 = 43 older items -> capped to last 36 + 1 omitted notice = 37 entries.
   assert.equal(longReq.earlierActionsSummary.length, 37)
   assert.match(longReq.earlierActionsSummary[0], /\(7 earlier steps omitted\)/)
   assert.match(longReq.earlierActionsSummary[1], /^8\. /)
   assert.match(longReq.earlierActionsSummary.at(-1), /^43\. /)
 
-  // Reviewer and goal verifier must never receive earlierActionsSummary.
   const reviewReq = JSON.parse(requestText({ ...task, reviewing: true, history: longHistory.slice(-4) }))
   assert.equal(reviewReq.earlierActionsSummary, undefined)
-  const goalReq = JSON.parse(requestText({ ...task, verifyingGoal: true, history: longHistory }))
-  assert.equal(goalReq.earlierActionsSummary, undefined)
 })
 
 test('planner preserves the background and reports only observed facts', () => {
@@ -272,12 +220,4 @@ test('planner preserves the background and reports only observed facts', () => {
 test('planner instructions restrict review reasons to sensitive changes and steer retry notes to note', () => {
   assert.match(instructions, /Only include a short "review" reason/)
   assert.match(instructions, /coordinate-adjustment notes in "review" \(use "note" instead\)/)
-})
-
-test('restart progress is separate from normal tasks and carries no old executable payload', () => {
-  assert.equal('checkpointProgress' in JSON.parse(requestText(task)), false)
-  const input = JSON.parse(requestText({...task,restoredHistory:[{name:'mark',x:713,y:207,label:'fixture-only'}]}))
-  assert.deepEqual(input.checkpointProgress.completedActionKinds,['mark'])
-  assert.match(input.checkpointProgress.note,/do not replay/i)
-  assert.doesNotMatch(JSON.stringify(input),/fixture-only|713|207/)
 })

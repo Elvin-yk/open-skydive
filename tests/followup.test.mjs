@@ -14,7 +14,6 @@ import {
 } from '../src/follow-up.mjs'
 import { Session, defaults } from '../src/session.mjs'
 import { createDecisionFollowUpClassifier, createFollowUpRouter } from '../desktop/follow-up-router.mjs'
-import { LiveFollowUpGuard } from '../desktop/live/follow-up.mjs'
 
 const fixtures = JSON.parse(
   readFileSync(new URL('./fixtures/followup/scenarios.json', import.meta.url), 'utf8'),
@@ -646,31 +645,4 @@ test('idle utterances are passed through untouched (never hijacking shortcuts or
   const router = createFollowUpRouter({ session })
   const res = await router.handleUtterance('打开周报', { final: true })
   assert.deepEqual(res, { handled: false, reason: 'idle' })
-})
-
-test('LiveFollowUpGuard supports one-breath correction + continue only on final transcripts', () => {
-  for (const [phrase] of fixtures.oneBreathValid.slice(0, 7)) {
-    // Unmarked fragment (final: false) MUST stay read-only.
-    const unmarked = new LiveFollowUpGuard()
-    unmarked.interrupt()
-    unmarked.finishModelTurn()
-    unmarked.transcript(phrase)
-    assert.equal(unmarked.readOnly, true, `unmarked fragment must remain read-only: ${phrase}`)
-
-    // Final utterance releases readOnly as a correction.
-    const finalized = new LiveFollowUpGuard()
-    finalized.interrupt()
-    finalized.finishModelTurn()
-    const intent = finalized.transcript(phrase, { final: true })
-    assert.equal(intent, 'correction', `expected correction for final: ${phrase}`)
-    assert.equal(finalized.readOnly, false, `expected readOnly=false for final: ${phrase}`)
-  }
-
-  for (const phrase of fixtures.oneBreathRejected) {
-    const guard = new LiveFollowUpGuard()
-    guard.interrupt()
-    guard.finishModelTurn()
-    guard.transcript(phrase, { final: true })
-    assert.equal(guard.readOnly, true, `rejected phrase must stay read-only even when final: ${phrase}`)
-  }
 })

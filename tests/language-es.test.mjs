@@ -5,7 +5,6 @@ import { buildTrayMenuTemplate } from '../desktop/tray.mjs'
 import { voiceIntent, voiceLabel, voicePreview, cancelled, unfinished } from '../desktop/voice-intent.mjs'
 import { pendingRepair } from '../desktop/speech.mjs'
 import { shortcut, withdrawn, planLocal } from '../src/local.mjs'
-import { detectTextLanguage, pickOfflineVoice, summarizeStateForSpeech, LocalTts } from '../desktop/tts.mjs'
 
 async function loadLanguage(searchLang, navLang = 'en-US') {
   const prev = {
@@ -125,15 +124,15 @@ test('es-419 covers every English translation entry in ui/language.mjs', () => {
   assert.deepEqual(missing, [])
 })
 
-test('tray menu renders Spanish labels when language is es', () => {
-  const items = buildTrayMenuTemplate({ en: 'es', visible: true, listening: false })
-  assert.ok(items.some((i) => i.label === 'Ocultar en la bandeja'))
-  assert.ok(items.some((i) => i.label === 'Empezar a escuchar'))
-  assert.ok(items.some((i) => i.label === 'Parada de emergencia'))
-  assert.ok(items.some((i) => i.label === 'Salir de Open Skydive'))
+test('tray menu renders 4-row Spanish labels when language is es', () => {
+  const items = buildTrayMenuTemplate({ en: 'es' })
+  assert.deepEqual(
+    items.map((i) => i.label),
+    ['Mostrar / Ocultar Open Skydive', 'Seleccionar área…', 'Ajustes…', 'Salir'],
+  )
 })
 
-test('Spanish voice intents, safety filters, local shortcuts, repairs, and TTS work across regional variants', () => {
+test('Spanish voice intents, safety filters, local shortcuts, and repairs work across regional variants', () => {
   // Neutral LatAm, Argentine voseo, and Spain phrasings
   assert.equal(voiceIntent('haz clic en Favorito')?.target, 'star')
   assert.equal(voiceIntent('hacé clic en Favorito')?.target, 'star')
@@ -165,16 +164,6 @@ test('Spanish voice intents, safety filters, local shortcuts, repairs, and TTS w
   assert.equal(unfinished('hacé clic en'), true)
   assert.equal(pendingRepair('en realidad', 1000, 0), true)
   assert.equal(pendingRepair('perdón', 1000, 0), true)
-
-  // TTS offline Spanish selection
-  assert.equal(detectTextLanguage('Acción completada', 'en'), 'es')
-  assert.equal(detectTextLanguage('Listo', 'es-AR'), 'es')
-  const voices = [
-    { name: 'en-US', locale: 'en-US', lang: 'en', novelty: false },
-    { name: 'es-ES', locale: 'es-ES', lang: 'es', novelty: false },
-    { name: 'es-AR', locale: 'es-AR', lang: 'es', novelty: false },
-  ]
-  assert.equal(pickOfflineVoice(voices, 'es')?.locale, 'es-AR')
 })
 
 test('mar selects the sea theme only as a separate word', () => {
@@ -228,23 +217,4 @@ test('ordinary uses of "para" do not cancel commands while standalone stops stil
     assert.equal(withdrawn(stop), true, 'withdrawn missed stop: ' + stop)
     assert.equal(cancelled(stop), true, 'cancelled missed stop: ' + stop)
   }
-})
-
-test('LocalTts preserves Spanish and summarizeStateForSpeech emits Spanish status phrases', () => {
-  const tts = new LocalTts({ platform: 'darwin' })
-  tts.setLanguage('es')
-  assert.equal(tts.language, 'es')
-  tts.setLanguage('es-AR')
-  assert.equal(tts.language, 'es')
-  tts.setLanguage('en-US')
-  assert.equal(tts.language, 'en')
-  tts.setLanguage('zh-CN')
-  assert.equal(tts.language, 'zh')
-
-  assert.equal(summarizeStateForSpeech({ phase: 'review', messageReview: true }, { lang: 'es' }), 'Confirma antes de enviar el mensaje.')
-  assert.equal(summarizeStateForSpeech({ phase: 'review', taskReview: true }, { lang: 'es' }), 'Confirma la escritura continua.')
-  assert.equal(summarizeStateForSpeech({ phase: 'review' }, { lang: 'es' }), 'Confirma la acción.')
-  assert.equal(summarizeStateForSpeech({ phase: 'done' }, { lang: 'es' }), 'Listo.')
-  assert.equal(summarizeStateForSpeech({ phase: 'error' }, { lang: 'es' }), 'La tarea se detuvo. Intenta de nuevo.')
-  assert.equal(summarizeStateForSpeech({ phase: 'review', messageReview: true }, { lang: 'zh' }), '请确认发送消息')
 })

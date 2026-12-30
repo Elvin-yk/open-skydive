@@ -113,10 +113,6 @@ test('requestText surfaces compactedMilestones for >48-step histories only in pr
   // Secondary/read-only prompts must never receive compactedMilestones.
   const reviewReq = JSON.parse(requestText({ ...baseTask, reviewing: true, history: longHistory, compactedMilestones: [{ step: 1, action: 'click(100,200)', note: 'completed batch 1/5' }] }))
   assert.equal(reviewReq.compactedMilestones, undefined)
-  const goalReq = JSON.parse(requestText({ ...baseTask, verifyingGoal: true, history: longHistory, compactedMilestones: [{ step: 1, action: 'click(100,200)', note: 'completed batch 1/5' }] }))
-  assert.equal(goalReq.compactedMilestones, undefined)
-  const walkReq = JSON.parse(requestText({ ...baseTask, walkthrough: { phase: 'guide' }, history: longHistory, compactedMilestones: [{ step: 1, action: 'click(100,200)', note: 'completed batch 1/5' }] }))
-  assert.equal(walkReq.compactedMilestones, undefined)
 
   // Notes already visible in the recent window are not duplicated in compactedMilestones.
   const deduped = buildCompactedHistoryPayload(

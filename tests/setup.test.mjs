@@ -16,8 +16,7 @@ import { tmpdir, devNull } from 'node:os'
 import { join } from 'node:path'
 import { defaultVisionSlot, hasExplicitOpenAiKey, loadConfig, modelMenu, selectModel } from '../desktop/config.mjs'
 import { isPrivateNetworkUrl } from '../desktop/chat-vision.mjs'
-import { createQwenSetup, createSetup } from '../desktop/setup.mjs'
-import { liveOptions } from '../desktop/live/index.mjs'
+import { createSetup } from '../desktop/setup.mjs'
 
 const base = loadConfig(devNull, {
   BASE_URL: 'https://old.invalid',
@@ -31,7 +30,6 @@ const proxy = {
   baseUrl: 'https://new.invalid/private/v1/',
   token: 'new-secret',
   model: 'deepseek-v4.1-flash',
-  alternate: 'vendor/vision-1:latest',
   persist: true,
 }
 const direct = { provider: 'openai', model: 'gpt-5-mini', token: 'direct-secret', persist: false }
@@ -51,77 +49,6 @@ function fixture(t) {
   return { directory, file, safeStorage, start }
 }
 
-test('Qwen setup on a fresh profile keeps the encrypted pair separate from the planner across restarts', (t) => {
-  const { directory, safeStorage, start } = fixture(t)
-  const open = (platform = 'linux') => createQwenSetup({ directory, safeStorage, platform, base: null })
-  const live = open()
-  assert.equal(live.config, null)
-  const first = { token: 'sk-first', workspace: 'private-one', persist: true }
-  live.save(first)
-  const file = join(directory, 'qwen-live.json')
-  const saved = readFileSync(file, 'utf8')
-  assert.doesNotMatch(saved, /sk-first|private-one/)
-  start().save(proxy)
-  const restored = open()
-  assert.equal(restored.status().source, 'saved')
-  const config = { ...start().config, qwenLive: restored.config }
-  assert.equal(config.token, proxy.token)
-  const options = liveOptions(config, { provider: 'qwen' })
-  assert.equal(options.apiKey, first.token)
-  assert.equal(options.protocol.inputMode, 'text')
-  assert.match(options.endpoint, /^wss:\/\/private-one\.cn-beijing\./)
-  assert.doesNotMatch(JSON.stringify([restored, restored.status(), modelMenu(config)]), /sk-first|private-one/)
-  for (const draft of [{ token: 'sk-next' }, { workspace: 'private-two' }, { ...first, workspace: 'bad/path' }]) {
-    assert.throws(() => restored.save(draft), (e) => !/sk-|private-|bad\/path/.test(e.stack))
-    assert.equal(readFileSync(file, 'utf8'), saved)
-    assert.equal(restored.config.apiKey, first.token)
-  }
-  restored.save({ token: 'sk-next', workspace: 'private-two', persist: true })
-  const mac = open('darwin')
-  assert.equal(mac.status().source, 'locked')
-  assert.equal(mac.unlock().source, 'saved')
-  assert.equal(mac.config.apiKey, 'sk-next')
-  assert.match(mac.config.endpoint, /private-two/)
-  mac.clear()
-  assert.equal(open().config, null)
-  assert.equal(existsSync(file), false)
-  assert.equal(start().config.token, proxy.token)
-})
-
-test('a missing or invalid Qwen environment destination leaves Settings usable and reports the right field', () => {
-  for (const workspace of ['', 'bad/path']) {
-    const config = loadConfig(devNull, { DASHSCOPE_API_KEY: 'sk-env', DASHSCOPE_WORKSPACE_ID: workspace })
-    assert.equal(config.qwenLive, null)
-    assert.equal(config.qwenError, 'destination')
-    assert.doesNotMatch(JSON.stringify(modelMenu(config)), /sk-env|bad\/path/)
-  }
-  assert.equal(loadConfig(devNull, { DASHSCOPE_WORKSPACE_ID: 'valid' }).qwenError, 'key')
-})
-
-test('Qwen takes a complete Settings pair over environment, preserving saved settings under a temporary one', (t) => {
-  const { directory, safeStorage } = fixture(t)
-  const env = loadConfig(devNull, {
-    DASHSCOPE_API_KEY: 'sk-env',
-    QWEN_REALTIME_URL: 'wss://cn-beijing.maas.qianwenaiapi.com/api-ws/v1/realtime',
-    LIVE_INPUT_MODE: 'microphone',
-  })
-  const open = () => createQwenSetup({ directory, safeStorage, platform: 'linux', base: env.qwenLive })
-  const live = open()
-  assert.equal(live.config, env.qwenLive)
-  live.save({ token: 'sk-saved', workspace: 'ws-saved', persist: true })
-  assert.equal(live.config.inputMode, 'text')
-  assert.match(live.config.endpoint, /ws-saved\.cn-beijing\.maas\.aliyuncs\.com/)
-  live.save({ token: 'sk-temp', workspace: 'ws-temp' })
-  assert.equal(live.config.apiKey, 'sk-temp')
-  assert.equal(open().config.apiKey, 'sk-saved')
-  assert.equal(live.clear().source, 'saved')
-  safeStorage.isEncryptionAvailable = () => false
-  assert.throws(() => live.save({ token: 'sk-new', workspace: 'ws-new', persist: true }), /Secure storage/)
-  assert.equal(live.config.apiKey, 'sk-saved')
-  live.clear()
-  assert.equal(open().config, env.qwenLive)
-})
-
 test('a custom Chat Completions connection keeps its vision route after restoring', (t) => {
   const { start } = fixture(t)
   const setup = start()
@@ -135,7 +62,6 @@ test('a custom Chat Completions connection keeps its vision route after restorin
   assert.equal(model.model, draft.model)
   assert.equal(model.chatKey, draft.token)
   assert.equal(model.textOnly, false)
-  assert.equal(restored.alternate, null)
   assert(!JSON.stringify(modelMenu(restored)).includes(draft.token))
 })
 
@@ -176,7 +102,6 @@ test('switching credentials rebuilds provider settings and never returns a key o
   assert.equal(c.config.responses.href, 'https://new.invalid/private/v1/responses')
   assert.equal(c.config.token, proxy.token)
   assert.doesNotMatch(JSON.stringify(c.config), /old-direct|old-proxy/)
-  assert.equal(c.config.alternate.model, proxy.alternate)
   assert.equal(c.config.voicePath, base.voicePath)
   assert.equal(c.config.ocrLang, base.ocrLang)
   assert.doesNotMatch(JSON.stringify([saved, c, modelMenu(c.config)]), /secret|old-direct|old-proxy/)
@@ -192,7 +117,6 @@ test('switching credentials rebuilds provider settings and never returns a key o
   assert.equal(reopened.config.token, direct.token)
   assert.equal(reopened.config.explicitOpenAiKey, direct.token)
   assert.doesNotMatch(JSON.stringify(reopened.config), /old-direct|old-proxy|new-secret/)
-  assert.equal(reopened.config.alternate, null)
   // Session-only save must preserve the persisted connection on disk so restart restores it.
   assert.equal(existsSync(file), true)
   assert.equal(reopened.hasSaved(), true)
@@ -223,8 +147,6 @@ test('invalid replacement cannot borrow prior credentials or alter a saved conne
     { ...proxy, token: 'foo\r\nbar' },
     { ...proxy, model: '' },
     { ...proxy, model: 'bad id' },
-    { ...proxy, alternate: 123 },
-    { ...proxy, alternate: 'a\nb' },
     { ...proxy, model: 'a'.repeat(161) },
   ]) {
     assert.throws(() => c.save(input))
@@ -432,19 +354,16 @@ test('Mac launch, boot and session-only use never probe Keychain, even with a sa
 
 test('launch prefers native vision and never auto-selects text or an unconfigured public endpoint', () => {
   const text = { BASE_URL: 'https://example.invalid', AUTH_TOKEN: 'proxy-secret' }
-  const alternate = { ...text, SKYDIVE_ALTERNATE_MODEL: 'vision-model' }
-  const primary = { ...alternate, SKYDIVE_MODEL: 'native-model' }
+  const primary = { ...text, SKYDIVE_MODEL: 'native-model' }
   for (const [env, expected] of [
     [{}, null],
     [{ GEMINI_API_KEY: 'gemini-secret' }, 'gemini'],
     [text, null],
-    [{ ...alternate, AUTH_TOKEN: '' }, null],
     [{ ...primary, AUTH_TOKEN: '   ', DEEPSEEK_API_KEY: '    ', GEMINI_API_KEY: '   ' }, null],
     [{ CHAT_BASE_URL: 'https://vendor.invalid' }, null],
     [{ CHAT_BASE_URL: 'http://localhost:11434' }, 'chat'],
     [{ ...text, ANTHROPIC_API_KEY: 'anthropic-secret' }, 'anthropic'],
     [{ ...text, GEMINI_API_KEY: 'gemini-secret', ANTHROPIC_API_KEY: 'anthropic-secret' }, 'gemini'],
-    [alternate, 'alternate'],
     [primary, 'primary'],
     [{ ...primary, DEEPSEEK_API_KEY: 'deep-secret' }, 'deepseek'],
   ]) {
@@ -493,7 +412,6 @@ test('each selected adapter receives only its own credential', () => {
   const config = loadConfig(devNull, {
     AUTH_TOKEN: 'proxy-secret',
     BASE_URL: 'https://proxy.invalid',
-    SKYDIVE_ALTERNATE_MODEL: 'vision-model',
     OPENAI_API_KEY: 'unselected-secret',
     DEEPSEEK_API_KEY: 'deep-secret',
     ANTHROPIC_API_KEY: 'anthropic-secret',
@@ -506,7 +424,6 @@ test('each selected adapter receives only its own credential', () => {
   assert.equal(config.geminiKey, 'gemini-secret')
   for (const [slot, credential] of [
     ['primary', 'proxy'],
-    ['alternate', 'proxy'],
     ['deepseek', 'deep'],
     ['gemini', 'gemini'],
     ['anthropic', 'anthropic'],
@@ -572,25 +489,19 @@ test('a retired encrypted provider can be replaced or cleared without migrating 
   assert.equal(existsSync(file), false)
 })
 
-test('OpenAI Realtime explicitOpenAiKey is strictly isolated to official OpenAI connections', (t) => {
+test('explicitOpenAiKey is strictly isolated to official OpenAI connections', (t) => {
   const { start } = fixture(t)
   const setup = start()
 
-  // Base config has BASE_URL + AUTH_TOKEN + OPENAI_API_KEY -> proxy takes precedence, so NO explicit OpenAI key!
   assert.equal(hasExplicitOpenAiKey(setup.config), false)
   assert.equal(setup.config.explicitOpenAiKey, '')
-  assert.equal(modelMenu(setup.config).openaiRealtime, undefined)
 
-  // Explicit official OpenAI provider enables explicitOpenAiKey and advertises openaiRealtime without leaking key.
   setup.save({ provider: 'openai', model: 'gpt-5-mini', token: 'sk-official-openai-secret', persist: true })
   const restored = start().config
   assert.equal(hasExplicitOpenAiKey(restored), true)
   assert.equal(restored.explicitOpenAiKey, 'sk-official-openai-secret')
-  assert.equal(modelMenu(restored).openaiRealtime?.configured, true)
-  assert.equal(modelMenu(restored).openaiRealtime?.endpoint, 'https://api.openai.com')
   assert.doesNotMatch(JSON.stringify(modelMenu(restored)), /sk-official-openai-secret/)
 
-  // Switching to Codex, Proxy, Gemini, DeepSeek, Anthropic, OpenRouter, or NVIDIA immediately clears explicitOpenAiKey!
   for (const input of [
     { provider: 'codex', model: '', persist: false },
     { ...proxy, persist: false },
@@ -603,10 +514,8 @@ test('OpenAI Realtime explicitOpenAiKey is strictly isolated to official OpenAI 
     setup.save(input)
     assert.equal(hasExplicitOpenAiKey(setup.config), false, `provider=${input.provider}`)
     assert.equal(setup.config.explicitOpenAiKey, '', `provider=${input.provider}`)
-    assert.equal(modelMenu(setup.config).openaiRealtime, undefined, `provider=${input.provider}`)
   }
 
-  // Custom OPENAI_BASE_URL or recognized third-party prefixes in OPENAI_API_KEY must NEVER grant explicitOpenAiKey.
   for (const env of [
     { OPENAI_BASE_URL: 'https://custom-openai-proxy.invalid/v1', OPENAI_API_KEY: 'sk-proxy-key' },
     { OPENAI_BASE_URL: 'https://api.openai.com/custom/v1', OPENAI_API_KEY: 'sk-custom-path' },
@@ -618,6 +527,5 @@ test('OpenAI Realtime explicitOpenAiKey is strictly isolated to official OpenAI 
     const cfg = loadConfig(devNull, env)
     assert.equal(hasExplicitOpenAiKey(cfg), false)
     assert.equal(cfg.explicitOpenAiKey, '')
-    assert.equal(modelMenu(cfg).openaiRealtime, undefined)
   }
 })

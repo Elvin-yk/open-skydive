@@ -222,3 +222,111 @@ export function enforceVerification(actions) {
     throw Error('已点击一次，无法确认结果，已阻止后续操作')
   return actions
 }
+
+const repairBoundary = /\s*[,，。.]?\s*(?:然后再?|接着|随后|(?:\band\s+)?\bthen\b)\s*[,，]?\s*/iu
+const repairUnsafe =
+  /[「」“”"‘’？?;；\p{C}]|(?:如果|要是|先别|除非|不要|不想|等等|取消|停止|别点|并非|撤回|暂时|等一下|别再|只有|是否|的话|别动|不是|我是说|说错了|讲错了)|\b(?:if|whether|unless|except|never|before|wait|without|not|don't|instead|actually|sorry|stop|cancel|until|maybe|ignore|or|i mean(?:t)?|make that|change (?:that|it) to)\b/iu
+const repairNextVerb =
+  /^(?:请|帮我|点击|单击|点一下|圈出|标注|向[上下]|往[上下]|选中|选择|切换|打开|输入|查找|查看|把|再|(?:please|click|circle|mark|scroll|select|switch|open|type|find|show|choose)\b)/i
+const explicitCorrectionMarker =
+  /(?:\bactually\b|\bcorrection\b|\bi mean(?:t)?\b|\bmake that\b|\bchange (?:that|it) to\b|(?:不对|说错了|讲错了)\s*[，,。.!！]?\s*(?:改成|改为|换成|换为)|(?:不对|说错了|讲错了)(?=[，,。.!！\s]|$|(?:请|帮我|点击|单击|点一下|圈出|标注|向[上下]|往[上下]|选中|选择|切换|打开|输入|查找|查看|把|再))|我是说)/iu
+const bareCorrectionMarker = /(?:改成|改为|换成|换为)/iu
+const repairReservation =
+  /(?:没说|不要|不要了|不用了|不是|等我|先等|先不|还没|除非|假如|只要|等到|先停|再说|别|撤销|等会|不对|不想|当我|以后再|算了|没事了|忘了吧?)|\b(?:no|nope|only|when|once|after|provided|otherwise|but|pause|undo|hold on|never ?mind|forget it|scratch that|drop it|abort|(?:did|do|does|should|could|would|ca|wo)n['’]?t)\b/iu
+const trailingCancel =
+  /(?:^|[，,。.!！?？\s])(?:还是算了|算了吧?|不用了|不要了|没事了|当我没说|忘了吧?|不点了|不改了|别做了|不执行了|取消吧?|先取消|取消(?:这个|操作|任务)|停吧?|cancel(?: that| it)?|never ?mind|forget it|scratch that|drop it|abort|stop(?: it| that)?|do(?: not|n['’]?t) do (?:that|it)|no thanks)[。.!！?？\s]*$/iu
+const declinedRepairTail =
+  /^(?:no|nope|no thanks|not now|not yet|算了|算了吧|还是算了|不用了|不要了|没事了|忘了吧?|取消|停|停下|停止|先别|别点|别做了)[。.!！?？\s]*$/iu
+const repairConsequential =
+  /\b(?:yes|ok|accept|agree|continue|discard|destroy|empty|trash|erase|overwrite|replace|save|apply|grant|enable|disable|start|run|uninstall|disconnect|exit|purchase|order|cancel|proceed|allow|deny|reject|block|sign|archive)\b|同意|确认|继续|丢弃|放弃|销毁|清空|回收站|覆盖|替换|保存|应用更改|允许|拒绝|授权|启用|禁用|取消|执行|归档|购买|退出/iu
+
+function stripEndPunct(s) {
+  return s.trim().replace(/[。.!！]$/, '').trim()
+}
+
+function splitCorrection(text) {
+  const explicit = text.split(explicitCorrectionMarker)
+  if (explicit.length === 2) return explicit
+  if (explicit.length > 2) return null
+  const bare = text.split(bareCorrectionMarker)
+  return bare.length === 2 ? bare : null
+}
+
+export function isCancelUtterance(text) {
+  if (typeof text !== 'string') return false
+  const phrase = text.normalize('NFC').trim()
+  if (!phrase) return false
+  if (cancelled(phrase) || trailingCancel.test(phrase)) return true
+  const pieces = splitCorrection(phrase)
+  if (pieces) {
+    const tail = pieces[1].trim().replace(/^[，,。.!！:：\s]+/, '')
+    if (tail && declinedRepairTail.test(tail)) return true
+  }
+  return false
+}
+
+export function vetoSpeech(text) {
+  return repairUnsafe.test(text) || bareCorrectionMarker.test(text) || repairReservation.test(text) || isCancelUtterance(text)
+}
+
+function voiceUnit(text) {
+  const goal = stripEndPunct(text)
+  if (!goal || vetoSpeech(goal)) return null
+  const wheel = /^(?:(?:please )?scroll (up|down)|(?:请)?(?:向|往)(上|下)(?:滚动|滚|翻)(?:一页|一点)?)$/i.exec(goal)
+  if (wheel) {
+    return {
+      goal,
+      key: goal.replace(/\s+/g, ' ').toLowerCase(),
+      gesture: 'scroll',
+      dy: /^(up|上)$/i.test(wheel[1] || wheel[2]) ? -460 : 460,
+    }
+  }
+  const intent = voiceLabel(goal)
+  if (!intent || ['reset', 'title'].includes(intent.target)) return null
+  return { ...intent, goal }
+}
+
+function repairUnit(text) {
+  const goal = stripEndPunct(text)
+  const unit = voiceUnit(goal.replace(/^(?:select |选择|选中)/i, 'click '))
+  if (unit) return { goal, gesture: unit.gesture }
+  if (goal && !repairUnsafe.test(goal) && !repairReservation.test(goal) && !cancelled(goal)) {
+    const intent = voiceLabel(goal)
+    if (intent?.desired) return { goal, gesture: intent.gesture }
+  }
+  return null
+}
+
+export function amendSpeech(text) {
+  if (typeof text !== 'string' || text.length > 480 || isCancelUtterance(text)) return { text }
+  const pieces = splitCorrection(text)
+  if (!pieces) return { text }
+  const base = pieces[0].trim().replace(/(?:\.{3}|[，,。.!！…])$/, '').trim()
+  const suffix = pieces[1].trim().replace(/^[，,。.!！]\s*/, '').replace(/\s+instead[.!]?$/i, '')
+  const parts = base.split(repairBoundary)
+  const previous = repairUnit(parts.at(-1))
+  if (!previous || parts.length > 8 || repairUnsafe.test(base) || parts.slice(0, -1).some((p) => !voiceUnit(p))) {
+    return { text }
+  }
+  let replacement = repairUnit(suffix)
+  if (!replacement && /^[a-z\p{Script=Han}]+$/iu.test(stripEndPunct(suffix)) &&
+      !repairNextVerb.test(suffix) && !repairConsequential.test(suffix)) {
+    const verb = previous.goal.match(
+      /^(?:click (?:on )?|select |点击|单击|点一下|选择|选中|(?:(?:把|将)?(?:海报|(?:海报的?)?(?:主题|配色|颜色|底色|背景色?)))?(?:切换到|切换成|切换为|换成|改为|改成|设置为|设为|选用|选择|选中|用)\s*)/i,
+    )?.[0]
+    if (verb) replacement = repairUnit(verb + suffix)
+  }
+  if (!replacement || replacement.gesture !== previous.gesture) return { text, pending: true, base }
+  parts[parts.length - 1] = replacement.goal
+  return { text: parts.join(/[\p{Script=Han}]/u.test(text) ? '，然后' : ' then '), revised: true }
+}
+
+export function awaitingReplacement(text) {
+  if (typeof text !== 'string') return false
+  const phrase = stripEndPunct(text)
+  const pieces = splitCorrection(phrase)
+  if (!pieces) return false
+  const tail = pieces[1].trim().replace(/^[，,。.!！]\s*/, '').replace(/\s+instead[.!]?$/i, '')
+  if (isCancelUtterance(phrase) || vetoSpeech(tail) || (tail && !unfinished(tail))) return false
+  return !!amendSpeech(phrase).pending
+}

@@ -1,5 +1,5 @@
 import { Worker } from 'node:worker_threads'
-import { DEFAULT_SPEECH_PACK, getSpeechPack, normalizeSpeechHotwords } from './speech-packs.mjs'
+import { DEFAULT_SPEECH_PACK, getSpeechPack } from './speech-packs.mjs'
 import { analyzePcmFrame, isNoiseTranscript, normalizeFinalKey } from './voice-readiness.mjs'
 
 const DEFAULT_STOP_IDLE_MS = 45000
@@ -37,7 +37,6 @@ export class SpeechPool {
     this.warmWaiters = []
     this.pack = undefined
     this.language = undefined
-    this.hotwords = ''
   }
 
   get state() {
@@ -47,28 +46,26 @@ export class SpeechPool {
     return 'idle'
   }
 
-  #sameWorkerConfig({ path, speed = 'normal', pack = DEFAULT_SPEECH_PACK, hotwords = '' }) {
-    const cleanHotwords = getSpeechPack(pack).supportsHotwords ? normalizeSpeechHotwords(hotwords) : ''
-    return this.path === path && this.speed === speed && this.pack === pack && this.hotwords === cleanHotwords
+  #sameWorkerConfig({ path, speed = 'normal', pack = DEFAULT_SPEECH_PACK }) {
+    return this.path === path && this.speed === speed && this.pack === pack
   }
 
-  isWarmFor({ path, speed = 'normal', pack = DEFAULT_SPEECH_PACK, language, hotwords = '' } = {}) {
-    if (!this.worker || !this.warmed || !this.#sameWorkerConfig({ path, speed, pack, hotwords })) return false
+  isWarmFor({ path, speed = 'normal', pack = DEFAULT_SPEECH_PACK, language } = {}) {
+    if (!this.worker || !this.warmed || !this.#sameWorkerConfig({ path, speed, pack })) return false
     if (language !== undefined && this.language !== language) return false
     return true
   }
 
-  spawnWorker(path, speed, pack = DEFAULT_SPEECH_PACK, language = '', hotwords = '') {
+  spawnWorker(path, speed, pack = DEFAULT_SPEECH_PACK, language = '') {
     this.path = path
     this.speed = speed
     this.pack = pack
     this.language = language
-    this.hotwords = getSpeechPack(pack).supportsHotwords ? normalizeSpeechHotwords(hotwords) : ''
     this.warmed = false
     this.warming = false
     this.active = new Uint32Array(new SharedArrayBuffer(4))
     const worker = (this.worker = new this.WorkerType(new URL('./speech-worker.mjs', import.meta.url), {
-      workerData: { path, speed, pack, language, hotwords: this.hotwords, active: this.active },
+      workerData: { path, speed, pack, language, active: this.active },
     }))
     worker.on('error', (error) => this.fail(worker, error))
     // A superseded worker can still be inside the native recognizer constructor.
@@ -157,17 +154,16 @@ export class SpeechPool {
     speed = 'normal',
     pack = DEFAULT_SPEECH_PACK,
     language = '',
-    hotwords = '',
     idleMs = this.warmIdleMs,
     onWarm,
     onError,
   } = {}) {
     if (this.shuttingDown) return false
     if (this.run) {
-      if (this.#sameWorkerConfig({ path, speed, pack, hotwords }) && this.warmed) onWarm?.()
+      if (this.#sameWorkerConfig({ path, speed, pack }) && this.warmed) onWarm?.()
       return false
     }
-    if (this.worker && !this.#sameWorkerConfig({ path, speed, pack, hotwords })) this.close()
+    if (this.worker && !this.#sameWorkerConfig({ path, speed, pack })) this.close()
     clearTimeout(this.timer)
     if (this.worker && this.warmed) {
       this.language = language
@@ -177,7 +173,7 @@ export class SpeechPool {
     }
     if (onWarm || onError) this.warmWaiters.push({ onWarm, onError })
     try {
-      if (!this.worker) this.spawnWorker(path, speed, pack, language, hotwords)
+      if (!this.worker) this.spawnWorker(path, speed, pack, language)
       if (!this.warming) {
         this.warming = true
         this.worker.postMessage({ type: 'warm' })
@@ -195,7 +191,6 @@ export class SpeechPool {
     speed = 'normal',
     pack = DEFAULT_SPEECH_PACK,
     language = '',
-    hotwords = '',
     onText,
     onUnrecognized,
     onReady,
@@ -207,12 +202,11 @@ export class SpeechPool {
     lookahead = false,
   }) {
     if (this.shuttingDown) return false
-    if (this.worker && !this.#sameWorkerConfig({ path, speed, pack, hotwords })) this.close()
+    if (this.worker && !this.#sameWorkerConfig({ path, speed, pack })) this.close()
     else this.stop()
     clearTimeout(this.timer)
     const generation = (this.generation = (this.generation + 1) >>> 0 || 1)
     this.language = language
-    const cleanHotwords = getSpeechPack(pack).supportsHotwords ? normalizeSpeechHotwords(hotwords) : ''
     this.run = {
       generation,
       onText,
@@ -226,7 +220,6 @@ export class SpeechPool {
       lookahead,
       pack,
       language,
-      hotwords: cleanHotwords,
       totalFrames: 0,
       zeroFrames: 0,
       nonZeroFrames: 0,
@@ -239,7 +232,7 @@ export class SpeechPool {
       zeroStreamReported: false,
     }
     try {
-      if (!this.worker) this.spawnWorker(path, speed, pack, language, cleanHotwords)
+      if (!this.worker) this.spawnWorker(path, speed, pack, language)
       Atomics.store(this.active, 0, generation)
       this.worker.postMessage({
         type: 'start',
@@ -371,7 +364,6 @@ export class SpeechPool {
     this.speed = undefined
     this.pack = undefined
     this.language = undefined
-    this.hotwords = ''
     const worker = this.worker
     this.worker = null
     if (worker) {

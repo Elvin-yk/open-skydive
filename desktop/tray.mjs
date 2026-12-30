@@ -1,16 +1,14 @@
-// System tray residency, silent launch-at-login and zero-background-capture lifecycle.
+// System menu bar tray (4 rows: Show/Hide, Select Workspace…, Settings…, Quit),
+// launch-at-login, and zero-background-capture lifecycle.
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export const HIDDEN_LAUNCH_ARG = '--hidden'
-export const TRAY_MENU_SLOTS = Object.freeze(['shell', 'quickActions', 'companion', 'suggestions', 'footer'])
-const MAX_INLINE_PINNED_ACTIONS = 6
 
 export const DEFAULT_TRAY_PREFERENCES = Object.freeze({
-  trayEnabled: false,
+  trayEnabled: true,
   openAtLogin: false,
-  listenOnReveal: false,
 })
 
 const PREFS_FILE = 'tray-preferences.json'
@@ -33,10 +31,9 @@ export function isSilentLoginLaunch({ platform = process.platform, app = null, a
 
 function normalizePreferences(raw, openAtLoginSupported) {
   const input = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}
-  const trayEnabled = input.trayEnabled === true
+  const trayEnabled = input.trayEnabled !== false
   const openAtLogin = trayEnabled && openAtLoginSupported && input.openAtLogin === true
-  const listenOnReveal = input.listenOnReveal === true
-  return { trayEnabled, openAtLogin, listenOnReveal }
+  return { trayEnabled, openAtLogin }
 }
 
 export function loadTrayPreferences(directory, { platform = process.platform, app = null } = {}) {
@@ -56,10 +53,9 @@ export function saveTrayPreferences(directory, prefs) {
   const temp = join(directory, '.tray-prefs-' + randomUUID() + '.tmp')
   const payload = JSON.stringify(
     {
-      version: 1,
-      trayEnabled: prefs.trayEnabled === true,
+      version: 2,
+      trayEnabled: prefs.trayEnabled !== false,
       openAtLogin: prefs.openAtLogin === true,
-      listenOnReveal: prefs.listenOnReveal === true,
     },
     null,
     2,
@@ -103,204 +99,68 @@ function normalizeLanguage(language) {
   return 'zh'
 }
 
-function menuLabels(language) {
+export function menuLabels(language) {
   const lang = normalizeLanguage(language)
   if (lang === 'es') {
     return {
-      show: 'Mostrar panel de control',
-      hide: 'Ocultar en la bandeja',
-      startVoice: 'Empezar a escuchar',
-      stopVoice: 'Dejar de escuchar',
-      emergencyStop: 'Parada de emergencia',
-      quickActions: 'Acciones rápidas fijadas',
-      moreQuickActions: 'Más acciones rápidas',
-      startupOptions: 'Opciones de inicio y bandeja',
-      keepInTray: 'Mantener en la bandeja al cerrar',
-      openAtLogin: 'Iniciar en silencio al encender',
-      listenOnReveal: 'Escuchar automáticamente al mostrar',
-      quit: 'Salir de Open Skydive',
+      toggleVisible: 'Mostrar / Ocultar Open Skydive',
+      selectWorkspace: 'Seleccionar área…',
+      openSettings: 'Ajustes…',
+      quit: 'Salir',
       tooltip: 'Open Skydive',
     }
   }
   if (lang === 'pt') {
     return {
-      show: 'Mostrar painel de controle',
-      hide: 'Ocultar na bandeja',
-      startVoice: 'Começar a ouvir',
-      stopVoice: 'Parar de ouvir',
-      emergencyStop: 'Parada de emergência',
-      startupOptions: 'Opções de inicialização e bandeja',
-      keepInTray: 'Manter na bandeja ao fechar',
-      openAtLogin: 'Iniciar em silêncio com o sistema',
-      listenOnReveal: 'Começar a ouvir ao mostrar',
-      quit: 'Sair do Open Skydive',
+      toggleVisible: 'Mostrar / Ocultar Open Skydive',
+      selectWorkspace: 'Selecionar área…',
+      openSettings: 'Configurações…',
+      quit: 'Sair',
       tooltip: 'Open Skydive',
     }
   }
-  return lang === 'en'
-    ? {
-        show: 'Show control panel',
-        hide: 'Hide to tray',
-        startVoice: 'Start listening',
-        stopVoice: 'Stop listening',
-        emergencyStop: 'Emergency stop',
-        quickActions: 'Pinned quick actions',
-        moreQuickActions: 'More quick actions',
-        startupOptions: 'Startup & tray options',
-        keepInTray: 'Keep in system tray when closed',
-        openAtLogin: 'Start silently at login',
-        listenOnReveal: 'Start listening when revealed',
-        quit: 'Quit Open Skydive',
-        tooltip: 'Open Skydive',
-      }
-    : {
-        show: '显示控制面板',
-        hide: '隐藏到托盘',
-        startVoice: '开始语音',
-        stopVoice: '停止语音',
-        emergencyStop: '紧急停止',
-        quickActions: '置顶快捷动作',
-        moreQuickActions: '更多快捷动作',
-        startupOptions: '启动与常驻选项',
-        keepInTray: '关闭窗口时常驻托盘',
-        openAtLogin: '开机静默自启',
-        listenOnReveal: '唤出时自动开始听',
-        quit: '完全退出 Open Skydive',
-        tooltip: 'Open Skydive',
-      }
-}
-
-function sanitizeSectionItems(items) {
-  if (!Array.isArray(items)) return []
-  return items.filter((item) => item && typeof item === 'object')
-}
-
-function buildPinnedQuickActionItems(pinnedQuickActions, L, actions) {
-  const list = Array.isArray(pinnedQuickActions)
-    ? pinnedQuickActions.filter((item) => item && !item.broken && typeof item.id === 'string' && typeof item.name === 'string')
-    : []
-  if (!list.length) return []
-  const toMenuItem = (item) => ({
-    id: `quickAction:${item.id}`,
-    label: item.name,
-    click: () => actions.triggerQuickAction?.(item.id),
-  })
-  if (list.length <= MAX_INLINE_PINNED_ACTIONS) {
-    return list.map(toMenuItem)
+  if (lang === 'en') {
+    return {
+      toggleVisible: 'Show / Hide Open Skydive',
+      selectWorkspace: 'Select Workspace…',
+      openSettings: 'Settings…',
+      quit: 'Quit',
+      tooltip: 'Open Skydive',
+    }
   }
-  return [
-    ...list.slice(0, MAX_INLINE_PINNED_ACTIONS).map(toMenuItem),
-    {
-      id: 'moreQuickActions',
-      label: L.moreQuickActions,
-      submenu: list.slice(MAX_INLINE_PINNED_ACTIONS).map(toMenuItem),
-    },
-  ]
+  return {
+    toggleVisible: '唤出 / 收起 Open Skydive',
+    selectWorkspace: '框选工作区…',
+    openSettings: '设置…',
+    quit: '退出',
+    tooltip: 'Open Skydive',
+  }
 }
 
-export function buildTrayMenuTemplate({
-  en = false,
-  visible = true,
-  micOn = false,
-  openAtLoginSupported = false,
-  prefs = DEFAULT_TRAY_PREFERENCES,
-  actions = {},
-  pinnedQuickActions = [],
-  menuSections = {},
-}) {
-  const L = menuLabels(en)
-  const startupSubmenu = [
-    {
-      id: 'trayEnabled',
-      label: L.keepInTray,
-      type: 'checkbox',
-      checked: prefs.trayEnabled === true,
-      click: () => actions.toggleTrayEnabled?.(),
-    },
-    ...(openAtLoginSupported
-      ? [
-          {
-            id: 'openAtLogin',
-            label: L.openAtLogin,
-            type: 'checkbox',
-            checked: prefs.openAtLogin === true,
-            click: () => actions.toggleOpenAtLogin?.(),
-          },
-        ]
-      : []),
-    {
-      id: 'listenOnReveal',
-      label: L.listenOnReveal,
-      type: 'checkbox',
-      checked: prefs.listenOnReveal === true,
-      click: () => actions.toggleListenOnReveal?.(),
-    },
-  ]
-
-  const sections = menuSections && typeof menuSections === 'object' ? menuSections : {}
-  const shellItems = sanitizeSectionItems(sections.shell)
-  const quickActionItems = [
-    ...buildPinnedQuickActionItems(pinnedQuickActions, L, actions),
-    ...sanitizeSectionItems(sections.quickActions),
-  ]
-  const companionItems = sanitizeSectionItems(sections.companion)
-  const suggestionItems = sanitizeSectionItems(sections.suggestions)
-  const footerItems = sanitizeSectionItems(sections.footer)
-
-  const template = [
+export function buildTrayMenuTemplate({ language, en = false, actions = {} } = {}) {
+  const L = menuLabels(language ?? en)
+  return [
     {
       id: 'toggleVisible',
-      label: visible ? L.hide : L.show,
-      click: () => (visible ? actions.hide?.() : actions.show?.()),
+      label: L.toggleVisible,
+      click: () => actions.toggleVisible?.(),
     },
     {
-      id: 'toggleVoice',
-      label: micOn ? L.stopVoice : L.startVoice,
-      click: () => actions.toggleVoice?.(),
+      id: 'selectWorkspace',
+      label: L.selectWorkspace,
+      click: () => actions.selectWorkspace?.(),
     },
     {
-      id: 'emergencyStop',
-      label: L.emergencyStop,
-      click: () => actions.emergencyStop?.(),
+      id: 'openSettings',
+      label: L.openSettings,
+      click: () => actions.openSettings?.(),
     },
-  ]
-
-  if (shellItems.length) {
-    template.push({ type: 'separator' }, ...shellItems)
-  }
-  if (quickActionItems.length) {
-    template.push({ type: 'separator' }, ...quickActionItems)
-  }
-  if (companionItems.length) {
-    template.push({ type: 'separator' }, ...companionItems)
-  }
-  if (suggestionItems.length) {
-    template.push({ type: 'separator' }, ...suggestionItems)
-  }
-
-  template.push(
-    { type: 'separator' },
-    {
-      id: 'startupOptions',
-      label: L.startupOptions,
-      submenu: startupSubmenu,
-    },
-  )
-
-  if (footerItems.length) {
-    template.push({ type: 'separator' }, ...footerItems)
-  }
-
-  template.push(
-    { type: 'separator' },
     {
       id: 'quit',
       label: L.quit,
       click: () => actions.quit?.(),
     },
-  )
-
-  return template
+  ]
 }
 
 function createTrayIcon(electron, iconPath, platform) {
@@ -325,6 +185,7 @@ export function createTrayController({
   platform = process.platform,
   argv = process.argv,
   en = false,
+  language,
   hooks = {},
 }) {
   const openAtLoginSupported = supportsOpenAtLogin(platform, app)
@@ -334,64 +195,12 @@ export function createTrayController({
   let startedHidden = false
   let quitting = false
   const suspended = new Set()
-  let isEnglish = en === true
+  let currentLanguage = normalizeLanguage(language ?? en)
   let lastLoginSyncError = ''
-  const menuContributors = new Map(TRAY_MENU_SLOTS.map((slot) => [slot, new Set()]))
-
-  function collectMenuSections() {
-    const ctx = {
-      en: isEnglish,
-      visible: isWindowVisible(),
-      hidden,
-      micOn: Boolean(hooks.isMicOn?.()),
-      prefs: { ...prefs },
-    }
-    const sections = {}
-    for (const slot of TRAY_MENU_SLOTS) {
-      const items = []
-      const hookItems = hooks.getMenuSection?.(slot, ctx)
-      if (Array.isArray(hookItems)) items.push(...hookItems)
-      for (const fn of menuContributors.get(slot)) {
-        try {
-          const produced = fn(ctx)
-          if (Array.isArray(produced)) items.push(...produced)
-        } catch {}
-      }
-      if (items.length) sections[slot] = items
-    }
-    return sections
-  }
-
-  function registerMenuContributor(slot, contributor) {
-    if (!menuContributors.has(slot) || typeof contributor !== 'function') {
-      throw Error(`无效的托盘菜单插入点：${slot}`)
-    }
-    const bucket = menuContributors.get(slot)
-    bucket.add(contributor)
-    refreshMenu()
-    return () => {
-      bucket.delete(contributor)
-      refreshMenu()
-    }
-  }
-
-  function triggerQuickAction(actionId) {
-    if (quitting || suspended.size) {
-      return { ok: false, reason: quitting ? 'quitting' : 'suspended' }
-    }
-    // Always reveal first without auto-starting voice; permission restore runs in hook.
-    const revealed = reveal({ triggerVoice: false, allowListen: false })
-    if (!revealed || !isWindowVisible()) {
-      return { ok: false, reason: 'window_not_visible' }
-    }
-    const result = hooks.onTriggerQuickAction?.(actionId, { fromTray: true, revealed: true })
-    return { ok: true, result }
-  }
 
   const status = () => ({
     trayEnabled: prefs.trayEnabled,
     openAtLogin: prefs.openAtLogin,
-    listenOnReveal: prefs.listenOnReveal,
     openAtLoginSupported,
     hidden,
     startedHidden,
@@ -422,7 +231,7 @@ export function createTrayController({
     try {
       const icon = createTrayIcon(electron, iconPath, platform)
       tray = new TrayCtor(icon)
-      tray.setToolTip?.(menuLabels(isEnglish).tooltip)
+      tray.setToolTip?.(menuLabels(currentLanguage).tooltip)
       tray.on?.('click', () => toggleVisibility())
       tray.on?.('double-click', () => reveal())
       refreshMenu()
@@ -446,44 +255,30 @@ export function createTrayController({
     if (!tray || tray.isDestroyed?.()) return
     const Menu = electron?.Menu
     if (!Menu || typeof Menu.buildFromTemplate !== 'function') return
-    const pinnedQuickActions = typeof hooks.getPinnedQuickActions === 'function' ? hooks.getPinnedQuickActions() : []
     const template = buildTrayMenuTemplate({
-      en: isEnglish,
-      visible: isWindowVisible(),
-      micOn: Boolean(hooks.isMicOn?.()),
-      openAtLoginSupported,
-      prefs,
-      pinnedQuickActions,
-      menuSections: collectMenuSections(),
+      language: currentLanguage,
       actions: {
-        show: () => reveal(),
-        hide: () => hideToTray('tray-menu-hide'),
-        toggleVoice: () => {
-          if (hooks.isMicOn?.()) {
-            hooks.onToggleVoice?.(false)
-            refreshMenu()
-          } else {
-            reveal({ triggerVoice: true })
-          }
+        toggleVisible: () => toggleVisibility(),
+        selectWorkspace: () => {
+          if (quitting || suspended.size) return
+          hooks.onSelectWorkspace?.()
         },
-        emergencyStop: () => emergencyStop(),
-        triggerQuickAction: (actionId) => triggerQuickAction(actionId),
-        toggleTrayEnabled: () => setPreferences({ trayEnabled: !prefs.trayEnabled }),
-        toggleOpenAtLogin: () => setPreferences({ openAtLogin: !prefs.openAtLogin }),
-        toggleListenOnReveal: () => setPreferences({ listenOnReveal: !prefs.listenOnReveal }),
+        openSettings: () => {
+          if (quitting || suspended.size) return
+          reveal()
+          hooks.onOpenSettings?.()
+        },
         quit: () => quit(),
       },
     })
     tray.setContextMenu?.(Menu.buildFromTemplate(template))
   }
 
-  // Zero-background-capture iron rule: before hiding, stop mic, screen capture,
-  // Live/TTS hooks, active tasks and suspend MCP bridge desktop access.
+  // Zero-background-capture iron rule: before hiding, stop mic, screen capture, and active tasks.
   function hideToTray(reason = 'tray-hide') {
     if (hooks.isSelecting?.()) return false
     if (prefs.trayEnabled && !ensureTray()) return false
     hidden = true
-    hooks.onCancelPendingQuickAction?.(reason)
     hooks.onStopAll?.(reason)
     const win = hooks.getWindow?.()
     if (win && !win.isDestroyed?.()) {
@@ -498,21 +293,12 @@ export function createTrayController({
     return true
   }
 
-  function reveal({ triggerVoice = false, fromSecondInstance = false, allowListen = true } = {}) {
+  function reveal() {
     if (quitting || suspended.size) return false
-    const wasHidden = hidden || !isWindowVisible()
     hidden = false
-    hooks.onResumeDesktopGate?.()
     hooks.onRevealWindow?.()
     refreshMenu()
     notifyStatus()
-    const shouldStartVoice =
-      triggerVoice === true ||
-      (allowListen && wasHidden && prefs.listenOnReveal === true && Boolean(hooks.canRevealListen?.()))
-    if (shouldStartVoice && isWindowVisible()) {
-      hooks.onToggleVoice?.(true, { fromSecondInstance })
-      refreshMenu()
-    }
     return true
   }
 
@@ -528,12 +314,8 @@ export function createTrayController({
     if (typeof patch.trayEnabled === 'boolean') next.trayEnabled = patch.trayEnabled
     if (typeof patch.openAtLogin === 'boolean') {
       next.openAtLogin = openAtLoginSupported ? patch.openAtLogin : false
-      // Silent login startup requires tray residency so the user has an entry point.
       if (next.openAtLogin) next.trayEnabled = true
     }
-    if (typeof patch.listenOnReveal === 'boolean') next.listenOnReveal = patch.listenOnReveal
-    // Turning off tray residency also turns off silent login launch so the app
-    // cannot boot hidden without a tray icon.
     if (!next.trayEnabled) next.openAtLogin = false
 
     const previous = prefs
@@ -553,14 +335,13 @@ export function createTrayController({
       }
     }
     if (directory && !saveTrayPreferences(directory, prefs)) {
-      lastLoginSyncError = '托盘偏好未保存，重启后将沿用原设置，请检查唤出时自动收音选项'
+      lastLoginSyncError = '开机自启偏好未能保存，重启后可能沿用原设置'
     }
     if (prefs.trayEnabled) {
       ensureTray()
     } else {
       destroyTrayIcon()
-      // Never strand the user with a hidden window and no tray icon.
-      if (hidden) reveal({ allowListen: false })
+      if (hidden) reveal()
     }
     notifyStatus()
     return status()
@@ -599,12 +380,11 @@ export function createTrayController({
   }
 
   function handleSecondInstance() {
-    return reveal({ triggerVoice: false, fromSecondInstance: true })
+    return reveal()
   }
 
   function handlePowerSuspend(reason = 'sleep') {
     suspended.add(reason)
-    hooks.onCancelPendingQuickAction?.('power-suspend')
     hooks.onStopAll?.('power-suspend')
     refreshMenu()
     notifyStatus()
@@ -613,15 +393,6 @@ export function createTrayController({
   function handlePowerResume(reason = 'sleep') {
     suspended.delete(reason)
     if (suspended.size) return
-    // Never auto-start mic, never resume unfinished tasks or desktop sharing.
-    if (!hidden) hooks.onResumeDesktopGate?.()
-    refreshMenu()
-    notifyStatus()
-  }
-
-  function emergencyStop() {
-    hooks.onCancelPendingQuickAction?.('emergency-stop')
-    hooks.onEmergencyStop?.()
     refreshMenu()
     notifyStatus()
   }
@@ -629,7 +400,6 @@ export function createTrayController({
   function quit() {
     if (quitting) return
     quitting = true
-    hooks.onCancelPendingQuickAction?.('quit')
     hooks.onStopAll?.('quit')
     destroyTrayIcon()
     hooks.onQuit?.()
@@ -640,10 +410,10 @@ export function createTrayController({
     destroyTrayIcon()
   }
 
-  function setLanguage(language) {
-    isEnglish = normalizeLanguage(language)
+  function setLanguage(nextLang) {
+    currentLanguage = normalizeLanguage(nextLang)
     if (tray && !tray.isDestroyed?.()) {
-      tray.setToolTip?.(menuLabels(isEnglish).tooltip)
+      tray.setToolTip?.(menuLabels(currentLanguage).tooltip)
       refreshMenu()
     }
   }
@@ -653,8 +423,6 @@ export function createTrayController({
     setPreferences,
     setLanguage,
     refreshMenu,
-    registerMenuContributor,
-    triggerQuickAction,
     ensureTray,
     hideToTray,
     reveal,
@@ -664,7 +432,6 @@ export function createTrayController({
     handleSecondInstance,
     handlePowerSuspend,
     handlePowerResume,
-    emergencyStop,
     quit,
     destroy,
     isQuitting: () => quitting,

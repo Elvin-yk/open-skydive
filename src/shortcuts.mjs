@@ -2,8 +2,8 @@
 // and physical keycode mapping for Global Push-to-Talk and custom hotkeys.
 // Pure ESM with zero Node-only imports so both main process and renderer share it.
 
-export const SHORTCUT_SLOTS = Object.freeze(['globalPtt', 'voiceToggle', 'emergencyStop', 'controlNumbers'])
-export const VISIBLE_SHORTCUT_SLOTS = Object.freeze(['globalPtt', 'voiceToggle', 'emergencyStop'])
+export const SHORTCUT_SLOTS = Object.freeze(['toggle', 'globalPtt'])
+export const VISIBLE_SHORTCUT_SLOTS = Object.freeze(['toggle', 'globalPtt'])
 
 const MODIFIER_ALIASES = Object.freeze({
   cmdorctrl: 'CommandOrControl',
@@ -291,23 +291,19 @@ const SYSTEM_RESERVED_PRIMARY_KEYS = new Set(['C', 'V', 'X', 'Z', 'A', 'Q', 'W',
 export function defaultShortcuts(platform = 'darwin') {
   if (platform === 'win32') {
     return {
+      toggle: 'Control+Shift+Space',
       globalPtt: 'CommandOrControl+Alt+Space',
-      voiceToggle: 'Alt+Shift+Space',
-      emergencyStop: 'Alt+Shift+X',
-      controlNumbers: 'CommandOrControl+Shift+G',
     }
   }
   return {
+    toggle: 'Control+Space',
     globalPtt: 'CommandOrControl+Shift+Space',
-    voiceToggle: 'Alt+Space',
-    emergencyStop: 'Alt+Shift+X',
-    controlNumbers: 'CommandOrControl+Shift+G',
   }
 }
 
 export function defaultShortcutConfig(platform = 'darwin') {
   return {
-    globalPttEnabled: false,
+    globalPttEnabled: true,
     shortcuts: defaultShortcuts(platform),
   }
 }
@@ -748,7 +744,7 @@ export function normalizeShortcutConfig(
   // Ensure persisted config never retains internal conflicts across active slots,
   // including secondary conflicts introduced when resetting a colliding slot to its default.
   const slots = Array.isArray(activeSlots) ? activeSlots : VISIBLE_SHORTCUT_SLOTS
-  const globalPttEnabled = input.globalPttEnabled === true
+  const globalPttEnabled = input.globalPttEnabled !== false
   for (let pass = 0; pass < slots.length; pass++) {
     const mapCheck = validateShortcutMap(merged, { platform, activeSlots: slots, globalPttEnabled })
     if (mapCheck.ok) break

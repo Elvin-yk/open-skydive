@@ -22,7 +22,6 @@ import {
   systemAppRoots,
 } from '../desktop/known-apps.mjs'
 import { matchKnownAppEntry, parseAppCommand, quickPlan } from '../src/fast.mjs'
-import { evaluateMath, MAX_MATH_DEPTH, MAX_MATH_LENGTH } from '../src/instant-math.mjs'
 import { Session } from '../src/session.mjs'
 
 const workload = JSON.parse(
@@ -57,110 +56,14 @@ function percentile(values, p) {
   return sorted[idx]
 }
 
-test('instant math evaluates complete arithmetic locally without eval or shell', async () => {
-  for (const { input, expected, formatted } of workload.mathValid) {
-    const res = evaluateMath(input)
-    assert.ok(res && res.ok, `expected valid math for: ${input}`)
-    assert.equal(res.value, expected, input)
-    assert.equal(res.formatted, formatted, input)
-  }
-
-  // End-to-end through Session: 128 × 17 + 36 -> 2212 with zero captures and zero remote requests.
-  const { session, plans, actions } = makeSession()
-  await session.submit('128 × 17 + 36')
-  assert.equal(session.state.phase, 'done')
-  assert.equal(session.state.text, '128 × 17 + 36 = 2212')
-  assert.equal(session.state.report.route, 'local')
-  assert.deepEqual(session.state.report.requests, [])
-  assert.deepEqual(actions, [])
-  assert.deepEqual(plans, [])
-
-  // Guide mode still allows read-only local math without OS input.
-  session.config.guide = true
-  await session.submit('请帮我算一下 (128 × 17 + 36) ÷ 4 = ?')
-  assert.equal(session.state.phase, 'done')
-  assert.match(session.state.text, /= 553$/)
-  assert.deepEqual(actions, [])
-  assert.deepEqual(plans, [])
-
-  // Static audit: none of the task-14 modules use eval, Function constructor, or child_process.
+test('fast, known-apps, and instant-warmup avoid eval and child_process', () => {
   for (const rel of [
-    '../src/instant-math.mjs',
     '../src/fast.mjs',
     '../desktop/known-apps.mjs',
     '../desktop/instant-warmup.mjs',
   ]) {
     const src = readFileSync(new URL(rel, import.meta.url), 'utf8')
     assert.doesNotMatch(src, /\beval\s*\(|new\s+Function\s*\(|child_process|execFile|execSync|\bspawn\s*\(/, rel)
-  }
-})
-
-test('instant math fails closed on division by zero, overly long/deep input, overflow, and ignores unsafe text', async () => {
-  const { session, plans, actions } = makeSession()
-  const limitCases = [
-    ...workload.mathErrors,
-    { input: '1 + '.repeat(45) + '1', reason: 'too_long' },
-    { input: '('.repeat(MAX_MATH_DEPTH + 2) + '1 + 1' + ')'.repeat(MAX_MATH_DEPTH + 2), reason: 'too_deep' },
-    { input: '1+'.repeat(35) + '1', reason: 'too_many_tokens' },
-  ]
-  for (const { input, reason } of limitCases) {
-    const res = evaluateMath(input)
-    assert.equal(res?.ok, false, input)
-    assert.equal(res?.reason, reason, input)
-    await session.submit(input)
-    assert.equal(session.state.phase, 'error', input)
-    assert.equal(session.state.report.route, 'local', input)
-  }
-  assert.deepEqual(actions, [])
-  assert.deepEqual(plans, [])
-
-  // Non-math, negations, conditionals, quotes, dates, hex, resolutions, and long prose must return null.
-  for (const text of [
-    ...workload.mathRejected,
-    'please review the invoice numbers and summarize the differences between quarter one and quarter two in detail '.repeat(2),
-  ]) {
-    assert.equal(evaluateMath(text), null, text)
-    assert.equal(quickPlan(text, desktop), null, text)
-  }
-  assert.ok(MAX_MATH_LENGTH >= 80)
-})
-
-test('instant math leaves ambiguous separators, dates and phone numbers to the model', () => {
-  for (const text of [
-    '1.500 + 500',
-    '12.345 * 2',
-    'calculate 1.500 + 500',
-    '9700-6473',
-    '99700-6473',
-    '555-1234',
-    '88-9700-6473',
-    '11-99700-6473',
-    '0800-123-4567',
-    '10/12',
-    '25/12',
-    '5/12.',
-    '2026-12',
-    '31-12-2026',
-    '12-05-2027',
-    '2026/12',
-    '12/2026',
-  ]) {
-    assert.equal(evaluateMath(text), null, text)
-    assert.equal(quickPlan(text, desktop), null, text)
-  }
-  for (const [input, value] of [
-    ['10 / 12', 0.833333333333],
-    ['10/12 =', 0.833333333333],
-    ['what is 9700-6473', 3227],
-    ['9700 - 6473', 3227],
-    ['100-50', 50],
-    ['8/2', 4],
-    ['100/25', 4],
-    ['0.125 * 8', 1],
-    ['3.14159 * 2', 6.28318],
-    ['1500.500 + 1', 1501.5],
-  ]) {
-    assert.equal(evaluateMath(input)?.value, value, input)
   }
 })
 
@@ -654,25 +557,6 @@ test('local fake server benchmark compares cold vs warm first-step latency, sock
   }
   const warmNewTcpDuringSteps = serverStats.tcpConnections - beforeWarmTcp
 
-  // Local instant commands (math) vs baseline model path: 0 remote requests and sub-millisecond latency.
-  const instantMathMs = []
-  let instantRemoteCalls = 0
-  const { session } = makeSession(
-    {},
-    {
-      plan() {
-        instantRemoteCalls++
-        return [done]
-      },
-    },
-  )
-  for (let i = 0; i < TRIALS; i++) {
-    const start = performance.now()
-    await session.submit('128 × 17 + 36')
-    instantMathMs.push(performance.now() - start)
-    assert.equal(session.state.text, '128 × 17 + 36 = 2212')
-  }
-
   // Local instant known-app matching + approval + policy path (measuring approval wait separately).
   const appDir = mkdtempSync(join(tmpdir(), 'skydive-bench-app-'))
   t.after(() => rmSync(appDir, { recursive: true, force: true }))
@@ -717,8 +601,6 @@ test('local fake server benchmark compares cold vs warm first-step latency, sock
   const coldP95 = percentile(coldFirstStepMs, 95)
   const warmP50 = percentile(warmFirstStepMs, 50)
   const warmP95 = percentile(warmFirstStepMs, 95)
-  const mathP50 = percentile(instantMathMs, 50)
-  const mathP95 = percentile(instantMathMs, 95)
   const appExecP50 = percentile(instantAppExecMs, 50)
   const appExecP95 = percentile(instantAppExecMs, 95)
   const appApprovalP50 = percentile(instantAppApprovalMs, 50)
@@ -728,9 +610,7 @@ test('local fake server benchmark compares cold vs warm first-step latency, sock
   assert.equal(warmPool.stats().reusedSockets, TRIALS)
   assert.equal(serverStats.reusedPostSockets, TRIALS)
   assert.equal(serverStats.coldPostSockets, TRIALS)
-  assert.equal(instantRemoteCalls, 0)
   assert.ok(warmP50 < coldP50, `expected warm p50 (${warmP50.toFixed(2)}ms) < cold p50 (${coldP50.toFixed(2)}ms)`)
-  assert.ok(mathP50 < warmP50, `expected instant math p50 (${mathP50.toFixed(2)}ms) < warm model p50`)
 
   // Suspend tears down the keep-alive socket cleanly.
   wakeup.suspend()
@@ -755,12 +635,6 @@ test('local fake server benchmark compares cold vs warm first-step latency, sock
         remotePosts: TRIALS,
         newSocketsDuringSteps: warmNewTcpDuringSteps,
         reusedSockets: warmPool.stats().reusedSockets,
-      },
-      instantMath: {
-        p50Ms: Number(mathP50.toFixed(2)),
-        p95Ms: Number(mathP95.toFixed(2)),
-        totalMs: Number(instantMathMs.reduce((a, b) => a + b, 0).toFixed(2)),
-        remotePosts: instantRemoteCalls,
       },
       instantApp: {
         execP50Ms: Number(appExecP50.toFixed(2)),

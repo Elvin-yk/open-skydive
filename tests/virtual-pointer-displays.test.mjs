@@ -501,11 +501,10 @@ test('Multi-display: negative-origin left/top monitors, mixed DPI, live scale/un
   // executionSettings validates displayId + region consistency and moveTakeover.
   const cfg = loadConfig(devNull, { DEEPSEEK_API_KEY: 'key-test' })
   const s = executionSettings(
-    { mode: 'vision', desktop: true, displayId: 20, region: { x: 100, y: 50, width: 800, height: 600, displayId: 20 }, moveTakeover: true },
+    { mode: 'vision', desktop: true, displayId: 20, region: { x: 100, y: 50, width: 800, height: 600, displayId: 20 } },
     cfg,
   )
   assert.equal(s.displayId, 20)
-  assert.equal(s.moveTakeover, true)
   assert.throws(
     () =>
       executionSettings(

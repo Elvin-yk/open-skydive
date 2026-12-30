@@ -1,6 +1,5 @@
 // Desktop private persistence (atomic 0600 workflows.json) and stepwise
 // semantic relocation + verification runner aligned with local AX access.
-import { assertImportCurrent } from '../src/workflow-import.mjs'
 import { randomUUID } from 'node:crypto'
 import {
   chmodSync,
@@ -27,9 +26,7 @@ import {
   assertWorkflowScope,
   buildNonPointerWorkflowAction,
   canvasStateChanged,
-  exportWorkflowJson,
   findWorkflowByNameOrId,
-  importWorkflowJson,
   isSameFocusOwner,
   matchSemanticControl,
   parseWorkflowTrigger,
@@ -40,7 +37,6 @@ import {
   validateWorkflowStore,
   workflowRevision,
 } from '../src/workflows.mjs'
-import { defaultWindowsAcl, verifyWindowsSddl } from './bridge.mjs'
 
 const MAX_STORE_BYTES = 512 * 1024
 const PERMISSION_ERROR_ZH = '无法确保工作流文件的当前用户私有权限，已拒绝写入'
@@ -75,7 +71,7 @@ export function createWorkflowStore({
   fileName = 'workflows.json',
   platform = process.platform,
   getuid = process.getuid,
-  windowsAcl = platform === 'win32' ? { ...defaultWindowsAcl(), verify: verifyWindowsSddl } : null,
+  windowsAcl = null,
 } = {}) {
   if (typeof directory !== 'string' || !directory.trim()) {
     throw Error('工作流存储目录无效')
@@ -223,34 +219,6 @@ export function createWorkflowStore({
     return { removed: true, workflows: next }
   }
 
-  function exportJson(ids = null) {
-    const all = list()
-    const selected = Array.isArray(ids) && ids.length ? all.filter((w) => ids.includes(w.id)) : all
-    if (!selected.length) throw Error('没有可导出的工作流')
-    return exportWorkflowJson(selected)
-  }
-
-  function importJson(rawJson, { replace = false, expected } = {}) {
-    const imported = importWorkflowJson(rawJson)
-    if (replace && expected !== undefined) throw Error('WORKFLOW_IMPORT_STALE')
-    const store = replace ? { version: WORKFLOW_SCHEMA_VERSION, workflows: [] } : readStore(expected !== undefined)
-    const byId = new Map(store.workflows.map((w) => [w.id, w]))
-    if (expected !== undefined) assertImportCurrent(store.workflows, imported, expected)
-    const nowIso = new Date().toISOString()
-    const merged = []
-    for (const wf of imported) {
-      const nextWf = validateWorkflow({ ...wf, updatedAt: nowIso })
-      byId.set(nextWf.id, nextWf)
-      merged.push(nextWf)
-    }
-    const workflows = [...byId.values()]
-    if (workflows.length > MAX_WORKFLOWS) {
-      throw Error(`导入后工作流总数超过上限（${MAX_WORKFLOWS}）`)
-    }
-    writeStore({ version: WORKFLOW_SCHEMA_VERSION, workflows })
-    return { imported: merged, workflows }
-  }
-
   return {
     filePath,
     load: readStore,
@@ -258,8 +226,6 @@ export function createWorkflowStore({
     get,
     save,
     remove,
-    exportJson,
-    importJson,
   }
 }
 

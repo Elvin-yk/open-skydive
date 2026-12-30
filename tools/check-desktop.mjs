@@ -1,6 +1,5 @@
 import { openPractice } from './launch-practice.mjs'
 import { checkedWorkflowResult } from './workflow-smoke-result.mjs'
-// Runs in the practice canvas. Does not grant desktop control or read a real mic.
 import { _electron } from 'playwright-core'
 import { join, resolve } from 'node:path'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -17,9 +16,9 @@ const flags = [
 ]
 const wav = process.env.SKYDIVE_TEST_WAV
 if (wav) flags.push('--use-file-for-fake-audio-capture=' + resolve(wav) + '%noloop')
-// Tests never need access to a real macOS Keychain.
 if (process.platform === 'darwin') flags.push('--use-mock-keychain')
 if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
+
 const app = await _electron.launch({
   executablePath: process.env.SKYDIVE_TEST_EXECUTABLE || createRequire(import.meta.url)('electron'),
   args: process.env.SKYDIVE_TEST_EXECUTABLE ? flags : [...flags, '.'],
@@ -31,6 +30,7 @@ const errors = []
 app.on('console', (msg) => {
   if (/^timing [a-zA-Z]+ [0-9]+$/.test(msg.text())) console.log(msg.text())
 })
+
 try {
   const page = await app.firstWindow()
   page.on('pageerror', (e) => errors.push(e.message))
@@ -54,43 +54,46 @@ try {
     await $('#prompt').fill(text)
     await $('#prompt').press('Enter')
   }
+
   await page.waitForSelector('body[data-ready=yes]')
   await take('launch')
   await openPractice(page)
-  // Keep the real pointer stationary. A simulated mouse can snap back to
-  // the OS pointer and correctly trigger takeover mid-command on macOS.
   await page.bringToFront()
   assert.equal(await page.evaluate(() => window.process?.env), undefined)
-  // Exercise the real preload and main-process handlers, including recorder suspension.
-  const shortcuts = (op, data) => page.evaluate(([op, data]) => window.sky.call(op, data), [op, data])
-  const initial = await shortcuts('getShortcuts')
-  assert.equal(initial.shortcuts.globalPttEnabled, false)
-  assert.equal(await shortcuts('setShortcutRecording', true), true)
-  assert.equal(await shortcuts('setShortcutRecording', false), false)
-  const changed = await shortcuts('setShortcuts', {
-    globalPttEnabled: true,
-    shortcuts: { globalPtt: 'Alt+Shift+V' },
+
+  // Exercise the real 2-slot shortcut manager (toggle + globalPtt)
+  const ipc = (op, data) => page.evaluate(([op, data]) => window.sky.call(op, data), [op, data])
+  const initial = await ipc('getShortcuts')
+  assert.equal(initial.shortcuts.globalPttEnabled, initial.globalPtt.supported)
+  assert.deepEqual(Object.keys(initial.shortcuts.values).sort(), ['globalPtt', 'toggle'])
+  assert.equal(await ipc('setShortcutRecording', true), true)
+  assert.equal(await ipc('setShortcutRecording', false), false)
+  const changed = await ipc('setShortcuts', {
+    shortcuts: { toggle: 'Alt+Space', globalPtt: 'Alt+Shift+V' },
   })
   assert.equal(changed.ok, true)
-  assert.equal(changed.status.globalPttEnabled, initial.globalPtt.supported)
-  assert.equal((await shortcuts('getShortcuts')).shortcuts.values.globalPtt, 'Alt+Shift+V')
-  const reset = await shortcuts('resetShortcuts')
+  assert.equal((await ipc('getShortcuts')).shortcuts.values.toggle, 'Alt+Space')
+  assert.equal((await ipc('getShortcuts')).shortcuts.values.globalPtt, 'Alt+Shift+V')
+  const reset = await ipc('resetShortcuts')
   assert.equal(reset.ok, true)
-  assert.equal(reset.status.globalPttEnabled, false)
   assert.deepEqual(reset.status.values, initial.shortcuts.defaults)
-  console.log('Desktop shortcut recording, update and reset passed')
+  console.log('Desktop 2-slot shortcut recording, update and reset passed')
+
   await take('studio')
   await submit('wait 120')
   await wait('done')
-  if (!(await $('#panelToolsMenu').evaluate((d) => d.open))) {
-    await $('#panelToolsMenu summary').click()
-  }
-  await $('#narrowCapsule').click()
+
+  // Spotlight compact <-> expanded mode round-trip
+  await page.evaluate(() => window.__setSpotlightMode('capsule'))
   assert.equal(await page.evaluate(() => document.body.dataset.shellMode), 'capsule')
-  await $('.skydive-capsule-root .skydive-capsule-expand').click()
+  assert.equal(await $('#panel').getAttribute('data-spotlight-mode'), 'capsule')
+  await $('#prompt').focus()
   assert.equal(await page.evaluate(() => document.body.dataset.shellMode), 'panel')
-  console.log('Desktop command dock and capsule toggle passed')
-  const workflow = async (op, data) => checkedWorkflowResult(op, await shortcuts(op, data))
+  assert.equal(await $('#panel').getAttribute('data-spotlight-mode'), 'panel')
+  console.log('Desktop Spotlight compact/expand round-trip passed')
+
+  // Local workflow save, `/` picker, parameter prompt, replay, and 1-click delete
+  const workflow = async (op, data) => checkedWorkflowResult(op, await ipc(op, data))
   const saved = await workflow('workflowSave', {
     version: 1,
     name: 'Poster title',
@@ -99,14 +102,16 @@ try {
     steps: [{ name: 'type', target: 'title', text: '{{title}}' }],
   })
   assert.equal((await workflow('workflowList'))[0].id, saved.id)
-  await submit('run workflow Poster title')
+  await $('#prompt').fill('/Poster')
+  assert(await $('#wfPopover').isVisible())
+  await $('.wfSlashRunBtn').first().click()
   const parameter = $('#wfParamFields input')
   await parameter.fill('Green Valley', { timeout: 5000 })
   await $('#wfParamSubmit').click()
   await wait('done', 7000)
-  assert.doesNotMatch(await workflow('workflowExport', saved.id), /Blue Horizon|Green Valley/i)
   assert.equal((await workflow('workflowDelete', saved.id)).removed, true)
-  console.log('Desktop workflow recording, parameter prompt and replay passed')
+  console.log('Desktop `/` workflow parameter prompt, replay and 1-click delete passed')
+
   if (wav) {
     await $('#mic').click()
     await wait('done', 18000)
@@ -115,21 +120,7 @@ try {
     await take('voice-result')
     console.log('Audio fixture → microphone worklet → local ASR passed')
   }
-  if (process.env.SKYDIVE_TEST_SWITCH === '1') {
-    // Inspect consent and switch twice without making any model request.
-    await $('#config').click()
-    await $('#tabModels').click()
-    await $('#mode').selectOption('alternate')
-    assert.match(await $('#notice').innerText(), /screenshot|截图/)
-    await $('#closeSettings').click()
-    await $('#config').click()
-    await $('#tabModels').click()
-    assert.equal(await $('#mode').inputValue(), 'alternate')
-    await $('#mode').selectOption('vision')
-    assert.match(await $('#notice').innerText(), /No images|不发送图片/)
-    await $('#closeSettings').click()
-    console.log('Model switching and per-mode screen consent passed')
-  }
+
   assert.deepEqual(errors, [])
 } catch (e) {
   const p = app.windows()[0]

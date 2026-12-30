@@ -35,1112 +35,408 @@
           <option value="zh" lang="zh-CN">中文</option>
         </select>
       </div>
-      <button id="workflowsBtn" type="button" class="headerActionBtn"><i data-icon="list"></i><span>工作流</span></button>
-      <button id="launchSettings" type="button" class="headerActionBtn" hidden><i data-icon="tune"></i><span>设置</span></button>
     </div>
   </header>
+
   <section id="launch" aria-label="启动引导" hidden>
     <div class="launchPane">
-    <div class="launchContent">
-      <div class="wizStepsBar">
-        <nav id="wizardSteps" class="wizardSteps" aria-label="启动向导步骤">
-          <button id="wizStepTab1" type="button" class="wizStepBtn" data-wizard-step="1" aria-current="step">
-            <span class="wizStepNum">1</span><span>系统权限</span>
-          </button>
-          <button id="wizStepTab2" type="button" class="wizStepBtn" data-wizard-step="2">
-            <span class="wizStepNum">2</span><span>连接模型</span>
-          </button>
-          <button id="wizStepTab3" type="button" class="wizStepBtn" data-wizard-step="3">
-            <span class="wizStepNum">3</span><span>快捷键与语音</span>
-          </button>
-        </nav>
-      </div>
-      <button id="launchBack" hidden><i data-icon="back"></i>返回上一步</button>
-      <section id="welcome" class="wizPage">
-        <div class="wizHero">
-          <h1 id="launchTitle">系统权限</h1>
-          <p class="lead" id="wizPermLead">开启辅助功能与屏幕录制以操作桌面；麦克风仅用于本机语音输入。</p>
-        </div>
-        <div class="wizPermList" role="list">
-          <div class="wizPermCard" role="listitem" id="wizPermCardAcc">
-            <span class="wizPermIcon" data-perm-icon="acc" aria-hidden="true"><i data-icon="pointer"></i></span>
-            <div class="wizPermInfo">
-              <div class="wizPermTitleRow">
-                <strong>辅助功能</strong>
-                <span class="wizBadgeReq" id="wizAccReqBadge">必选</span>
-              </div>
-              <small id="wizAccDesc">执行鼠标点击、滚动与键盘输入</small>
-              <button id="wizAccRepair" type="button" class="setupLink wizRepairLink" hidden>覆盖更新后仍无效？重置并重新授权</button>
-            </div>
-            <button id="wizAccBtn" type="button" class="outline wizPermAction">授权</button>
-          </div>
-          <div class="wizPermCard" role="listitem" id="wizPermCardScreen">
-            <span class="wizPermIcon" data-perm-icon="screen" aria-hidden="true"><i data-icon="display"></i></span>
-            <div class="wizPermInfo">
-              <div class="wizPermTitleRow">
-                <strong>屏幕录制</strong>
-                <span class="wizBadgeReq" id="wizScreenReqBadge">必选</span>
-              </div>
-              <small id="wizScreenDesc">仅在执行任务时截取所选屏幕或区域</small>
-              <button id="wizScreenRepair" type="button" class="setupLink wizRepairLink" hidden>覆盖更新后仍无效？重置并重新授权</button>
-            </div>
-            <button id="wizScreenBtn" type="button" class="outline wizPermAction">授权</button>
-          </div>
-          <div class="wizPermCard" role="listitem" id="wizPermCardMic">
-            <span class="wizPermIcon" data-perm-icon="mic" aria-hidden="true"><i data-icon="mic"></i></span>
-            <div class="wizPermInfo">
-              <div class="wizPermTitleRow">
-                <strong>麦克风</strong>
-                <span class="wizBadgeOpt" id="wizMicOptBadge">可选</span>
-              </div>
-              <small id="wizMicDesc">本机离线语音转写，不上传原始音频</small>
-              <button id="wizMicRepair" type="button" class="setupLink wizRepairLink" hidden>覆盖更新后仍无效？重置并重新授权</button>
-            </div>
-            <button id="wizMicBtn" type="button" class="outline wizPermAction">允许</button>
-          </div>
-        </div>
-        <p id="wizPermNotice" class="launchNote wizCenteredNote" role="status" hidden></p>
-        <div class="wizPermActions" id="wizPermActionsRow" hidden>
-          <button id="wizRecheckPerm" type="button" class="outline">重新检查</button>
-        </div>
-      </section>
-      <section id="launchAudio" hidden>
-        <h1>设置语音</h1>
-        <p class="lead">语音在本机离线识别。只想打字？可随时跳过。</p>
-        <div class="audioGrid2">
-          <div class="audioCard">
-            <div id="launchSpeech" class="between">
-              <strong>离线语音引擎</strong>
-              <span id="launchVoiceState" class="statusPill" role="status"></span>
-            </div>
-            <div class="voiceActions">
-              <button id="launchVoice" class="outline">下载语音包</button>
-              <button id="launchImportVoice" type="button" class="setupLink">导入离线归档</button>
-            </div>
-            <div class="setting launchSpeechField" id="launchSpeechLangBox">
-              <label for="launchSpeechLang">识别语言</label>
-              <select id="launchSpeechLang" autocomplete="off">
-                <option value="zh">中文 (zh)</option>
-                <option value="en">English (en)</option>
-                <option value="bn">বাংলা · 孟加拉语 (bn)</option>
-                <option value="hi">हिन्दी · 印地语 (hi)</option>
-                <option value="pl">Polski · 波兰语 (pl)</option>
-                <option value="pt">Português · 葡萄牙语 (pt)</option>
-                <option value="auto">自动识别 · 多语 (auto)</option>
-              </select>
-            </div>
-            <div class="setting launchSpeechField" id="launchSpeechPackBox">
-              <label for="launchSpeechPack">离线语音引擎</label>
-              <select id="launchSpeechPack" autocomplete="off">
-                <option value="zh-en">中英流式 · Zipformer (134 MB · 默认)</option>
-                <option value="qwen3">高精度中英多语 · Qwen3-ASR 0.6B + VAD (838 MB · Apache-2.0)</option>
-                <option value="multilingual">多语言离线 · Whisper Base + VAD (198 MB · MIT)</option>
-              </select>
-            </div>
-            <label class="launchSpeechHotwords" id="launchSpeechHotwordsBox" for="launchSpeechHotwords" hidden>语音热词（可选，逗号分隔）
-              <input id="launchSpeechHotwords" type="text" maxlength="500" autocomplete="off" placeholder="例如：京me, 飞书, Turbo, PR">
-            </label>
-            <div id="launchMirrorOption" class="launchNote" hidden>
-              <button id="launchMirrorRetry" class="setupLink">尝试第三方镜像</button>
-              <span>下载后仍会校验 SHA-256。</span>
-            </div>
-            <p id="launchSpeechNote" class="launchNote">安装后断网亦可离线语音输入。</p>
-          </div>
-          <div class="audioCard">
-            <div class="between micCheck">
-              <strong>麦克风自检</strong>
-              <button id="checkMic" class="outline"><i data-icon="mic"></i><span id="checkMicLabel">开始检测</span></button>
-            </div>
-            <meter id="micLevel" min="0" max="1" value="0" aria-label="输入音量"></meter>
-            <p id="micResult" class="launchNote" role="status">允许麦克风访问后说几句话，6 秒后自动停止。</p>
-            <button id="micPermission" class="setupLink" hidden>打开麦克风设置</button>
-            <div class="between micCheck">
-              <strong>本机识别短语</strong>
-              <button id="checkPhrase" class="outline" disabled aria-describedby="phraseResult"><i data-icon="mic"></i><span id="checkPhraseLabel">开始测试</span></button>
-            </div>
-            <p id="phraseResult" class="launchNote" role="status"></p>
-          </div>
-        </div>
-        <div class="wizFooter between">
-          <button id="voiceDesktop" type="button" class="ghostNavBtn">← 返回连接模型</button>
-          <button id="voiceTry" type="button" class="solid">完成语音检测</button>
-        </div>
-      </section>
-      <section id="launchDesktop" class="wizPage" hidden>
-        <div class="step2HeaderRow" id="step2HeaderRow">
-          <div class="step2TitleBlock">
-            <h1 id="launchDesktopTitle">连接模型</h1>
-            <p class="lead" id="launchDesktopLead" hidden>使用云端视觉模型、CLI 订阅账号或本机推理驱动桌面控制。</p>
-          </div>
-          <div class="step2HeaderControls">
-            <div id="launchAuthSwitch" class="authModeTabs" role="group" aria-label="模型连接方式">
-              <button id="launchApiKey" type="button" class="authModeTab" aria-pressed="true">API 密钥 / 本机推理</button>
-              <button id="launchCodex" type="button" class="authModeTab" aria-pressed="false">CLI 账号免密登录</button>
-            </div>
-            <button id="launchCancelSwitch" type="button" class="ghostNavBtn" hidden>保留原连接</button>
-          </div>
-        </div>
-        <div id="launchSummary" class="launchSummary" hidden></div>
-        <p id="launchUnreadableNotice" class="launchNote unreadableNotice" role="alert" hidden>此前保存的加密连接无法读取，请重新配置模型密钥。</p>
-        <div id="launchCliSection" hidden>
-          <div class="cliCardsGrid" role="group" aria-label="本机 CLI 订阅工具">
-            <button id="launchCliCodex" type="button" class="outline providerCard2" data-cli-provider="codex" aria-pressed="true">
-              <strong>Codex CLI</strong>
-              <small>ChatGPT Plus · Pro</small>
+      <div class="launchContent">
+        <div class="wizStepsBar">
+          <nav id="wizardSteps" class="wizardSteps" aria-label="启动向导步骤">
+            <button id="wizStepTab1" type="button" class="wizStepBtn" data-wizard-step="1" aria-current="step">
+              <span class="wizStepNum">1</span><span>系统权限</span>
             </button>
-            <button id="launchCliClaude" type="button" class="outline providerCard2" data-cli-provider="claude-cli" aria-pressed="false">
-              <strong>Claude Code</strong>
-              <small>Claude Pro · Max</small>
+            <button id="wizStepTab2" type="button" class="wizStepBtn" data-wizard-step="2">
+              <span class="wizStepNum">2</span><span>连接模型</span>
             </button>
-            <button id="launchCliAgy" type="button" class="outline providerCard2" data-cli-provider="agy-cli" aria-pressed="false">
-              <strong>Antigravity CLI</strong>
-              <small>Google AI Pro · Ultra</small>
+            <button id="wizStepTab3" type="button" class="wizStepBtn" data-wizard-step="3">
+              <span class="wizStepNum">3</span><span>快捷键与语音</span>
             </button>
-            <button id="launchCliOpencode" type="button" class="outline providerCard2" data-cli-provider="opencode-cli" aria-pressed="false">
-              <strong>OpenCode</strong>
-              <small>Copilot · Multi-Auth</small>
-            </button>
+          </nav>
+        </div>
+
+        <section id="welcome" class="wizPage">
+          <div class="wizHero">
+            <h1 id="launchTitle">系统权限</h1>
+            <p class="lead" id="wizPermLead">开启辅助功能与屏幕录制以操作桌面；麦克风仅用于本机语音输入。</p>
           </div>
-          <div id="launchCodexPanel" hidden>
-            <p id="launchCodexStatus" class="launchNote" role="status"></p>
-            <div id="launchCodexPrepBox" class="codexCard" hidden>
-              <p id="launchCodexAssetMeta" class="launchNote"></p>
-              <p id="launchCodexProgress" class="launchNote" role="status" hidden></p>
-              <div id="launchCodexMirrorOption" class="launchNote" hidden>
-                <button id="launchCodexMirrorRetry" type="button" class="setupLink">尝试第三方镜像</button>
-                <span>镜像站会收到你的 IP 地址和公开下载链接。下载后仍会校验文件。</span>
+          <div class="wizPermList" role="list">
+            <div class="wizPermCard" role="listitem" id="wizPermCardAcc">
+              <span class="wizPermIcon" data-perm-icon="acc" aria-hidden="true"><i data-icon="pointer"></i></span>
+              <div class="wizPermInfo">
+                <div class="wizPermTitleRow">
+                  <strong>辅助功能</strong>
+                  <span class="wizBadgeReq" id="wizAccReqBadge">必选</span>
+                </div>
+                <small id="wizAccDesc">执行鼠标点击、滚动与键盘输入</small>
+                <button id="wizAccRepair" type="button" class="setupLink wizRepairLink" hidden>覆盖更新后仍无效？重置并重新授权</button>
               </div>
-              <div class="row codexBtnRow">
-                <button id="launchCodexPrepare" type="button" class="outline">准备官方登录组件</button>
-                <button id="launchCodexImport" type="button" class="outline">离线导入组件包</button>
-                <button id="launchCodexCancelPrepare" type="button" class="outline" hidden>取消准备</button>
+              <button id="wizAccBtn" type="button" class="outline wizPermAction">授权</button>
+            </div>
+            <div class="wizPermCard" role="listitem" id="wizPermCardScreen">
+              <span class="wizPermIcon" data-perm-icon="screen" aria-hidden="true"><i data-icon="display"></i></span>
+              <div class="wizPermInfo">
+                <div class="wizPermTitleRow">
+                  <strong>屏幕录制</strong>
+                  <span class="wizBadgeReq" id="wizScreenReqBadge">必选</span>
+                </div>
+                <small id="wizScreenDesc">仅在执行任务时截取所选屏幕或区域</small>
+                <button id="wizScreenRepair" type="button" class="setupLink wizRepairLink" hidden>覆盖更新后仍无效？重置并重新授权</button>
               </div>
+              <button id="wizScreenBtn" type="button" class="outline wizPermAction">授权</button>
             </div>
-            <div id="launchCodexReuseBox" class="codexCard" hidden>
-              <p id="launchCodexReuseText" class="launchNote"></p>
-              <div class="row codexBtnRow">
-                <button id="launchCodexReuseConfirm" type="button" class="outline">沿用已有登录</button>
-                <button id="launchCodexRelogin" type="button" class="outline">重新登录</button>
+            <div class="wizPermCard" role="listitem" id="wizPermCardMic">
+              <span class="wizPermIcon" data-perm-icon="mic" aria-hidden="true"><i data-icon="mic"></i></span>
+              <div class="wizPermInfo">
+                <div class="wizPermTitleRow">
+                  <strong>麦克风</strong>
+                  <span class="wizBadgeOpt" id="wizMicOptBadge">可选</span>
+                </div>
+                <small id="wizMicDesc">本机离线语音转写，不上传原始音频</small>
+                <button id="wizMicRepair" type="button" class="setupLink wizRepairLink" hidden>覆盖更新后仍无效？重置并重新授权</button>
               </div>
+              <button id="wizMicBtn" type="button" class="outline wizPermAction">允许</button>
             </div>
-            <div id="launchCodexLoginRow" class="row codexBtnRow">
-              <button id="launchCodexLogin" type="button" class="outline" hidden>登录 ChatGPT 账号</button>
-              <button id="launchCodexRefresh" type="button" class="outline">刷新状态</button>
-            </div>
-            <div id="launchCodexTestBox" hidden>
-              <p id="launchCodexTestNote" class="launchNote">测试会向 OpenAI 发送内置蓝方块图片和固定短文本，可能消耗 ChatGPT / Codex 账号额度。兼容性测试通过只表示能处理测试请求。</p>
-              <p id="launchCodexTestResult" class="launchNote" role="status" hidden></p>
-            </div>
-            <div id="launchCodexApplyBox" class="connFooterBar" hidden>
-              <label id="launchCodexRememberRow" class="launchCheck"><input type="checkbox" id="launchCodexPersist" checked autocomplete="off">记住配置（推荐）</label>
-              <div class="connFooterBtns">
-                <button id="launchCodexTest" type="button" class="outline">测试连接</button>
-                <button id="launchCodexApply" type="button" class="solid">保存并应用</button>
-              </div>
-            </div>
-            <p id="launchCodexNote" class="launchNote">下载或导入组件时会校验 SHA-256。登录状态由本机 Codex 保存，其他应用也可能使用。“仅本次”只适用于 Open Skydive 的连接设置。</p>
           </div>
-          <div id="launchGenericCliPanel" hidden>
-            <div class="codexCard">
-              <div class="between">
-                <p id="launchGenericCliStatus" class="launchNote" role="status"></p>
+          <p id="wizPermNotice" class="launchNote wizCenteredNote" role="status" hidden></p>
+          <div class="wizPermActions" id="wizPermActionsRow" hidden>
+            <button id="wizRecheckPerm" type="button" class="outline">重新检查</button>
+          </div>
+        </section>
+
+        <section id="launchDesktop" class="wizPage" hidden>
+          <div class="step2HeaderRow" id="step2HeaderRow">
+            <div class="step2TitleBlock">
+              <h1 id="launchDesktopTitle">连接模型</h1>
+              <p class="lead" id="launchDesktopLead" hidden>使用云端视觉模型、CLI 订阅账号或本机推理驱动桌面操作。</p>
+            </div>
+            <div class="step2HeaderControls">
+              <div id="launchAuthSwitch" class="authModeTabs" role="group" aria-label="模型连接方式">
+                <button id="launchApiKey" type="button" class="authModeTab" aria-pressed="true">API 密钥 / 本机推理</button>
+                <button id="launchCodex" type="button" class="authModeTab" aria-pressed="false">CLI 账号免密登录</button>
+              </div>
+              <button id="launchCancelSwitch" type="button" class="ghostNavBtn" hidden>保留原连接</button>
+            </div>
+          </div>
+
+          <p id="launchUnreadableNotice" class="launchNote unreadableNotice" role="alert" hidden>此前保存的加密连接无法读取，请重新配置模型密钥。</p>
+
+          <div id="launchCliSection" hidden>
+            <div class="cliCardsGrid" role="group" aria-label="本机 CLI 订阅工具">
+              <button id="launchCliCodex" type="button" class="outline providerCard2" data-cli-provider="codex" aria-pressed="true">
+                <strong>Codex CLI</strong>
+                <small>ChatGPT Plus · Pro</small>
+              </button>
+              <button id="launchCliClaude" type="button" class="outline providerCard2" data-cli-provider="claude-cli" aria-pressed="false">
+                <strong>Claude Code</strong>
+                <small>Claude Pro · Max</small>
+              </button>
+              <button id="launchCliAgy" type="button" class="outline providerCard2" data-cli-provider="agy-cli" aria-pressed="false">
+                <strong>Antigravity CLI</strong>
+                <small>Google AI Pro · Ultra</small>
+              </button>
+              <button id="launchCliOpencode" type="button" class="outline providerCard2" data-cli-provider="opencode-cli" aria-pressed="false">
+                <strong>OpenCode</strong>
+                <small>Copilot · Multi-Auth</small>
+              </button>
+            </div>
+
+            <div id="launchCodexPanel" hidden>
+              <p id="launchCodexStatus" class="launchNote" role="status"></p>
+              <div id="launchCodexPrepBox" class="codexCard" hidden>
+                <p id="launchCodexAssetMeta" class="launchNote"></p>
+                <p id="launchCodexProgress" class="launchNote" role="status" hidden></p>
                 <div class="row codexBtnRow">
-                  <button id="launchGenericCliLogin" type="button" class="outline" hidden>登录账号</button>
-                  <button id="launchGenericCliRefresh" type="button" class="outline">刷新状态</button>
+                  <button id="launchCodexPrepare" type="button" class="outline">准备官方登录组件</button>
+                  <button id="launchCodexImport" type="button" class="outline">离线导入组件包</button>
+                  <button id="launchCodexCancelPrepare" type="button" class="outline" hidden>取消准备</button>
                 </div>
               </div>
-              <p id="launchGenericCliTransport" class="launchNote monoHint"></p>
+              <div id="launchCodexReuseBox" class="codexCard" hidden>
+                <p id="launchCodexReuseText" class="launchNote"></p>
+                <div class="row codexBtnRow">
+                  <button id="launchCodexReuseConfirm" type="button" class="outline">沿用已有登录</button>
+                  <button id="launchCodexRelogin" type="button" class="outline">重新登录</button>
+                </div>
+              </div>
+              <div id="launchCodexLoginRow" class="row codexBtnRow">
+                <button id="launchCodexLogin" type="button" class="outline" hidden>登录 ChatGPT 账号</button>
+                <button id="launchCodexRefresh" type="button" class="outline">刷新状态</button>
+              </div>
+              <div id="launchCodexTestBox" hidden>
+                <p id="launchCodexTestNote" class="launchNote">测试仅发送内置示例图片和短文本以验证连接。</p>
+                <p id="launchCodexTestResult" class="launchNote" role="status" hidden></p>
+              </div>
+              <div id="launchCodexApplyBox" class="connFooterBar" hidden>
+                <label id="launchCodexRememberRow" class="launchCheck"><input type="checkbox" id="launchCodexPersist" checked autocomplete="off">记住配置（推荐）</label>
+                <div class="connFooterBtns">
+                  <button id="launchCodexTest" type="button" class="outline">测试连接</button>
+                  <button id="launchCodexApply" type="button" class="solid">保存并应用</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="launchGenericCliPanel" hidden>
+              <div class="codexCard">
+                <div class="between">
+                  <p id="launchGenericCliStatus" class="launchNote" role="status"></p>
+                  <div class="row codexBtnRow">
+                    <button id="launchGenericCliLogin" type="button" class="outline" hidden>登录账号</button>
+                    <button id="launchGenericCliRefresh" type="button" class="outline">刷新状态</button>
+                  </div>
+                </div>
+                <p id="launchGenericCliTransport" class="launchNote monoHint"></p>
+              </div>
+              <div class="connFieldGroup">
+                <div class="connFieldHeader">
+                  <label for="launchCliModelId">模型名</label>
+                </div>
+                <input id="launchCliModelId" type="text" maxlength="160" autocomplete="off" spellcheck="false" readonly placeholder="输入模型 ID">
+                <div id="launchCliPresets" class="modelPresetPills"></div>
+              </div>
+              <div class="connFooterBar">
+                <label id="launchGenericCliRememberRow" class="launchCheck"><input type="checkbox" id="launchGenericCliPersist" checked autocomplete="off">记住配置（推荐）</label>
+                <div class="connFooterBtns">
+                  <button id="launchGenericCliTest" type="button" class="outline">测试连接</button>
+                  <button id="launchGenericCliApply" type="button" class="solid">保存并应用</button>
+                </div>
+              </div>
+              <p id="launchGenericCliTestResult" class="launchNote" role="status" hidden></p>
+            </div>
+          </div>
+
+          <div id="launchCredentials">
+            <div class="connFieldHeader">
+              <span class="connSectionLabel">提供商</span>
+            </div>
+            <div class="providerGrid" role="group" aria-label="API 服务商">
+              <button id="launchOpenAI" type="button" class="outline providerCard2" aria-controls="launchCredentials">
+                <strong>OpenAI</strong><small>GPT</small>
+              </button>
+              <button id="launchAnthropic" type="button" class="outline providerCard2" aria-controls="launchCredentials">
+                <strong>Anthropic</strong><small>Claude</small>
+              </button>
+              <button id="launchGemini" type="button" class="outline providerCard2" aria-controls="launchCredentials">
+                <strong>Google</strong><small>Gemini</small>
+              </button>
+              <button id="launchDeepSeek" type="button" class="outline providerCard2" aria-controls="launchCredentials">
+                <strong>DeepSeek</strong><small>DeepSeek</small>
+              </button>
+              <button id="launchKimi" type="button" class="outline providerCard2" aria-controls="launchCredentials">
+                <strong>Moonshot</strong><small>Kimi</small>
+              </button>
+              <button id="launchGlm" type="button" class="outline providerCard2" aria-controls="launchCredentials">
+                <strong>Z.ai</strong><small>GLM</small>
+              </button>
+              <button id="launchDoubao" type="button" class="outline providerCard2" aria-controls="launchCredentials">
+                <strong>ByteDance</strong><small>Doubao-Seed</small>
+              </button>
+              <button id="launchOpenRouter" type="button" class="outline providerCard2" aria-controls="launchCredentials">
+                <strong>OpenRouter</strong><small>Multi-Model</small>
+              </button>
+              <button id="launchLocal" type="button" class="outline providerCard2" aria-controls="launchCredentials">
+                <strong>Ollama</strong><small>Local</small>
+              </button>
+              <button id="launchLmStudio" type="button" class="outline providerCard2" aria-controls="launchCredentials">
+                <strong>LM Studio</strong><small>Local</small>
+              </button>
+              <button id="launchCustom" type="button" class="outline providerCard2" aria-controls="launchCredentials">
+                <strong>第三方 API 代理</strong><small>自定义网关</small>
+              </button>
+              <button id="launchNvidia" type="button" class="outline providerCard2" aria-controls="launchCredentials" hidden>
+                <strong>NVIDIA</strong><small>NIM</small>
+              </button>
             </div>
             <div class="connFieldGroup">
-              <div class="connFieldHeader">
-                <label for="launchCliModelId">模型名</label>
+              <div class="apiBaseHeader">
+                <label for="launchBaseUrl">API Base</label>
+                <div id="launchProtocolBar" class="inlineProtoBar" role="group" aria-label="API 协议" hidden>
+                  <button type="button" class="protoPill" data-proto="chat" aria-pressed="true">Chat Completions</button>
+                  <button type="button" class="protoPill" data-proto="responses" aria-pressed="false">Responses API</button>
+                  <button type="button" class="protoPill" data-proto="anthropic" aria-pressed="false">Anthropic Messages</button>
+                </div>
+                <div id="launchRegionBar" class="inlineProtoBar" hidden></div>
+                <span id="launchProtocolBadge" class="protoReadonlyBadge"></span>
               </div>
-              <input id="launchCliModelId" type="text" maxlength="160" autocomplete="off" spellcheck="false" readonly placeholder="输入模型 ID">
-              <div id="launchCliPresets" class="modelPresetPills"></div>
+              <input id="launchBaseUrl" type="url" maxlength="2048" autocomplete="off" spellcheck="false" readonly>
+            </div>
+            <div id="launchModels" class="connFieldGroup">
+              <div class="connFieldHeader">
+                <label id="launchModelLabel" for="launchModelId">模型名</label>
+                <button id="launchLocalScan" type="button" class="setupLink" hidden>检测本机模型</button>
+              </div>
+              <input id="launchModelId" type="text" maxlength="160" autocomplete="off" spellcheck="false" readonly placeholder="输入模型 ID">
+              <div id="launchPresets" class="modelPresetPills"></div>
+              <p id="launchLocalStatus" class="launchNote" role="status" hidden></p>
+            </div>
+            <div id="launchKeyGroup" class="connFieldGroup">
+              <div class="connFieldHeader">
+                <label id="launchKeyLabel" for="launchKey">密钥</label>
+                <div class="connFieldLinks">
+                  <button id="launchJumpCli" type="button" class="setupLink" hidden></button>
+                  <button id="launchCreateKey" type="button" class="setupLink">获取密钥 ↗</button>
+                </div>
+              </div>
+              <input id="launchKey" type="password" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="粘贴 API 密钥">
+              <div id="launchKeyDetect" class="keyDetect" role="status" hidden></div>
             </div>
             <div class="connFooterBar">
-              <label id="launchGenericCliRememberRow" class="launchCheck"><input type="checkbox" id="launchGenericCliPersist" checked autocomplete="off">记住配置（推荐）</label>
+              <div class="connFooterLeft">
+                <label id="rememberRow" class="launchCheck"><input type="checkbox" id="launchPersist" checked autocomplete="off">记住配置（推荐）</label>
+              </div>
               <div class="connFooterBtns">
-                <button id="launchGenericCliTest" type="button" class="outline">测试连接</button>
-                <button id="launchGenericCliApply" type="button" class="solid">保存并应用</button>
+                <button id="launchTest" type="button" class="outline" aria-describedby="launchTestNote" disabled>测试连接</button>
+                <button id="launchSaveApiKey" type="button" class="solid" disabled>保存并下一步</button>
               </div>
             </div>
-            <p id="launchGenericCliTestResult" class="launchNote" role="status" hidden></p>
+            <p id="launchTestNote" class="launchNote">测试仅发送内置示例图片和固定短文本以验证连接。</p>
+            <p id="launchTestResult" role="status" hidden></p>
           </div>
-        </div>
-        <div id="launchCredentials">
-          <div class="connFieldHeader">
-            <span class="connSectionLabel">提供商</span>
-          </div>
-          <div class="providerGrid" role="group" aria-label="API 服务商">
-            <button id="launchOpenAI" type="button" class="outline providerCard2" aria-controls="launchCredentials">
-              <strong>OpenAI</strong><small>GPT</small>
-            </button>
-            <button id="launchAnthropic" type="button" class="outline providerCard2" aria-controls="launchCredentials">
-              <strong>Anthropic</strong><small>Claude</small>
-            </button>
-            <button id="launchGemini" type="button" class="outline providerCard2" aria-controls="launchCredentials">
-              <strong>Google</strong><small>Gemini</small>
-            </button>
-            <button id="launchDeepSeek" type="button" class="outline providerCard2" aria-controls="launchCredentials">
-              <strong>DeepSeek</strong><small>DeepSeek</small>
-            </button>
-            <button id="launchKimi" type="button" class="outline providerCard2" aria-controls="launchCredentials">
-              <strong>Moonshot</strong><small>Kimi</small>
-            </button>
-            <button id="launchGlm" type="button" class="outline providerCard2" aria-controls="launchCredentials">
-              <strong>Z.ai</strong><small>GLM</small>
-            </button>
-            <button id="launchDoubao" type="button" class="outline providerCard2" aria-controls="launchCredentials">
-              <strong>ByteDance</strong><small>Doubao-Seed</small>
-            </button>
-            <button id="launchOpenRouter" type="button" class="outline providerCard2" aria-controls="launchCredentials">
-              <strong>OpenRouter</strong><small>Multi-Model</small>
-            </button>
-            <button id="launchLocal" type="button" class="outline providerCard2" aria-controls="launchCredentials">
-              <strong>Ollama</strong><small>Local</small>
-            </button>
-            <button id="launchLmStudio" type="button" class="outline providerCard2" aria-controls="launchCredentials">
-              <strong>LM Studio</strong><small>Local</small>
-            </button>
-            <button id="launchCustom" type="button" class="outline providerCard2" aria-controls="launchCredentials">
-              <strong>第三方 API 代理</strong><small>自定义网关</small>
-            </button>
-            <button id="launchNvidia" type="button" class="outline providerCard2" aria-controls="launchCredentials" hidden>
-              <strong>NVIDIA</strong><small>NIM</small>
-            </button>
-          </div>
-          <div class="connFieldGroup">
-            <div class="apiBaseHeader">
-              <label for="launchBaseUrl">API Base</label>
-              <div id="launchProtocolBar" class="inlineProtoBar" role="group" aria-label="API 协议" hidden>
-                <button type="button" class="protoPill" data-proto="chat" aria-pressed="true">Chat Completions</button>
-                <button type="button" class="protoPill" data-proto="responses" aria-pressed="false">Responses API</button>
-                <button type="button" class="protoPill" data-proto="anthropic" aria-pressed="false">Anthropic Messages</button>
+
+          <div id="launchConnected" class="launchConnectedCard" hidden>
+            <div class="between launchConnectedHead">
+              <div class="row launchConnectedTitle">
+                <span id="launchLockIcon" class="wizConnLockIcon" hidden aria-hidden="true"><i data-icon="lock"></i></span>
+                <span id="launchConnDot" class="dot"></span>
+                <strong id="launchModel"></strong>
+                <span id="launchReady" class="statusPill" data-policy="smart">✓ 已连接</span>
+                <span id="launchLockedBadge" class="statusPill lockedPill" hidden>钥匙串保护</span>
               </div>
-              <div id="launchRegionBar" class="inlineProtoBar" hidden></div>
-              <span id="launchProtocolBadge" class="protoReadonlyBadge"></span>
-            </div>
-            <input id="launchBaseUrl" type="url" maxlength="2048" autocomplete="off" spellcheck="false" readonly>
-          </div>
-          <div id="launchModels" class="connFieldGroup">
-            <div class="connFieldHeader">
-              <label id="launchModelLabel" for="launchModelId">模型名</label>
-              <button id="launchLocalScan" type="button" class="setupLink" hidden>检测本机模型</button>
-            </div>
-            <input id="launchModelId" type="text" maxlength="160" autocomplete="off" spellcheck="false" readonly placeholder="输入模型 ID">
-            <div id="launchPresets" class="modelPresetPills"></div>
-            <p id="launchLocalStatus" class="launchNote" role="status" hidden></p>
-          </div>
-          <div id="launchKeyGroup" class="connFieldGroup">
-            <div class="connFieldHeader">
-              <label id="launchKeyLabel" for="launchKey">密钥</label>
-              <div class="connFieldLinks">
-                <button id="launchJumpCli" type="button" class="setupLink" hidden></button>
-                <button id="launchCreateKey" type="button" class="setupLink">获取密钥 ↗</button>
+              <div class="row launchConnectedActions">
+                <button id="launchSwitchConnection" type="button" class="outline compactBtn" hidden>更换模型</button>
+                <button id="launchUnlock" type="button" class="solid" hidden>解锁已保存的连接</button>
               </div>
             </div>
-            <input id="launchKey" type="password" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="粘贴 API 密钥" aria-describedby="launchKeyHint">
-            <div id="launchKeyDetect" class="keyDetect" role="status" hidden></div>
-            <p id="launchKeyHint" class="launchNote" hidden></p>
+            <p id="launchLockedHint" class="launchNote lockedCardHint" hidden>密钥已加密保存在系统钥匙串中。点击「解锁已保存的连接」即可加载使用，也可直接更换其他模型。</p>
           </div>
-          <div class="connFooterBar">
-            <div class="connFooterLeft">
-              <label id="rememberRow" class="launchCheck"><input type="checkbox" id="launchPersist" checked autocomplete="off">记住配置（推荐）</label>
-            </div>
-            <div class="connFooterBtns">
-              <button id="launchTest" type="button" class="outline" aria-describedby="launchTestNote" disabled>测试连接</button>
-              <button id="launchSaveApiKey" type="button" class="solid" disabled>保存并下一步</button>
-            </div>
+        </section>
+
+        <section id="wizardStep3" class="wizPage" hidden>
+          <div class="wizHero">
+            <h1>快捷键与语音</h1>
+            <p class="lead">点击组合键即可直接改键，紧急停止固定为 Esc。</p>
           </div>
-          <p id="launchTestNote" class="launchNote">测试只发送内置图片和固定短文本，可能产生 API 费用。兼容性测试通过只表示能处理测试请求。</p>
-          <p id="launchTestResult" role="status" hidden></p>
-        </div>
-        <div id="launchConnected" class="launchConnectedCard" hidden>
-          <div class="between launchConnectedHead">
-            <div class="row launchConnectedTitle">
-              <span id="launchLockIcon" class="wizConnLockIcon" hidden aria-hidden="true"><i data-icon="lock"></i></span>
-              <span id="launchConnDot" class="dot"></span>
-              <strong id="launchModel"></strong>
-              <span id="launchReady" class="statusPill" data-policy="smart">已就绪</span>
-              <span id="launchLockedBadge" class="statusPill lockedPill" hidden>钥匙串保护</span>
+          <div class="wizShortcutCard">
+            <div class="setting shortcutRow">
+              <div>
+                <strong>唤出 / 收起悬浮栏</strong>
+                <small class="wizRowHint">收起时自动停止收音与画面采集</small>
+              </div>
+              <button id="wizRecordToggle" type="button" class="outline shortcutBtn" data-shortcut-slot="toggle"></button>
             </div>
-            <div class="row launchConnectedActions">
-              <button id="launchSwitchConnection" type="button" class="outline compactBtn" hidden>更换模型</button>
-              <button id="launchUnlock" type="button" class="solid" hidden>解锁已保存的连接</button>
+            <div class="setting shortcutRow">
+              <div>
+                <strong>全局按住说话</strong>
+                <small class="wizRowHint">不抢前台焦点，按住说话松开即提交</small>
+              </div>
+              <button id="wizRecordGlobalPtt" type="button" class="outline shortcutBtn" data-shortcut-slot="globalPtt"></button>
             </div>
+            <p id="wizShortcutError" class="launchNote" role="alert" hidden></p>
           </div>
-          <p id="launchLockedHint" class="launchNote lockedCardHint" hidden>密钥已加密保存在系统钥匙串中。点击「解锁已保存的连接」即可加载使用，也可直接更换其他模型。</p>
-        </div>
-        <div id="launchPermissions" class="launchNote"></div>
-        <div id="launchScopeGrid" class="scopeGrid2">
-          <div class="scopeCol">
-            <div class="setting" id="launchDisplayRow" hidden>
-              <label for="launchDisplay">共享屏幕</label>
-              <select id="launchDisplay"></select>
+
+          <div class="wizVoiceCard">
+            <div class="between wizVoiceHead">
+              <div>
+                <strong>本机离线语音引擎（可选）</strong>
+                <small class="wizRowHint" id="wizVoiceSub">语音全程留在本机识别；只打字可直接使用</small>
+              </div>
+              <span id="wizVoiceBadge" class="statusPill">已就绪</span>
             </div>
-            <div class="setting" id="launchRegionRow" hidden>
-              <span id="launchRegionLabel">整个主屏</span>
-              <div class="row"><button id="launchFullScreen" type="button" hidden>清除</button><button id="launchCrop" type="button" class="outline compactBtn">框选工作区</button></div>
-            </div>
-          </div>
-          <div class="scopeCol">
-            <div id="launchAskPolicyRow" class="setting" hidden>
-              <label for="launchAskPolicy">审批档位</label>
-              <select id="launchAskPolicy" autocomplete="off" aria-describedby="launchPolicyHint">
-                <option value="always">每次询问</option>
-                <option value="smart">智能审批（推荐）</option>
-                <option value="turbo">Turbo（仅本次生效）</option>
+            <div class="between wizVoiceControls">
+              <select id="wizSpeechPack" aria-label="离线语音引擎" autocomplete="off">
+                <option value="zh-en">中英流式 · Zipformer (134 MB · 默认)</option>
+                <option value="qwen3">高精度多语 · Qwen3-ASR 0.6B (838 MB)</option>
+                <option value="multilingual">多语言 · Whisper Base (198 MB)</option>
               </select>
+              <div class="row wizVoiceBtns">
+                <button id="wizDownloadVoice" type="button" class="outline compactBtn" hidden>下载语音包</button>
+                <button id="wizTestMic" type="button" class="outline compactBtn">测试麦克风</button>
+              </div>
             </div>
-            <label id="launchGuideRow" class="launchCheck"><input type="checkbox" id="launchGuide" autocomplete="off">只标注，不操作</label>
-            <p id="launchPolicyHint" class="launchNote compactHint"></p>
+            <meter id="wizMicLevel" min="0" max="1" value="0" aria-label="输入音量" hidden></meter>
+            <p id="wizVoiceNote" class="launchNote" role="status" hidden></p>
           </div>
-        </div>
-        <details id="launchOptions">
-          <summary>高级执行选项</summary>
-          <div role="group" aria-label="执行模式" class="launchModes">
-            <button id="brainSingle" aria-pressed="true"><i data-icon="single"></i>单脑</button>
-            <button id="brainDual" aria-pressed="false"><i data-icon="dual"></i>双脑</button>
-          </div>
-          <p id="brainHint" aria-live="polite"></p>
-          <label id="launchPrelocateRow" class="launchCheck"><input type="checkbox" id="launchPrelocate" autocomplete="off">开麦时先将所选范围的截图发给 DeepSeek，提前定位控件</label>
-          <label id="launchAxRow" class="launchCheck" hidden><input type="checkbox" id="launchAx" autocomplete="off">同时共享当前窗口可见控件信息（辅助功能）</label>
-          <p id="launchAxNote" class="launchNote" hidden></p>
-        </details>
-        <p id="launchDisclosure" class="compactDisclosure"></p>
-        <input id="quickCommand" type="text" placeholder="输入第一条桌面指令（可选）" aria-label="桌面指令" maxlength="2500" autocomplete="off" hidden>
-        <div class="wizFooter wizFooterEnd" id="launchScopeFooter" hidden>
-          <div class="wizFooterRight">
-            <button id="launchStart" class="solid wizPrimaryCta" aria-describedby="launchDisclosure"><span id="launchStartLabel">开始使用</span></button>
-          </div>
-        </div>
-      </section>
-      <section id="wizardStep3" class="wizPage" hidden>
-        <div class="wizHero">
-          <h1>快捷键与语音</h1>
-          <p class="lead">核对全局热键（点击即可直接改键），离线语音包可按需安装。</p>
-        </div>
-        <div class="wizShortcutCard">
-          <div class="setting shortcutRow">
-            <div>
-              <strong>唤出 / 收起悬浮栏</strong>
-              <small class="wizRowHint">收起时自动停止收音与画面采集</small>
-            </div>
-            <kbd id="wizSummonKey">⌃ + Space</kbd>
-          </div>
-          <div class="setting shortcutRow">
-            <div>
-              <strong>全局按住说话</strong>
-              <small class="wizRowHint">不抢前台焦点，按住说话松开即提交</small>
-            </div>
-            <button id="wizRecordGlobalPtt" type="button" class="outline shortcutBtn" data-shortcut-slot="globalPtt"></button>
-          </div>
-          <div class="setting shortcutRow">
-            <div>
-              <strong>切换语音收音</strong>
-              <small class="wizRowHint">点按一次开始听，再按一次停止</small>
-            </div>
-            <button id="wizRecordVoiceToggle" type="button" class="outline shortcutBtn" data-shortcut-slot="voiceToggle"></button>
-          </div>
-          <div class="setting shortcutRow">
-            <div>
-              <strong>紧急停止控制</strong>
-              <small class="wizRowHint">立即中断动作并交还鼠标键盘</small>
-            </div>
-            <button id="wizRecordEmergencyStop" type="button" class="outline shortcutBtn" data-shortcut-slot="emergencyStop"></button>
-          </div>
-          <p id="wizShortcutError" class="launchNote" role="alert" hidden></p>
-        </div>
-        <div class="wizVoiceCard">
-          <div class="between wizVoiceHead">
-            <div>
-              <strong>本机离线语音包（可选）</strong>
-              <small class="wizRowHint" id="wizVoiceSub">语音全程留在本机识别；只打字可直接完成</small>
-            </div>
-            <span id="wizVoiceBadge" class="statusPill">未安装</span>
-          </div>
-          <div class="between wizVoiceControls">
-            <select id="wizSpeechPack" aria-label="离线语音引擎" autocomplete="off">
-              <option value="zh-en">中英流式 · Zipformer (134 MB · 默认)</option>
-              <option value="qwen3">高精度多语 · Qwen3-ASR 0.6B (838 MB)</option>
-              <option value="multilingual">多语言 · Whisper Base (198 MB)</option>
-            </select>
-            <div class="row wizVoiceBtns">
-              <button id="wizDownloadVoice" type="button" class="outline compactBtn">下载语音包</button>
-              <button id="wizImportVoice" type="button" class="outline compactBtn">导入离线归档</button>
-              <button id="wizOpenFullVoice" type="button" class="outline compactBtn">测试麦克风</button>
+
+          <div class="wizFooter wizFooterEnd wizStep3Footer">
+            <div class="wizFooterRight">
+              <button id="wizNeedModelBtn" type="button" class="ghostNavBtn wizNeedModelLink" hidden>先去连接模型 →</button>
+              <button id="wizFinishDesktop" type="button" class="solid wizPrimaryCta">开始使用</button>
             </div>
           </div>
-        </div>
-        <div class="wizFooter between wizStep3Footer">
-          <div class="wizFooterLeft">
-            <label class="launchCheck"><input type="checkbox" id="wizAutoCapsule" autocomplete="off">开启后收窄为极简胶囊</label>
-          </div>
-          <div class="wizFooterRight">
-            <button id="wizNeedModelBtn" type="button" class="ghostNavBtn wizNeedModelLink" hidden>先去连接模型 →</button>
-            <button id="wizFinishDesktop" type="button" class="solid wizPrimaryCta">开始使用</button>
-          </div>
-        </div>
-      </section>
-      <p id="launchError" role="alert" hidden></p>
-    </div>
+        </section>
+
+        <p id="launchError" role="alert" hidden></p>
+      </div>
     </div>
   </section>
+
   <div id="dock">
-    <div id="drawerBackdrop" class="drawerBackdrop" hidden></div>
-    <aside id="settings" aria-labelledby="settingsHeading" hidden>
-      <div class="between">
-        <h2 id="settingsHeading">控制设置</h2>
-        <button id="closeSettings" class="icon" title="关闭设置"><i data-icon="close"></i></button>
+    <div id="panel" data-spotlight-mode="panel">
+      <form id="compose">
+        <button type="button" class="logo" id="config" title="设置" aria-label="设置"><i data-icon="tune"></i></button>
+        <input id="prompt" maxlength="2500" autocomplete="off" spellcheck="false" aria-label="发送指令" placeholder="说出或输入你想做的事…（输入 / 调出工作流）" data-status="idle" data-has-draft="false">
+        <span id="voiceTranscript" role="status" aria-live="polite" hidden></span>
+        <span id="voiceStage" role="status" aria-live="polite" hidden></span>
+        <button type="button" id="mic" class="icon" title="开始说话" aria-pressed="false">
+          <i data-icon="mic"></i><span class="wave" hidden><b></b><b></b><b></b><b></b><b></b></span>
+        </button>
+        <button id="submit" type="submit" class="icon" title="发送"><i data-icon="up"></i></button>
+        <button id="pause" type="button" class="icon" title="暂停执行" hidden><i data-icon="pause"></i></button>
+        <button id="stop" type="button" class="icon" title="停止 (Esc)" hidden><i data-icon="stop"></i></button>
+      </form>
+    </div>
+
+    <section id="wfPopover" class="spotlightPopover" aria-label="工作流" hidden>
+      <div id="wfSlashView">
+        <div class="between wfPopoverHead">
+          <span class="wfPopoverTitle">工作流</span>
+          <small class="wfPopoverHint">点击直接运行</small>
+        </div>
+        <div id="wfSlashList" role="listbox" aria-label="已保存工作流"></div>
+        <p id="wfSlashEmpty" class="wfMuted" hidden>暂无工作流 — 完成任务后可一键保存</p>
       </div>
-      <nav id="settingsTabs" class="settingsTabs" role="tablist" aria-label="设置分组">
-        <button type="button" role="tab" id="tabGeneral" data-settings-tab="general" aria-selected="true" aria-controls="settingsPanelGeneral">常用</button>
-        <button type="button" role="tab" id="tabPermissions" data-settings-tab="permissions" aria-selected="false" aria-controls="settingsPanelPermissions">权限</button>
-        <button type="button" role="tab" id="tabModels" data-settings-tab="models" aria-selected="false" aria-controls="settingsPanelModels">模型</button>
-        <button type="button" role="tab" id="tabExtensions" data-settings-tab="extensions" aria-selected="false" aria-controls="settingsPanelExtensions">扩展</button>
-      </nav>
-      <section id="settingsPanelGeneral" class="settingsGroup" role="tabpanel" aria-labelledby="tabGeneral" data-settings-panel="general">
-      <input type="hidden" id="target" value="desktop">
-      <div class="setting" id="displayBox" hidden><label for="display">目标显示器</label>
-        <select id="display"></select></div>
-      <div class="setting" id="regionBox" hidden><span id="regionLabel">整个主屏</span>
-        <div class="row"><button id="fullScreen" hidden>清除</button><button id="crop" class="outline">框选工作区</button></div>
-      </div>
-      <div class="setting" id="voiceBox" hidden>
-        <span id="voiceLabel">离线语音</span>
-        <div class="row voiceActions">
-          <button id="importVoice" type="button" class="outline">导入离线归档</button>
-          <button id="downloadVoice" class="outline">下载语音包</button>
+
+      <div id="wfParamView" hidden>
+        <div class="between wfPopoverHead">
+          <strong id="wfParamTitle">填写工作流参数</strong>
         </div>
-      </div>
-      <p id="voiceNote" role="status" hidden></p>
-      <div id="mirrorOption" class="disclosure" hidden>
-        <button id="mirrorRetry" class="setupLink">尝试第三方镜像</button>
-        <span>镜像站会收到你的 IP 地址和公开下载链接。下载后仍会校验文件。</span>
-      </div>
-      <details id="voiceShortcutsBox" class="settingsDetails" open>
-        <summary>语音与全局快捷键</summary>
-        <div class="setting" id="speechLangBox" hidden><label for="speechLanguage">识别语言</label>
-          <select id="speechLanguage" autocomplete="off">
-            <option value="zh">中文 (zh)</option>
-            <option value="en">English (en)</option>
-            <option value="bn">বাংলা · 孟加拉语 (bn)</option>
-            <option value="hi">हिन्दी · 印地语 (hi)</option>
-            <option value="pl">Polski · 波兰语 (pl)</option>
-            <option value="pt">Português · 葡萄牙语 (pt)</option>
-            <option value="auto">自动识别 · 多语 (auto)</option>
-          </select></div>
-        <div class="setting" id="speechPackBox" hidden><label for="speechPack">离线语音引擎</label>
-          <select id="speechPack" autocomplete="off">
-            <option value="zh-en">中英流式 · Zipformer (134 MB · 默认)</option>
-            <option value="qwen3">高精度中英多语 · Qwen3-ASR 0.6B + VAD (838 MB · Apache-2.0)</option>
-            <option value="multilingual">多语言离线 · Whisper Base + VAD (198 MB · MIT)</option>
-          </select></div>
-        <p id="speechPackNote" hidden></p>
-        <label id="speechHotwordsBox" for="speechHotwords" hidden>语音热词（可选，逗号分隔）
-          <input id="speechHotwords" type="text" maxlength="500" autocomplete="off" placeholder="例如：京me, 飞书, Turbo, PR">
-        </label>
-        <div class="setting" id="micDeviceBox" hidden><label for="micDevice">麦克风</label>
-          <select id="micDevice"><option value="">系统默认</option></select></div>
-        <div class="setting" id="voiceTriggerBox" hidden><label for="voiceTriggerMode">语音触发方式</label>
-          <select id="voiceTriggerMode">
-            <option value="toggle">按键切换（默认）</option>
-            <option value="ptt">面板内按住说话（PTT）</option>
-          </select></div>
-        <p id="pttNote" hidden></p>
-        <div id="shortcutsSection" hidden>
-          <label class="setting" id="globalPttEnabledRow" for="globalPttEnabled">启用全局按住说话（不抢焦点）<input type="checkbox" id="globalPttEnabled" autocomplete="off" aria-describedby="globalPttNote"></label>
-          <p id="globalPttNote" role="status"></p>
-          <div class="shortcutList">
-            <div class="setting shortcutRow" id="shortcutRowGlobalPtt">
-              <label for="recordGlobalPtt">全局按住说话</label>
-              <button id="recordGlobalPtt" type="button" class="outline shortcutBtn" data-shortcut-slot="globalPtt"></button>
-            </div>
-            <div class="setting shortcutRow" id="shortcutRowVoiceToggle">
-              <label for="recordVoiceToggle">开始 / 停止语音</label>
-              <button id="recordVoiceToggle" type="button" class="outline shortcutBtn" data-shortcut-slot="voiceToggle"></button>
-            </div>
-            <div class="setting shortcutRow" id="shortcutRowEmergencyStop">
-              <label for="recordEmergencyStop">紧急停止</label>
-              <button id="recordEmergencyStop" type="button" class="outline shortcutBtn" data-shortcut-slot="emergencyStop"></button>
-            </div>
-            <div class="setting shortcutRow" id="shortcutRowControlNumbers" hidden>
-              <label for="recordControlNumbers">控件编号</label>
-              <button id="recordControlNumbers" type="button" class="outline shortcutBtn" data-shortcut-slot="controlNumbers"></button>
-            </div>
-          </div>
-          <p id="shortcutError" role="alert" hidden></p>
-          <div class="between shortcutActions">
-            <span id="shortcutHint">点击后按下组合键录制</span>
-            <button id="resetShortcuts" type="button" class="outline">恢复默认快捷键</button>
-          </div>
-        </div>
-        <label class="setting" id="speechWarmupBox" for="speechWarmup" hidden>待命时预热本地语音<input type="checkbox" id="speechWarmup" checked autocomplete="off"></label>
-        <div id="ttsSection" hidden>
-          <label class="setting" for="ttsEnabled">本机离线语音播报<input type="checkbox" id="ttsEnabled" autocomplete="off" aria-describedby="ttsNote"></label>
-          <label class="setting" id="ttsHeadphonesBox" for="ttsHeadphones" hidden>耳机模式（允许开口打断播报）<input type="checkbox" id="ttsHeadphones" autocomplete="off" aria-describedby="ttsNote"></label>
-          <p id="ttsNote"></p>
-        </div>
-      </details>
-      <details id="advanced">
-        <summary>执行与接管选项<span id="advancedMode"></span></summary>
-        <div class="setting"><label id="speedLabel" for="speed">鼠标速度</label>
-          <button id="fastVoice" type="button" hidden aria-describedby="incrementalNote">启用快速 + 边说边规划</button>
-          <select id="speed"><option value="slow">慢速</option><option value="normal">适中</option><option value="fast">快速</option></select></div>
-        <div class="setting" id="pointerSpeedBox" hidden>
-          <label for="pointerSpeed">鼠标速度</label>
-          <select id="pointerSpeed"><option value="">跟随速度设置</option><option value="slow">慢速</option><option value="normal">适中</option><option value="fast">快速</option></select>
-        </div>
-        <div id="incrementalBox" hidden>
-          <label class="setting" for="incremental">边说边规划<input type="checkbox" id="incremental" autocomplete="off" aria-describedby="incrementalNote"></label>
-          <p id="incrementalNote"></p>
-          <div id="continuousBox" hidden>
-            <label class="setting" for="continuous">逐句执行<input type="checkbox" id="continuous" autocomplete="off" aria-describedby="continuousNote"></label>
-            <p id="continuousNote">用“然后”“接着”或“then”分隔步骤。你还在说时，应用可以先执行明确的屏幕标注和滚动指令。桌面点击仍需你确认。已执行的操作不会自动撤销。</p>
-            <div id="prelocateBox" hidden>
-              <label class="setting" for="prelocate">提前定位屏幕控件<input type="checkbox" id="prelocate" autocomplete="off" aria-describedby="prelocateNote"></label>
-              <p id="prelocateNote">打开麦克风时，即使还没说话，也会将所选范围的一张截图发给同一模型，可能产生 API 费用。控件位置在本机缓存约 30 秒。实际点击仍需你确认。</p>
-            </div>
-          </div>
-        </div>
-        <label class="setting" id="quickBox" for="quick" hidden>本地快捷指令<input type="checkbox" id="quick" checked></label>
-        <label class="setting" id="ocrBox" for="localOcr" hidden>本地文字定位<input type="checkbox" id="localOcr"></label>
-        <label class="setting" for="guide">只标注，不操作<input type="checkbox" id="guide"></label>
-        <label class="setting" id="moveTakeoverBox" hidden for="moveTakeover">移动鼠标即接管<input type="checkbox" id="moveTakeover"></label>
-        <label class="setting" id="autoResumeOnYieldBox" for="autoResumeOnYield">让权后自动倒计时恢复<input type="checkbox" id="autoResumeOnYield" autocomplete="off"></label>
-      </details>
-      <details id="appearanceBox">
-        <summary>界面与胶囊外观</summary>
-        <div class="setting">
-          <label for="themeSelect">界面主题</label>
-          <select id="themeSelect" autocomplete="off">
-            <option value="auto">跟随系统</option>
-            <option value="light">浅色</option>
-            <option value="dark">深色</option>
-          </select>
-        </div>
-        <div class="setting">
-          <label for="capsuleSizeSelect">胶囊尺寸</label>
-          <select id="capsuleSizeSelect" autocomplete="off">
-            <option value="compact">紧凑</option>
-            <option value="standard">标准</option>
-            <option value="large">大号</option>
-          </select>
-        </div>
-        <label class="setting" for="reducedMotionToggle">减少动态效果<input type="checkbox" id="reducedMotionToggle" autocomplete="off"></label>
-        <div class="setting">
-          <span>窗口形态</span>
-          <button id="settingsCapsuleToggle" type="button" class="outline">切换胶囊模式</button>
-        </div>
-      </details>
-      <details id="residentBox" hidden>
-        <summary>托盘与启动选项<span id="traySummary"></span></summary>
-        <label class="setting" id="trayEnabledRow" for="trayEnabled">关闭窗口时常驻系统托盘<input type="checkbox" id="trayEnabled" autocomplete="off"></label>
-        <label class="setting" id="openAtLoginRow" for="openAtLogin" hidden>开机静默自启<input type="checkbox" id="openAtLogin" autocomplete="off"></label>
-        <label class="setting" id="listenOnRevealRow" for="listenOnReveal">唤出时自动开始听<input type="checkbox" id="listenOnReveal" autocomplete="off"></label>
-        <p id="trayNote"></p>
-        <p id="hotkeyStatus" role="status" hidden></p>
-      </details>
-      <div class="setting" id="updateBox" hidden>
-        <span id="updateLabel">软件更新</span>
-        <div class="row">
-          <button id="checkUpdate" type="button" class="outline">检查更新</button>
-          <button id="cancelUpdateBtn" type="button" class="outline" hidden>取消</button>
-          <button id="applyUpdate" type="button" class="solid" hidden>重启并更新</button>
-        </div>
-      </div>
-      <div class="setting" id="updateSourceRow" hidden>
-        <label for="updateSourceSelect">更新源</label>
-        <div class="row">
-          <select id="updateSourceSelect" autocomplete="off"></select>
-          <button id="importOfflineUpdateBtn" type="button" class="outline" hidden>离线导入</button>
-        </div>
-      </div>
-      <div id="upgradeNoticeBanner" class="upgradeNotice" role="status" hidden>
-        <span id="upgradeNoticeText"></span>
-        <button id="acknowledgeUpgradeBtn" type="button" class="outline">知道了</button>
-      </div>
-      <label class="setting" id="autoUpdateBox" for="autoUpdate" hidden>自动检查更新<input type="checkbox" id="autoUpdate"></label>
-      <p id="updateNote" role="status" hidden></p>
-      <button id="retryAutoUpdateSave" type="button" class="outline" hidden>重试保存</button>
-      <div class="setting" id="diagnosticsBox">
-        <span>脱敏诊断信息</span>
-        <div class="row">
-          <button id="previewDiagnosticsBtn" type="button" class="outline">查看摘要</button>
-          <button id="exportDiagnosticsBtn" type="button" class="outline">导出诊断</button>
-        </div>
-      </div>
-      <p id="diagnosticsSummary" class="launchNote" role="status" hidden></p>
-      <div class="setting" id="reopenLaunchBox">
-        <span id="reopenLaunchLabel">启动向导</span>
-        <button id="reopenLaunch" type="button" class="outline">重新打开启动向导</button>
-      </div>
-      <div id="setupJourneyHost" hidden></div>
-      </section>
-      <section id="settingsPanelPermissions" class="settingsGroup" role="tabpanel" aria-labelledby="tabPermissions" data-settings-panel="permissions" hidden>
-      <div id="askPolicyBox" hidden>
-        <div class="setting">
-          <label for="askPolicy">审批档位</label>
-          <select id="askPolicy" autocomplete="off" aria-describedby="askPolicyNote">
-            <option value="always">每次询问</option>
-            <option value="smart">智能审批（推荐）</option>
-            <option value="turbo">Turbo（仅本次生效）</option>
-          </select>
-        </div>
-        <p id="askPolicyNote"></p>
-      </div>
-      <div id="localAxBox" hidden>
-        <label class="setting" for="localAx">允许在本地读取控件（辅助功能）<input type="checkbox" id="localAx" autocomplete="off" aria-describedby="localAxNote"></label>
-        <p id="localAxNote"></p>
-        <div id="pointAndSpeakBox" hidden>
-          <label class="setting" for="pointAndSpeak">指向操作（本次桌面会话）<input type="checkbox" id="pointAndSpeak" checked autocomplete="off" aria-describedby="pointAndSpeakNote"></label>
-          <p id="pointAndSpeakNote"></p>
-        </div>
-      </div>
-      <div id="axBox" hidden>
-        <label class="setting" for="axTree">共享可见控件信息（辅助功能）<input type="checkbox" id="axTree" autocomplete="off" aria-describedby="axNote"></label>
-        <p id="axNote"></p>
-      </div>
-      <div id="privacyStatusBox" class="privacyStatusBox">
-        <div class="between">
-          <strong>隐私遮挡状态</strong>
-          <span id="privacyStatusBadge" class="statusPill">正常</span>
-        </div>
-        <p id="privacyScopeNote" class="launchNote"></p>
-      </div>
-      <div id="appPolicyMount"></div>
-      <div id="sessionMemoryBox" hidden>
-        <label class="setting" for="sessionMemoryEnabled">重启后恢复暂停任务<input type="checkbox" id="sessionMemoryEnabled" autocomplete="off" aria-describedby="sessionMemoryNote"></label>
-        <p id="sessionMemoryNote">默认关闭。仅在本机保存一个符合条件的暂停任务，检查点 24 小时后失效。已完成任务的摘要仅保留在内存中。恢复后保持暂停；继续前须重新检查并批准操作。关闭此选项会删除检查点。机密任务请勿启用。</p>
-        <div class="row">
-          <button id="sessionMemoryClear" type="button" class="outline">清除会话并删除检查点</button>
-          <button id="sessionMemoryRestore" type="button" class="outline" hidden>恢复暂停任务</button>
-        </div>
-        <p id="sessionMemoryStatus" role="status" aria-live="polite"></p>
-      </div>
-      <details id="taskMemoryBox" hidden>
-        <summary>已保存的摘要</summary>
-        <label class="setting" for="taskMemoryEnabled">启用已保存的摘要<input type="checkbox" id="taskMemoryEnabled" autocomplete="off" aria-describedby="taskMemoryNote"></label>
-        <p id="taskMemoryNote">默认关闭。摘要只保存在本机，直到你删除。只有在你查看并确认后，才会随一个任务发送给所示模型。请勿保存密码或密钥。</p>
-        <ul id="taskMemoryList"></ul>
-        <div id="taskMemoryPreview" role="group" aria-labelledby="taskMemoryPreviewHeading" hidden>
-          <strong id="taskMemoryPreviewHeading">将发送以下内容</strong>
-          <pre id="taskMemoryPreviewText"></pre>
-          <p><span>发送目标</span> <span id="taskMemoryPreviewTo"></span></p>
-          <p id="taskMemoryPreviewCheckpoint">附加后，此任务不会保存恢复检查点，即使之后移除附加也一样。</p>
-          <div class="row">
-            <button id="taskMemoryConfirm" type="button" class="solid">确认附加</button>
-            <button id="taskMemoryCancel" type="button" class="outline">取消</button>
-          </div>
-        </div>
-        <p id="taskMemoryAttached" hidden><span>已附加到下一个任务：</span> <strong id="taskMemoryAttachedTitle"></strong> <button id="taskMemoryDetach" type="button" class="outline">移除附加</button></p>
-        <div id="taskMemoryForm" hidden>
-          <label for="taskMemoryTitle">标题</label>
-          <input id="taskMemoryTitle" type="text" maxlength="120" autocomplete="off">
-          <label for="taskMemorySummary">摘要内容</label>
-          <textarea id="taskMemorySummary" maxlength="800" rows="4"></textarea>
-          <div class="row">
-            <button id="taskMemorySave" type="button" class="outline">保存摘要</button>
-            <button id="taskMemoryCancelEdit" type="button" class="outline" hidden>取消编辑</button>
-          </div>
-        </div>
-        <button id="taskMemoryClear" type="button" class="outline">删除全部摘要</button>
-        <p id="taskMemoryStatus" role="status" aria-live="polite"></p>
-      </details>
-      <details id="doctorBox" hidden>
-        <summary>环境与权限自检</summary>
-        <div id="doctorList"></div>
-        <button id="refreshDoctor" type="button" class="outline">重新检查</button>
-      </details>
-      <div class="setting settingsResetRow">
-        <span>当前会话记忆</span>
-        <button id="forget" type="button" class="outline"><i data-icon="reset"></i>重置记忆</button>
-      </div>
-      <p id="taskMemoryResetNote" class="launchNote" hidden><span>重置记忆不会删除已保存的摘要。</span> <button id="taskMemoryManage" type="button" class="outline">管理已保存的摘要</button></p>
-      </section>
-      <section id="settingsPanelModels" class="settingsGroup" role="tabpanel" aria-labelledby="tabModels" data-settings-panel="models" hidden>
-      <div class="setting"><label for="mode">输入方式</label>
-        <select id="mode">
-          <option value="local">本地指令</option>
-          <option value="deepseek" disabled hidden>DeepSeek 视觉</option>
-          <option value="gemini" disabled hidden>Google Gemini</option>
-          <option value="qwen-live" disabled hidden>Qwen Live</option>
-          <option value="valen" disabled hidden>Valen-Decision</option>
-          <option value="vision">视觉模型</option>
-          <option value="anthropic" disabled hidden>Anthropic Claude</option>
-          <option value="chat" disabled hidden>兼容视觉模型</option>
-          <option value="codex" disabled hidden>Codex</option>
-          <option value="claude-cli" disabled hidden>Claude Code</option>
-          <option value="agy-cli" disabled hidden>Antigravity CLI</option>
-          <option value="opencode-cli" disabled hidden>OpenCode</option>
-        </select></div>
-      <div class="setting" id="brainBox" hidden><label for="brain">执行模式</label>
-        <select id="brain"><option value="single">单脑</option><option value="dual">双脑</option></select>
-      </div>
-      <details id="modelHelp" open hidden>
-        <summary>模型连接<span id="modelStatus"></span></summary>
-        <button id="unlockConnection" class="outline" hidden>解锁已保存的连接</button>
-        <form id="providerForm" autocomplete="off">
-          <label for="provider">服务商</label>
-          <select id="provider">
-            <option value="openai">OpenAI · GPT</option>
-            <option value="anthropic">Anthropic · Claude</option>
-            <option value="gemini">Google · Gemini</option>
-            <option value="deepseek">DeepSeek · DeepSeek</option>
-            <option value="kimi">Moonshot · Kimi</option>
-            <option value="glm">Z.ai · GLM</option>
-            <option value="doubao">ByteDance · Doubao-Seed</option>
-            <option value="openrouter">OpenRouter · Multi-Model</option>
-            <option value="ollama">Ollama · Local</option>
-            <option value="lmstudio">LM Studio · Local</option>
-            <option value="proxy">第三方 API 代理</option>
-            <option value="nvidia">NVIDIA NIM</option>
-            <option value="codex">Codex CLI</option>
-            <option value="claude-cli">Claude Code</option>
-            <option value="agy-cli">Antigravity CLI</option>
-            <option value="opencode-cli">OpenCode</option>
-          </select>
-          <label id="baseLabel" for="baseUrl" hidden>API Base</label>
-          <input type="url" id="baseUrl" disabled hidden placeholder="https://your-gateway.example.com/v1/chat/completions" maxlength="2048">
-          <div class="wide inlineProtoBar" id="settingsRegionBar" hidden></div>
-          <div class="wide" id="localDiscoverBox" hidden>
-            <div class="between localDiscoverRow">
-              <button id="discoverLocal" type="button" class="outline">检测本机模型</button>
-              <span id="localDiscoverStatus" role="status"></span>
-            </div>
-            <button id="localGuide" type="button" class="outline">按硬件推荐本机模型</button>
-            <select id="localModelList" hidden aria-label="已发现的本机模型"></select>
-          </div>
-          <label id="protocolLabel" for="apiProtocol" hidden>API 协议</label>
-          <select id="apiProtocol" disabled hidden>
-            <option value="chat">Chat Completions (OpenAI)</option>
-            <option value="responses">Responses API (OpenAI)</option>
-            <option value="anthropic">Messages API (Anthropic)</option>
-          </select>
-          <label id="openaiModelLabel" for="openaiModel" hidden>主模型</label>
-          <select id="openaiModel" disabled hidden>
-            <option value="">手动输入模型 ID</option>
-          </select>
-          <label id="modelIdLabel" for="modelId">模型名</label>
-          <input id="modelId" required maxlength="160" spellcheck="false">
-          <div class="wide modelPresetPills" id="settingsPresetPills" hidden></div>
-          <datalist id="codexModels"></datalist>
-          <label id="codexEffortLabel" for="codexEffort" hidden>Codex reasoning</label>
-          <select id="codexEffort" disabled hidden></select>
-          <p class="wide" id="customModelHint" hidden></p>
-          <label id="secondLabel" for="secondModel">备选模型</label>
-          <input id="secondModel" maxlength="160" placeholder="可选">
-          <label id="apiKeyLabel" for="apiKey">密钥</label>
-          <input id="apiKey" type="password" autocomplete="off" spellcheck="false" required maxlength="4096" placeholder="输入新密钥">
-          <div class="wide keyDetect" id="providerKeyDetect" role="status" hidden></div>
-          <div class="wide" id="genericCliPanel" hidden>
-            <p id="genericCliStatusText" class="launchNote" role="status"></p>
-            <div class="row codexBtnRow">
-              <button id="genericCliLogin" type="button" class="outline" hidden>登录账号</button>
-              <button id="genericCliRefresh" type="button" class="outline">刷新状态</button>
-            </div>
-          </div>
-          <div class="wide" id="codexPanel" hidden>
-            <p id="codexStatusText" role="status"></p>
-            <div id="codexPrepBox" class="codexCard" hidden>
-              <p id="codexAssetMeta"></p>
-              <p id="codexProgress" role="status" hidden></p>
-              <div id="codexMirrorOption" class="disclosure" hidden>
-                <button id="codexMirrorRetry" type="button" class="setupLink">尝试第三方镜像</button>
-                <span>镜像站会收到你的 IP 地址和公开下载链接。下载后仍会校验文件。</span>
-              </div>
-              <div class="row codexBtnRow">
-                <button id="codexPrepare" type="button" class="outline">准备官方登录组件</button>
-                <button id="codexImport" type="button" class="outline">离线导入组件包</button>
-                <button id="codexCancelPrepare" type="button" class="outline" hidden>取消准备</button>
-              </div>
-            </div>
-            <div id="codexReuseBox" class="codexCard" hidden>
-              <p id="codexReuseText"></p>
-              <div class="row codexBtnRow">
-                <button id="codexReuseConfirm" type="button" class="outline">沿用已有登录</button>
-                <button id="codexRelogin" type="button" class="outline">重新登录</button>
-              </div>
-            </div>
-            <div class="row" id="codexActions">
-              <button id="codexLogin" type="button" class="outline" hidden>登录 ChatGPT 账号</button>
-              <button id="codexRefresh" type="button" class="outline">刷新状态</button>
-            </div>
-            <p id="codexNote">本机 Codex CLI 会读取现有配置并保存 ChatGPT 登录状态，即使不记住连接也会保留登录。执行任务时会向 OpenAI 发送指令、近期操作和所选屏幕的截图。</p>
-          </div>
-          <div class="wide" id="providerKeyHelp" hidden>
-            <p id="providerKeyHint"></p>
-            <button id="createProviderKey" class="setupLink" type="button"></button>
-          </div>
-          <label class="wide remember"><input id="persist" type="checkbox" checked>记住配置（推荐）</label>
-          <p class="wide" id="modelSetup"></p>
-          <p class="wide" id="testNote"></p>
-          <div class="wide" id="connectionActions"><button id="clearConnection" type="button">清除连接</button>
-            <button class="outline" id="testConnection" type="button" aria-describedby="testNote">测试连接</button>
-            <button class="solid" id="saveConnection">保存并应用</button></div>
-          <p id="testResult" class="wide" role="status" hidden></p>
-          <p id="connectionError" class="wide" role="alert" hidden></p>
-        </form>
-      </details>
-      <div id="modelEffortMount"></div>
-      <label class="setting" id="verifyGoalBox" hidden for="verifyGoal">用决策模型核对任务结果<input type="checkbox" id="verifyGoal"></label>
-      <label id="preferences" for="instructions">自定义模型指令
-        <textarea placeholder="例如：每次只执行一步，用中文回答" id="instructions" maxlength="1200" rows="2"></textarea></label>
-      <div id="stateObserverBox" class="settingsSubcard">
-        <label class="setting" for="stateObserver">长任务屏幕事件摘要观察<input type="checkbox" id="stateObserver" autocomplete="off"></label>
-        <div class="setting" id="observerLocalRow" hidden>
-          <label for="observerLocalProvider">本机摘要服务</label>
-          <select id="observerLocalProvider" autocomplete="off">
-            <option value="">仅规则摘要</option>
-            <option value="ollama">Ollama</option>
-            <option value="lmstudio">LM Studio</option>
-          </select>
-        </div>
-        <label class="wfField" id="observerLocalModelRow" for="observerLocalModel" hidden>本机摘要模型
-          <input id="observerLocalModel" type="text" maxlength="128" autocomplete="off" spellcheck="false" placeholder="可选模型 ID">
-        </label>
-      </div>
-      <div class="setting" id="alignmentModeBox">
-        <label for="experimentalAlignmentMode">实验性落点对齐</label>
-        <select id="experimentalAlignmentMode" autocomplete="off">
-          <option value="baseline_veto">保守否决（默认）</option>
-          <option value="snap_point">吸附中心点（需复核）</option>
-          <option value="snap_bbox">吸附边界框（需复核）</option>
-        </select>
-      </div>
-      <details id="liveBox" hidden>
-        <summary>实时语音<span id="liveBadge"></span></summary>
-        <div class="setting">
-          <label for="liveProvider">实时语音引擎</label>
-          <select id="liveProvider">
-            <option value="gemini">Gemini Live</option>
-            <option value="openai">OpenAI Realtime</option>
-            <option value="qwen">Qwen Live</option>
-          </select>
-        </div>
-        <div class="setting" id="liveVoiceRow" hidden>
-          <label for="liveVoice">语音音色</label>
-          <select id="liveVoice">
-            <option value="alloy">alloy</option>
-            <option value="ash">ash</option>
-            <option value="ballad">ballad</option>
-            <option value="coral">coral</option>
-            <option value="echo">echo</option>
-            <option value="marin">marin</option>
-            <option value="sage">sage</option>
-            <option value="shimmer">shimmer</option>
-            <option value="verse">verse</option>
-            <option value="cedar">cedar</option>
-          </select>
-        </div>
-        <div class="setting" id="liveKeyRow">
-          <span id="liveKeyLabel">密钥状态</span>
-          <span id="liveKeyStatus" role="status"></span>
-        </div>
-        <form id="qwenForm" autocomplete="off" hidden>
-          <button type="button" class="wide outline" id="unlockQwen" hidden>解锁已保存的连接</button>
-          <label for="qwenKey">DashScope API Key</label>
-          <input id="qwenKey" type="password" autocomplete="off" spellcheck="false">
-          <label for="qwenWorkspace">业务空间 ID</label>
-          <input id="qwenWorkspace" type="text" autocomplete="off" spellcheck="false">
-          <label class="wide remember"><input id="qwenPersist" type="checkbox">使用系统加密存储</label>
-          <p class="wide" id="qwenHint"></p>
-          <div class="wide" id="qwenActions">
-            <button type="button" id="clearQwen" hidden></button>
-            <button type="button" class="outline" id="testQwen" aria-describedby="qwenHint">测试连接</button>
-            <button class="outline" id="saveQwen">应用连接</button>
-          </div>
-          <p class="wide" id="qwenResult" role="status" hidden></p>
-        </form>
-        <label class="setting" id="liveInputRow" hidden><span id="liveInputLabel">指令来源</span>
-          <select id="liveInput"></select>
-        </label>
-        <div id="liveDisclosure" class="disclosure"></div>
-        <div class="setting">
-          <span id="liveStatus" role="status">未连接</span>
-          <div class="row">
-            <button id="liveInterrupt" type="button" class="outline" hidden>打断播报</button>
-            <button id="liveVoiceToggle" type="button" class="outline">开启实时语音</button>
-          </div>
-        </div>
-        <label class="setting" id="liveScreenRow" for="liveScreenToggle">共享选区画面（允许受控桌面动作）<input type="checkbox" id="liveScreenToggle" autocomplete="off" disabled></label>
-        <p id="liveNote" role="status"></p>
-      </details>
-      </section>
-      <section id="settingsPanelExtensions" class="settingsGroup" role="tabpanel" aria-labelledby="tabExtensions" data-settings-panel="extensions" hidden>
-      <details id="preferencesDrawer" open>
-        <summary>偏好与语音记忆</summary>
-        <div id="preferencesMount"></div>
-      </details>
-      <details id="quickActionsDrawer">
-        <summary>快捷动作与收藏</summary>
-        <div id="qaPanelMount"></div>
-      </details>
-      <details id="companionDrawer">
-        <summary>桌面伙伴</summary>
-        <div id="companionPreviewRoot"></div>
-      </details>
-      <details id="documentToolsDrawer">
-        <summary>本地文档工具（Office / PDF）</summary>
-        <label class="setting" for="enableDocToolsEntry">在工具菜单中显示本地文档工具<input type="checkbox" id="enableDocToolsEntry" autocomplete="off"></label>
-        <div class="row extToolbar">
-          <button id="openDocToolsDialogBtn" type="button" class="outline">独立窗口打开文档工具</button>
-        </div>
-        <div id="documentToolsMount"></div>
-      </details>
-      <details id="calendarToolsDrawer">
-        <summary>日历与提醒草稿</summary>
-        <label class="setting" for="enableCalendarEntry">在工具菜单中显示日历草稿预览<input type="checkbox" id="enableCalendarEntry" autocomplete="off"></label>
-        <p id="calendarToolsNote" class="launchNote">从选中文字或页面内容提取日程，核对时区与冲突后写入系统日历或导出 .ics。</p>
-        <div class="row extToolbar">
-          <button id="openCalendarPreviewBtn" type="button" class="outline">打开日历草稿预览</button>
-        </div>
-      </details>
-      <div id="backgroundBrowserBox" hidden>
-        <label class="setting" for="backgroundBrowser">
-          <span class="settingTitle"><span>实验性后台浏览器检索</span><em class="expBadge">实验功能</em></span>
-          <input type="checkbox" id="backgroundBrowser" autocomplete="off" aria-describedby="backgroundBrowserNote">
-        </label>
-        <p id="backgroundBrowserNote">默认关闭。仅在独立无登录临时浏览器中执行只读查询，每次建连前需确认目标域名与查询词，不复用个人浏览器数据，失败时绝不回退到前台操作。</p>
-      </div>
-      <div id="macBackgroundBox" class="settingsSubcard" hidden>
-        <div class="between">
-          <strong>macOS 后台辅助操作</strong>
-          <button id="diagnoseMacBgBtn" type="button" class="outline">诊断后台能力</button>
-        </div>
-        <p id="macBgSummary" class="launchNote" role="status"></p>
-      </div>
-      <div id="isolatedWorkflowBox" class="settingsSubcard" hidden>
-        <div class="between">
-          <strong>隔离后台工作流</strong>
-          <div class="row">
-            <button id="startIsolatedAgenda" type="button" class="outline">议程示例</button>
-            <button id="startIsolatedQuotes" type="button" class="outline">报价示例</button>
-          </div>
-        </div>
-        <label class="setting" for="isolatedActionLimit">动作上限
-          <select id="isolatedActionLimit" aria-describedby="isolatedWorkflowNote">
-            <option>1</option><option>2</option><option selected>3</option><option>4</option>
-            <option>5</option><option>6</option><option>7</option>
-          </select>
-        </label>
-        <p id="isolatedWorkflowNote" class="launchNote" role="status"></p>
-      </div>
-      <div id="mcpBridgeBox" hidden>
-        <label class="setting" for="mcpBridge">允许本机 MCP 自动发现<input type="checkbox" id="mcpBridge" autocomplete="off" aria-describedby="mcpBridgeNote"></label>
-        <p id="mcpBridgeNote" role="status"></p>
-      </div>
-      </section>
-      <div class="disclosure" id="notice" aria-live="polite"></div>
-    </aside>
-    <aside id="workflowsPanel" hidden aria-label="工作流">
-      <div class="between">
-        <h2>工作流</h2>
-        <button id="closeWorkflows" type="button" class="icon" title="关闭工作流"><i data-icon="close"></i></button>
-      </div>
-      <div id="wfToolbar" class="wfTopBar">
-        <input id="wfQuickSearch" type="search" maxlength="160" autocomplete="off" spellcheck="false" aria-label="搜索工作流" placeholder="搜索工作流…">
-        <button id="wfNewFromLast" type="button" class="outline" disabled>+ 保存最近任务</button>
-        <details id="wfHeaderMore" class="wfMoreMenu">
-          <summary class="outline icon" aria-label="更多工作流操作" title="导入 / 导出">⋯</summary>
-          <div class="wfMorePopover">
-            <button id="wfTeach" type="button" hidden>录制示范</button>
-            <button id="wfImportToggle" type="button">导入 JSON</button>
-            <button id="wfExportAll" type="button" disabled>导出全部</button>
-          </div>
-        </details>
-      </div>
-      <p id="wfError" role="alert" hidden></p>
-      <p id="wfNotice" role="status" hidden></p>
-      <section id="wfListView">
-        <div id="wfList"></div>
-        <p id="wfEmpty" class="wfMuted">尚未保存工作流。完成任务后可预览参数并保存，或导入无敏 JSON。也可用文字或语音说“运行工作流 名称”。</p>
-      </section>
-      <section id="wfEditorView" hidden>
-        <h3 id="wfEditorTitle">保存工作流预览</h3>
-        <p id="wfEditorWarning" class="wfWarning" role="status" hidden></p>
-        <label class="wfField" for="wfName">工作流名称
-          <input id="wfName" maxlength="80" autocomplete="off" spellcheck="false" placeholder="例如：整理今日会议纪要">
-        </label>
-        <label class="wfField" for="wfDesc">说明（可选）
-          <input id="wfDesc" maxlength="240" autocomplete="off" placeholder="简短描述工作流用途">
-        </label>
-        <div id="wfParamsSection">
-          <div class="wfSectionTitle">参数默认值（支持 {{参数名}}）</div>
-          <div id="wfParamsList"></div>
-        </div>
-        <div id="wfStepsSection">
-          <div class="wfSectionTitle">步骤语义预览（不含凭据与绝对像素）</div>
-          <div id="wfStepsList"></div>
-        </div>
-        <div class="between wfActions">
-          <button id="wfCancelEdit" type="button">取消</button>
-          <button id="wfSaveEdit" type="button" class="solid">保存工作流</button>
-        </div>
-      </section>
-      <section id="wfParamView" hidden>
-        <h3 id="wfParamTitle">填写工作流参数</h3>
-        <p id="wfParamSource" class="wfMuted"></p>
         <div id="wfParamFields"></div>
+        <p id="wfParamError" class="launchNote" role="alert" hidden></p>
         <div class="between wfActions">
-          <button id="wfParamCancel" type="button">取消</button>
-          <button id="wfParamSubmit" type="button" class="solid">确认并运行</button>
-        </div>
-      </section>
-      <section id="wfJsonView" hidden>
-        <h3 id="wfJsonTitle">导入 / 导出无敏 JSON</h3>
-        <section id="wfReview" hidden></section>
-        <div id="wfExportParts" hidden></div>
-        <textarea id="wfJsonArea" rows="6" spellcheck="false" aria-label="工作流 JSON" placeholder="粘贴无敏工作流 JSON…"></textarea>
-        <div class="between wfActions">
-          <button id="wfJsonClose" type="button">关闭</button>
-          <div class="row">
-            <button id="wfReviewBack" type="button" hidden></button>
-            <button id="wfJsonCopy" type="button" class="outline" hidden>复制 JSON</button>
-            <button id="wfJsonImportSubmit" type="button" class="solid" hidden>导入工作流</button>
-          </div>
-        </div>
-      </section>
-    </aside>
-    <aside id="selectionPreview" hidden style="order:3;background:white;border-radius:12px;padding:12px;user-select:text">
-      <button id="selectionClose" type="button" aria-label="Close" style="float:right">×</button>
-      <strong id="selectionHelp"></strong>
-      <div id="selectionOriginal" dir="auto" style="white-space:pre-wrap;overflow:auto;max-height:120px;overflow-wrap:anywhere;color:#526170"></div>
-      <hr>
-      <div id="selectionAnswer" dir="auto" style="white-space:pre-wrap;overflow:auto;max-height:150px;overflow-wrap:anywhere"></div>
-    </aside>
-    <div id="privacyBanner" class="privacyBanner" role="alert" hidden></div>
-    <div id="preferenceProposalHost" class="proposalHost" hidden></div>
-    <div id="qaPermBanner" class="qaPermBanner" role="alert" hidden></div>
-    <div id="qaFillCardMount"></div>
-    <div id="oneShotGuideSlot" hidden></div>
-    <div id="feedback" role="status" aria-live="polite" hidden>
-      <div id="activePrefsBar" class="activePrefsBar" hidden>
-        <div id="activePreferences" hidden style="max-height:66px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#375578"></div>
-        <div class="row activePrefsActions">
-          <button id="skipPrefsOnceBtn" type="button" class="outline compactBtn">这次不用</button>
-          <button id="managePrefsBtn" type="button" class="outline compactBtn">管理偏好</button>
+          <button id="wfParamCancel" type="button" class="outline compactBtn">取消</button>
+          <button id="wfParamSubmit" type="button" class="solid compactBtn">运行</button>
         </div>
       </div>
+
+      <div id="wfSaveView" hidden>
+        <div class="between wfPopoverHead">
+          <strong>存为工作流</strong>
+        </div>
+        <input id="wfName" type="text" maxlength="80" autocomplete="off" spellcheck="false" aria-label="工作流名称" placeholder="输入工作流名称">
+        <p id="wfSaveError" class="launchNote" role="alert" hidden></p>
+        <div class="between wfActions">
+          <button id="wfSaveCancel" type="button" class="outline compactBtn">取消</button>
+          <button id="wfSaveConfirm" type="button" class="solid compactBtn">保存</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="feedback" class="spotlightPopover" role="status" aria-live="polite" hidden>
       <div id="yieldNotice" hidden></div>
       <div id="followUpBanner" class="followUpBanner" role="status" hidden></div>
       <div id="stallNotice" class="stallNotice" role="status" hidden></div>
       <div id="progressHost"></div>
       <div class="statusHead">
         <span id="indicator"></span><span id="status"></span>
+        <button id="saveWorkflowBtn" type="button" class="outline compactBtn" hidden><i data-icon="save"></i><span>存为工作流</span></button>
         <button id="dismiss" class="icon" title="收起"><i data-icon="close"></i></button>
       </div>
-      <div id="walkthroughMeta" hidden></div>
-      <div id="approvedApp" hidden></div>
-      <div id="backgroundResultCard" hidden></div>
       <details id="activity" hidden><summary id="runSummary"></summary><div id="workflow"></div></details>
       <div id="review" hidden>
         <div id="reviewHeader" class="reviewHeadRow">
           <span id="reviewKindBadge" class="statusPill" data-policy="always">待确认动作</span>
           <div id="messageRecipient" hidden></div>
         </div>
-        <div id="backgroundApprovalCard" hidden></div>
         <p id="why"></p>
         <label id="verifyInputOption" hidden><input id="verifyInput" type="checkbox"> 允许在本机核验本次输入，以便中断后继续</label>
         <div class="reviewActions">
@@ -1152,81 +448,189 @@
         <p id="wfDisambigHint"></p>
         <div id="wfDisambigList"></div>
       </div>
-      <div id="livePaused" hidden>
-        <div class="livePausedHead">
-          <strong id="livePausedTitle">实时语音已暂停</strong>
-          <span id="livePausedBadge" class="statusPill" hidden></span>
-        </div>
-        <p id="livePausedDetail" hidden></p>
-        <p id="livePausedWarning" class="livePausedWarning" role="alert" hidden></p>
-        <p id="livePausedChoiceHint" class="livePausedChoiceHint" hidden></p>
-        <div class="row livePausedActions">
-          <button id="liveContinue" type="button" class="solid">继续</button>
-          <button id="liveRevise" type="button" class="outline">修改任务</button>
-          <button id="liveStopPaused" type="button" class="outline">停止</button>
-        </div>
-      </div>
-      <p id="checkpointStatus" class="checkpointStatus" hidden></p>
       <div class="row feedbackActions">
-        <button id="saveWorkflowBtn" type="button" class="outline" hidden><i data-icon="save"></i>存为工作流</button>
         <strong id="pausedLabel" hidden>已暂停</strong>
-        <button id="revise" type="button" class="outline" hidden>修改任务</button>
-        <button id="resume" class="solid" hidden><span id="resumeLabel">继续执行</span><i data-icon="play"></i></button>
+        <button id="revise" type="button" class="outline compactBtn" hidden>修改任务</button>
+        <button id="resume" type="button" class="solid compactBtn" hidden><span id="resumeLabel">继续执行</span><i data-icon="play"></i></button>
       </div>
     </div>
-    <div id="capsuleHost"></div>
-    <div id="qaCapsuleMount" hidden></div>
-    <div id="micStatusHost" hidden></div>
-    <div id="panel">
-      <div class="deskbar">
-        <div class="deskbarLeft">
-          <span id="grip"><i data-icon="drag"></i></span>
-          <i class="dot"></i><span id="scope">主屏幕</span>
-          <span id="panelPolicyBadge" class="statusPill" data-policy="always" hidden></span>
-          <span id="panelAudioState" class="statusPill audioPill" role="status" aria-live="polite" hidden></span>
-          <select id="panelPolicy" title="审批档位" aria-label="审批档位" data-policy="smart" hidden>
-            <option value="always">每次询问</option>
-            <option value="smart">智能审批</option>
-            <option value="turbo">Turbo（自动）</option>
-          </select>
-          <button id="panelBrain" hidden></button>
-          <button id="panelLive" hidden></button>
-        </div>
-        <div class="deskbarRight">
-          <details id="panelToolsMenu" class="toolsMenu">
-            <summary class="toolsTrigger" aria-label="桌面工具">工具 ▾</summary>
-            <div class="toolsPopover">
-              <button id="deskQaBtn" type="button">⚡ 快捷动作</button>
-              <button id="oneShotToggle" type="button" title="只教下一步与读屏建议">只教我</button>
-              <button id="panelWorkflows" type="button" title="工作流">工作流</button>
-              <button id="erase" type="button" title="清除标注">清除标注</button>
-              <button id="deskDocTools" type="button" title="本地文档工具（Office / PDF）" hidden>文档工具</button>
-              <button id="deskCalendar" type="button" title="日历草稿预览" hidden>日历草稿</button>
-              <button id="hideToTrayBtn" type="button" title="隐藏到托盘" hidden>收起至托盘</button>
+
+    <aside id="settings" class="spotlightPopover" aria-labelledby="settingsHeading" hidden>
+      <div class="between settingsHeader">
+        <h2 id="settingsHeading">设置</h2>
+        <button id="closeSettings" type="button" class="icon" title="关闭设置"><i data-icon="close"></i></button>
+      </div>
+
+      <div class="settingsList">
+        <section class="settingsCard" id="settingsItemModel" aria-label="模型">
+          <div class="between settingsRow">
+            <span class="settingsItemTitle">模型</span>
+            <div class="row settingsModelRight">
+              <strong id="settingsModelName" class="settingsModelBadge"></strong>
+              <button id="unlockConnection" type="button" class="solid compactBtn" hidden>解锁</button>
+              <button id="switchModelBtn" type="button" class="outline compactBtn">更换</button>
             </div>
-          </details>
-          <button id="narrowCapsule" type="button" title="收窄为胶囊">胶囊</button>
-          <button id="leave" type="button" title="退出控制">退出 <kbd>Esc ×2</kbd></button>
-        </div>
+          </div>
+          <div id="modelEditor" hidden>
+            <form id="providerForm" autocomplete="off">
+              <label for="provider">服务商</label>
+              <select id="provider">
+                <option value="openai">OpenAI · GPT</option>
+                <option value="anthropic">Anthropic · Claude</option>
+                <option value="gemini">Google · Gemini</option>
+                <option value="deepseek">DeepSeek · DeepSeek</option>
+                <option value="kimi">Moonshot · Kimi</option>
+                <option value="glm">Z.ai · GLM</option>
+                <option value="doubao">ByteDance · Doubao-Seed</option>
+                <option value="openrouter">OpenRouter · Multi-Model</option>
+                <option value="ollama">Ollama · Local</option>
+                <option value="lmstudio">LM Studio · Local</option>
+                <option value="proxy">第三方 API 代理</option>
+                <option value="nvidia">NVIDIA NIM</option>
+                <option value="codex">Codex CLI</option>
+                <option value="claude-cli">Claude Code</option>
+                <option value="agy-cli">Antigravity CLI</option>
+                <option value="opencode-cli">OpenCode</option>
+              </select>
+              <label id="baseLabel" for="baseUrl" hidden>API Base</label>
+              <input type="url" id="baseUrl" disabled hidden placeholder="https://your-gateway.example.com/v1/chat/completions" maxlength="2048">
+              <div class="wide inlineProtoBar" id="settingsRegionBar" hidden></div>
+              <div class="wide" id="localDiscoverBox" hidden>
+                <div class="between localDiscoverRow">
+                  <button id="discoverLocal" type="button" class="outline compactBtn">检测本机模型</button>
+                  <span id="localDiscoverStatus" role="status"></span>
+                </div>
+                <select id="localModelList" hidden aria-label="已发现的本机模型"></select>
+              </div>
+              <label id="protocolLabel" for="apiProtocol" hidden>API 协议</label>
+              <select id="apiProtocol" disabled hidden>
+                <option value="chat">Chat Completions (OpenAI)</option>
+                <option value="responses">Responses API (OpenAI)</option>
+                <option value="anthropic">Messages API (Anthropic)</option>
+              </select>
+              <label id="modelIdLabel" for="modelId">模型名</label>
+              <input id="modelId" required maxlength="160" spellcheck="false">
+              <div class="wide modelPresetPills" id="settingsPresetPills" hidden></div>
+              <datalist id="codexModels"></datalist>
+              <p class="wide" id="customModelHint" hidden></p>
+              <label id="apiKeyLabel" for="apiKey">密钥</label>
+              <input id="apiKey" type="password" autocomplete="off" spellcheck="false" required maxlength="4096" placeholder="输入新密钥">
+              <div class="wide keyDetect" id="providerKeyDetect" role="status" hidden></div>
+              <div class="wide" id="genericCliPanel" hidden>
+                <p id="genericCliStatusText" class="launchNote" role="status"></p>
+                <div class="row codexBtnRow">
+                  <button id="genericCliLogin" type="button" class="outline compactBtn" hidden>登录账号</button>
+                  <button id="genericCliRefresh" type="button" class="outline compactBtn">刷新状态</button>
+                </div>
+              </div>
+              <div class="wide" id="codexPanel" hidden>
+                <p id="codexStatusText" role="status"></p>
+                <div id="codexPrepBox" class="codexCard" hidden>
+                  <p id="codexAssetMeta"></p>
+                  <p id="codexProgress" role="status" hidden></p>
+                  <div class="row codexBtnRow">
+                    <button id="codexPrepare" type="button" class="outline compactBtn">准备官方登录组件</button>
+                    <button id="codexImport" type="button" class="outline compactBtn">离线导入组件包</button>
+                    <button id="codexCancelPrepare" type="button" class="outline compactBtn" hidden>取消准备</button>
+                  </div>
+                </div>
+                <div id="codexReuseBox" class="codexCard" hidden>
+                  <p id="codexReuseText"></p>
+                  <div class="row codexBtnRow">
+                    <button id="codexReuseConfirm" type="button" class="outline compactBtn">沿用已有登录</button>
+                    <button id="codexRelogin" type="button" class="outline compactBtn">重新登录</button>
+                  </div>
+                </div>
+                <div class="row" id="codexActions">
+                  <button id="codexLogin" type="button" class="outline compactBtn" hidden>登录 ChatGPT 账号</button>
+                  <button id="codexRefresh" type="button" class="outline compactBtn">刷新状态</button>
+                </div>
+              </div>
+              <div class="wide" id="providerKeyHelp" hidden>
+                <button id="createProviderKey" class="setupLink" type="button">获取密钥 ↗</button>
+              </div>
+              <label class="wide remember" id="persistRow"><input id="persist" type="checkbox" checked>记住配置（推荐）</label>
+              <div class="wide" id="connectionActions">
+                <button id="cancelModelEdit" type="button" class="ghostNavBtn">取消</button>
+                <button class="outline compactBtn" id="testConnection" type="button">测试连接</button>
+                <button class="solid compactBtn" id="saveConnection" type="submit">保存并应用</button>
+              </div>
+              <p id="testResult" class="wide launchNote" role="status" hidden></p>
+              <p id="connectionError" class="wide launchNote" role="alert" hidden></p>
+            </form>
+          </div>
+        </section>
+
+        <section class="settingsCard" id="settingsItemVoice" aria-label="语言与语音">
+          <div class="between settingsRow">
+            <label class="settingsItemTitle" for="settingsLanguage">界面语言</label>
+            <select id="settingsLanguage" autocomplete="off">
+              <option value="en" lang="en">English</option>
+              <option value="es" lang="es-419">Español</option>
+              <option value="pt" lang="pt-BR">Português</option>
+              <option value="zh" lang="zh-CN">中文</option>
+            </select>
+          </div>
+          <div class="between settingsRow">
+            <label class="settingsItemTitle" for="speechPack">离线语音引擎</label>
+            <div class="row settingsVoiceRight">
+              <select id="speechPack" autocomplete="off">
+                <option value="zh-en">中英流式 · Zipformer</option>
+                <option value="qwen3">高精度多语 · Qwen3-ASR</option>
+                <option value="multilingual">多语言 · Whisper Base</option>
+              </select>
+              <span id="voiceStatusPill" class="statusPill">已就绪</span>
+              <button id="downloadVoice" type="button" class="outline compactBtn" hidden>下载</button>
+            </div>
+          </div>
+          <p id="voiceNote" class="launchNote" role="status" hidden></p>
+        </section>
+
+        <section class="settingsCard" id="settingsItemShortcuts" aria-label="快捷键">
+          <div class="between settingsRow">
+            <span class="settingsItemTitle">唤出 / 收起悬浮栏</span>
+            <button id="recordToggle" type="button" class="outline shortcutBtn" data-shortcut-slot="toggle"></button>
+          </div>
+          <div class="between settingsRow">
+            <span class="settingsItemTitle">全局按住说话</span>
+            <button id="recordGlobalPtt" type="button" class="outline shortcutBtn" data-shortcut-slot="globalPtt"></button>
+          </div>
+          <div class="between shortcutFooterRow">
+            <small id="escFixedHint" class="settingsSubtle">紧急停止固定为 Esc</small>
+            <button id="resetShortcuts" type="button" class="setupLink" hidden>恢复默认</button>
+          </div>
+          <p id="shortcutError" class="launchNote" role="alert" hidden></p>
+        </section>
+
+        <section class="settingsCard" id="settingsItemSafety" aria-label="安全模式">
+          <div class="between settingsRow">
+            <span class="settingsItemTitle">安全模式</span>
+            <div id="safetySegment" class="segControl" role="radiogroup" aria-label="安全模式">
+              <button type="button" class="segBtn" role="radio" data-safety="smart" aria-checked="true">智能审批</button>
+              <button type="button" class="segBtn" role="radio" data-safety="always" aria-checked="false">每次确认</button>
+              <button type="button" class="segBtn" role="radio" data-safety="guide" aria-checked="false">仅画圈</button>
+            </div>
+          </div>
+          <small id="safetyHint" class="settingsSubtle">低风险点击自动执行，发送、删除与支付前必确认</small>
+        </section>
+
+        <section class="settingsCard" id="settingsItemGeneral" aria-label="通用">
+          <label class="between settingsRow switchRow" id="openAtLoginRow" for="openAtLogin">
+            <span class="settingsItemTitle">开机自启</span>
+            <input type="checkbox" id="openAtLogin" autocomplete="off">
+          </label>
+          <div class="between settingsFooter">
+            <span id="appVersionText" class="settingsSubtle">Open Skydive</span>
+            <div class="row">
+              <button id="checkUpdate" type="button" class="setupLink">检查更新</button>
+              <button id="applyUpdate" type="button" class="solid compactBtn" hidden>重启并更新</button>
+            </div>
+          </div>
+          <p id="updateNote" class="launchNote" role="status" hidden></p>
+        </section>
       </div>
-      <form id="compose">
-        <button type="button" class="logo" id="config" title="控制设置"><i data-icon="logo"></i><i data-icon="tune"></i></button>
-        <input id="prompt" maxlength="2500" autocomplete="off" spellcheck="false" aria-label="发送指令" placeholder="说出或输入你想做的事…" data-status="idle" data-has-draft="false">
-        <button type="button" id="wfFinish" class="outline" hidden></button>
-        <span id="voiceTranscript" role="status" aria-live="polite" hidden></span>
-        <span id="voiceStage" role="status" aria-live="polite" hidden></span>
-        <button type="button" id="stopTts" class="icon" title="停止播报" hidden><i data-icon="stop"></i></button>
-        <button type="button" id="mic" class="icon" title="开始说话" aria-pressed="false">
-          <i data-icon="mic"></i><span class="wave" hidden><b></b><b></b><b></b><b></b><b></b></span>
-        </button>
-        <button id="submit" type="submit" class="icon" title="执行指令"><i data-icon="up"></i></button>
-        <button id="pause" type="button" class="icon" title="暂停执行" hidden><i data-icon="pause"></i></button>
-        <button id="stop" type="button" class="icon" title="停止当前动作" hidden><i data-icon="stop"></i><span id="stopLabel" hidden>停止</span></button>
-      </form>
-    </div>
-    <div id="ideas" hidden></div>
+    </aside>
   </div>
-  <div id="companionRoot"></div>
 </main>
 <script type="module" src="./app.mjs"></script>
 </body>

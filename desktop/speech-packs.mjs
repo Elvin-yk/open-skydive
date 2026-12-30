@@ -1,32 +1,30 @@
-// Speech pack catalog, resolution, digest verification, offline archive import
-// and atomic install with rollback. Never leave partial packs or disturb an
-// already-working pack when a download, import or checksum fails.
+// Speech pack catalog, resolution, digest verification, and atomic install with rollback.
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import {
   accessSync,
   constants,
   copyFileSync,
-  linkSync,
-  realpathSync,
-  rmdirSync,
   createReadStream,
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   renameSync,
-  writeFileSync,
   rmSync,
+  rmdirSync,
+  writeFileSync,
 } from 'node:fs'
 import { open, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseEnv } from 'node:util'
-import { MIRROR_PREFIXES, downloadVoiceArchive, resolveVoiceSources, voiceArchiveUrl } from '../tools/voice-download.mjs'
+import { downloadVoiceArchive, voiceArchiveUrl } from '../tools/voice-download.mjs'
 
 export const DEFAULT_SPEECH_PACK = 'zh-en'
 export const MULTILINGUAL_SPEECH_PACK = 'multilingual'
@@ -146,7 +144,6 @@ export const SPEECH_PACKS = Object.freeze({
     engine: 'qwen3',
     streaming: false,
     default: false,
-    supportsHotwords: true,
     modelName: QWEN3_ASR_MODEL_NAME,
     sha256: QWEN3_ASR_SHA256,
     url: voiceArchiveUrl(QWEN3_ASR_MODEL_NAME),
@@ -159,13 +156,6 @@ export const SPEECH_PACKS = Object.freeze({
   }),
 })
 
-const MAX_ANY_ARCHIVE_BYTES = Math.max(
-  MAX_ARCHIVE_BYTES,
-  ...Object.values(SPEECH_PACKS).map((pack) => pack.maxArchiveBytes ?? MAX_ARCHIVE_BYTES),
-)
-
-// Extracted from the pinned archive. Check sizes on lookup and hashes during
-// packaging so the desktop main thread never hashes a full model on startup.
 export const modelManifest = {
   'tokens.txt': [58806, 'b818a60878b9aae978cbb8ad594acbd403d76d1af2e31ef4197c84e2dbdba27c'],
   'encoder.int8.onnx': [155278641, '68633dced8b8891be5b9309496cd939bbeba9188f1c1774957196f11a491aa25'],
@@ -179,17 +169,6 @@ export const defaultModel = join(voiceHome, modelName)
 export const defaultMultilingualModel = join(voiceHome, WHISPER_BASE_MODEL_NAME)
 export const defaultQwen3Model = join(voiceHome, QWEN3_ASR_MODEL_NAME)
 const defaultAppRoot = dirname(dirname(fileURLToPath(import.meta.url)))
-
-export function normalizeSpeechHotwords(value) {
-  if (typeof value !== 'string') return ''
-  return value
-    .replace(/[\r\n\t\x00-\x1f\x7f]+/g, ',')
-    .split(/[,，、;；]+/)
-    .map((item) => item.trim())
-    .filter(Boolean)
-    .join(', ')
-    .slice(0, 500)
-}
 
 export function parseSpeechPackId(value) {
   if (typeof value !== 'string') return null
@@ -273,7 +252,6 @@ export function zipformerModelFiles(dir = defaultModel, { pinned = false, follow
     }
     return files
   } catch (error) {
-    // An inaccessible or disappearing candidate must not prevent app boot.
     if (!error.code) throw error
   }
 }
@@ -293,21 +271,13 @@ function findWhisperFiles(dir, vadPath) {
   const names = readdirSync(dir)
   const matchesRole = (name, role) => {
     const lower = name.toLowerCase()
-    return (
-      lower.includes(role) &&
-      lower.endsWith('.onnx') &&
-      !lower.includes('silero') &&
-      !lower.includes('vad')
-    )
+    return lower.includes(role) && lower.endsWith('.onnx') && !lower.includes('silero') && !lower.includes('vad')
   }
   const pickOnnx = (role, { preferInt8 = true } = {}) => {
     const int8 = names.find((s) => matchesRole(s, role) && s.toLowerCase().endsWith('.int8.onnx'))
     const fp32 = names.find((s) => matchesRole(s, role) && !s.toLowerCase().endsWith('.int8.onnx'))
     return preferInt8 ? int8 || fp32 : fp32 || int8
   }
-  // Keep INT8 encoder for speed, but prefer FP32 decoder over INT8 because
-  // INT8 quantization on Whisper's 51,865-token output projection degrades
-  // multi-byte Bengali/Hindi BPE logits.
   const encoder = pickOnnx('encoder', { preferInt8: true })
   const decoder = pickOnnx('decoder', { preferInt8: false })
   const tokens =
@@ -348,7 +318,9 @@ function findQwen3Files(dir, vadPath, followDirectory = false) {
   const names = readdirSync(dir)
   const pickOnnx = (predicate) => {
     const int8 = names.find((s) => predicate(s.toLowerCase()) && s.toLowerCase().endsWith('.int8.onnx'))
-    const fp = names.find((s) => predicate(s.toLowerCase()) && s.toLowerCase().endsWith('.onnx') && !s.toLowerCase().endsWith('.int8.onnx'))
+    const fp = names.find(
+      (s) => predicate(s.toLowerCase()) && s.toLowerCase().endsWith('.onnx') && !s.toLowerCase().endsWith('.int8.onnx'),
+    )
     return int8 || fp
   }
   const convFrontend = pickOnnx((s) => s.includes('conv') && s.includes('frontend'))
@@ -414,12 +386,7 @@ export function bundledVoiceDirs({ resourcesPath, appRoot, modelName: name = mod
   const resolvedAppRoot =
     appRoot === undefined ? defaultAppRoot : typeof appRoot === 'string' ? appRoot.trim() : ''
   if (resolvedAppRoot) {
-    // Support packaged CLI/worker invocations (e.g. ELECTRON_RUN_AS_NODE=1) where
-    // process.resourcesPath may be absent while appRoot is <resources>/app.
-    if (
-      basename(resolvedAppRoot) === 'app' &&
-      /^resources$/i.test(basename(dirname(resolvedAppRoot)))
-    ) {
+    if (basename(resolvedAppRoot) === 'app' && /^resources$/i.test(basename(dirname(resolvedAppRoot)))) {
       add(join(dirname(resolvedAppRoot), 'voice', name))
     }
     add(join(resolvedAppRoot, 'resources', 'voice', name))
@@ -438,10 +405,6 @@ function resolveUserCacheHome({ env = process.env, home } = {}) {
   return baseHome ? join(baseHome, '.cache', 'open-skydive') : ''
 }
 
-// Strict resolution priority:
-// 1. Explicit SKYDIVE_ASR_DIR override (never silently falls back when misconfigured)
-// 2. User cache (~/.cache/open-skydive/<modelName>) validated by packModelFiles()
-// 3. Bundled voice resource directory (process.resourcesPath/voice/<modelName> or app resources/voice/<modelName>)
 export function resolveVoicePack(packId = DEFAULT_SPEECH_PACK, input = {}) {
   const opts = typeof input === 'string' ? { voicePath: input } : input || {}
   const pack = getSpeechPack(packId)
@@ -525,7 +488,6 @@ export function listSpeechPacks(input = {}) {
       sizeBytes: pack.sizeBytes,
       license: pack.license,
       languages: [...pack.languages],
-      supportsHotwords: Boolean(pack.supportsHotwords),
       installed: Boolean(resolved),
       source: resolved?.source ?? null,
       dir: resolved?.dir ?? null,
@@ -533,11 +495,7 @@ export function listSpeechPacks(input = {}) {
   })
 }
 
-export function resolveSpeechSelection({
-  pack,
-  language = 'zh',
-  packs = {},
-} = {}) {
+export function resolveSpeechSelection({ pack, language = 'zh', packs = {} } = {}) {
   const normalizedLang = normalizeSpeechLanguage(language, 'zh')
   const requestedPack = normalizeSpeechPackId(pack, DEFAULT_SPEECH_PACK)
   const requiresMultilingual = languageRequiresMultilingual(normalizedLang)
@@ -577,9 +535,7 @@ export function resolveTarCommand({ platform = process.platform, env = process.e
   return exists(candidate) ? candidate : 'tar'
 }
 
-// Read only the two download settings. Never copy provider credentials into
-// downloader options or override a value set by the launching process.
-function voiceSettings(env, file, packId, mirrors = false) {
+function voiceSettings(env, file, packId) {
   let dot = {}
   try {
     dot = parseEnv(readFileSync(file, 'utf8'))
@@ -593,21 +549,7 @@ function voiceSettings(env, file, packId, mirrors = false) {
         : packId === QWEN3_SPEECH_PACK
           ? env.SKYDIVE_QWEN3_VOICE_URL ?? dot.SKYDIVE_QWEN3_VOICE_URL
           : env.SKYDIVE_MULTILINGUAL_VOICE_URL ?? dot.SKYDIVE_MULTILINGUAL_VOICE_URL,
-    SKYDIVE_GITHUB_MIRRORS: env.SKYDIVE_GITHUB_MIRRORS ?? dot.SKYDIVE_GITHUB_MIRRORS ?? (mirrors ? 'auto' : undefined),
   }
-}
-
-export async function probeSpeechPackSources(pack, {
-  env = process.env, envFile = new URL('../.env', import.meta.url), fetchImpl = fetch,
-} = {}) {
-  const spec = getSpeechPack(pack)
-  const { ranked } = await resolveVoiceSources(spec.url, {
-    env: voiceSettings(env, envFile, spec.id, true),
-    probeSingle: true,
-    fetchImpl,
-  })
-  // A custom URL can contain signed query parameters. Keep it out of the renderer.
-  return { ranked: ranked.map(({ id, label, bytesPerSecond }) => ({ id, label, bytesPerSecond })) }
 }
 
 function assertValidSha256(value) {
@@ -623,32 +565,16 @@ export async function sha256File(file) {
   return hash.digest('hex')
 }
 
-export async function identifyVoiceArchive(archivePath) {
-  const info = lstatSync(archivePath, { throwIfNoEntry: false })
-  if (!info || info.isSymbolicLink() || !info.isFile() || info.size <= 0 || info.size > MAX_ANY_ARCHIVE_BYTES) {
-    return { pack: null, sha256: null }
-  }
-  const digest = await sha256File(archivePath)
-  for (const pack of Object.values(SPEECH_PACKS)) {
-    const limit = pack.maxArchiveBytes ?? MAX_ARCHIVE_BYTES
-    if (pack.sha256 === digest && info.size <= limit) return { pack: pack.id, sha256: digest }
-  }
-  return { pack: null, sha256: digest }
-}
-
-// Single-pass TOCTOU-safe copy into a private temp file while hashing and
-// enforcing size limits. Rejects symlinks, non-files and oversized inputs
-// before streaming any bytes.
 async function stageLocalFile(
   srcPath,
   destPath,
   {
     expectedSha256 = null,
-    maxBytes = MAX_ARCHIVE_BYTES,
-    missingError = '离线语音归档不存在或为空',
+    maxBytes = MAX_VAD_BYTES,
+    missingError = 'VAD 文件不存在或无效',
     symlinkError = '拒绝导入符号链接文件',
-    sizeError = '离线语音归档超过大小上限',
-    mismatchError = '语音模型校验失败',
+    sizeError = 'VAD 文件超过大小上限',
+    mismatchError = 'VAD 模型校验失败',
     signal,
   } = {},
 ) {
@@ -727,13 +653,9 @@ function findExtractedModelDir(temp, expectedName, checkFiles, extraOptions) {
 async function resolveVerifiedVad({
   vadSpec,
   vadFile,
-  archive,
   home,
   target,
   temp,
-  allowVadDownload,
-  downloadEnv,
-  preferredSourceId,
   fetchImpl,
   log,
   signal,
@@ -747,7 +669,6 @@ async function resolveVerifiedVad({
     if (!candidates.some((c) => c.path === resolved)) candidates.push({ path: resolved, explicit })
   }
   if (vadFile) add(vadFile, true)
-  if (archive) add(join(dirname(resolve(archive)), vadSpec.fileName))
   add(join(target, vadSpec.fileName))
   add(join(home, vadSpec.fileName))
   for (const vadModelName of [WHISPER_BASE_MODEL_NAME, QWEN3_ASR_MODEL_NAME]) {
@@ -774,9 +695,6 @@ async function resolveVerifiedVad({
       await stageLocalFile(candidate.path, stagedVad, {
         expectedSha256: vadSpec.sha256,
         maxBytes: MAX_VAD_BYTES,
-        missingError: 'VAD 文件不存在或无效',
-        sizeError: 'VAD 文件超过大小上限',
-        mismatchError: 'VAD 模型校验失败',
         signal,
       })
       return stagedVad
@@ -784,15 +702,11 @@ async function resolveVerifiedVad({
       if (candidate.explicit || signal?.aborted) throw error
     }
   }
-  if (!allowVadDownload) {
-    throw Error('离线导入多语言语音包需要同目录下的 silero_vad.onnx')
-  }
   await downloadVoiceArchive({
     url: vadSpec.url,
     file: stagedVad,
     expectedSha256: vadSpec.sha256,
-    env: { SKYDIVE_GITHUB_MIRRORS: downloadEnv.SKYDIVE_GITHUB_MIRRORS },
-    preferredSourceId,
+    env: {},
     maxBytes: MAX_VAD_BYTES,
     fetchImpl,
     log,
@@ -820,12 +734,9 @@ function atomicInstallDirectory(stagedDir, target, backup, swap) {
 
 export async function installSpeechPack({
   pack,
-  archive,
   downloadOnly,
   resume = false,
-  preferredSourceId,
   vadFile,
-  allowVadDownload = true,
   force = false,
   envFile = new URL('../.env', import.meta.url),
   fetchImpl = fetch,
@@ -845,19 +756,12 @@ export async function installSpeechPack({
   appRoot,
 } = {}) {
   if (signal?.aborted) throw Error('下载已取消')
-  if (!allowVadDownload && !archive) throw Error('--offline-only requires an archive')
 
-  let packId = pack === 'auto' ? null : parseSpeechPackId(pack)
-  if (pack !== undefined && pack !== 'auto' && !packId) {
-    throw Error(`不支持的语音包: ${pack}`)
-  }
-
+  const packId = pack === undefined ? DEFAULT_SPEECH_PACK : parseSpeechPackId(pack)
+  if (!packId) throw Error(`不支持的语音包: ${pack}`)
   if (expectedSha256 !== undefined) assertValidSha256(expectedSha256)
 
-  const mirrors = MIRROR_PREFIXES.some((prefix) => new URL(prefix).host === preferredSourceId)
   async function downloadPack(spec, file, sha256, downloadEnv) {
-    // Move an interrupted download into *this* install's private staging area.
-    // Another installer must never write to the file we hash and extract.
     const cached = join(dirname(dirname(file)), `.open-skydive-${sha256}.part`)
     const partial = file + '.part'
     if (resume && lstatSync(cached, { throwIfNoEntry: false })?.isFile()) {
@@ -870,9 +774,16 @@ export async function installSpeechPack({
     }
     try {
       await downloadVoiceArchive({
-        url: spec.url, file, expectedSha256: sha256,
+        url: spec.url,
+        file,
+        expectedSha256: sha256,
         maxBytes: spec.maxArchiveBytes ?? MAX_ARCHIVE_BYTES,
-        env: downloadEnv, preferredSourceId, resume, fetchImpl, log, onProgress, signal,
+        env: downloadEnv,
+        resume,
+        fetchImpl,
+        log,
+        onProgress,
+        signal,
       })
     } finally {
       if (resume && existsSync(partial)) renameSync(partial, cached)
@@ -880,7 +791,7 @@ export async function installSpeechPack({
   }
 
   if (downloadOnly) {
-    const spec = getSpeechPack(packId ?? DEFAULT_SPEECH_PACK)
+    const spec = getSpeechPack(packId)
     const specMaxBytes = spec.maxArchiveBytes ?? MAX_ARCHIVE_BYTES
     const resolvedSha = assertValidSha256(expectedSha256 ?? spec.sha256)
     const dest = resolve(downloadOnly)
@@ -899,9 +810,8 @@ export async function installSpeechPack({
     const temp = mkdtempSync(join(parent, 'download-'))
     try {
       const staged = join(temp, `${spec.id}.tar.bz2`)
-      await downloadPack(spec, staged, resolvedSha, voiceSettings(env, envFile, spec.id, mirrors))
+      await downloadPack(spec, staged, resolvedSha, voiceSettings(env, envFile, spec.id))
       if (signal?.aborted) throw Error('下载已取消')
-      // Never replace files created while the download was running.
       linkSync(staged, dest)
       log('离线语音归档下载完成', dest)
       return { installed: true, pack: spec.id, file: dest }
@@ -912,9 +822,6 @@ export async function installSpeechPack({
 
   const resolvedHome = resolve(home)
   const initialTargetParent = target ? dirname(resolve(target)) : resolvedHome
-  const verifiedArchivePath = archive ? resolve(archive) : null
-
-  // A caller-supplied directory is never a managed cache, even if its name matches.
   const managed = target === undefined
   const targetInfo = managed ? null : lstatSync(resolve(target), { throwIfNoEntry: false })
   if (targetInfo) {
@@ -922,9 +829,8 @@ export async function installSpeechPack({
     if (readdirSync(target).length) throw Error('Refusing to overwrite non-empty directory: ' + target)
   }
 
-  // Pre-check target safety and already-ready fast path when pack is already known.
-  if (managed && !verifiedArchivePath && !force) {
-    const knownSpec = getSpeechPack(packId ?? DEFAULT_SPEECH_PACK)
+  if (managed && !force) {
+    const knownSpec = getSpeechPack(packId)
     const knownTarget = resolve(target ?? join(resolvedHome, knownSpec.modelName))
     const knownValidate = checkFiles ?? ((dir, opts) => packModelFiles(knownSpec.id, dir, opts))
     if (knownValidate(knownTarget, { pinned: true })) {
@@ -937,49 +843,13 @@ export async function installSpeechPack({
   const temp = mkdtempSync(join(initialTargetParent, 'download-'))
   const backup = join(temp, 'previous-pack')
   try {
-    let stagedArchive
-    let resolvedPackId = packId
-    let resolvedSha = expectedSha256 ? assertValidSha256(expectedSha256) : null
-
-    if (verifiedArchivePath) {
-      // Single-pass TOCTOU-safe copy + SHA-256 verification into private temp file.
-      const stageMaxBytes = resolvedPackId
-        ? (getSpeechPack(resolvedPackId).maxArchiveBytes ?? MAX_ARCHIVE_BYTES)
-        : MAX_ANY_ARCHIVE_BYTES
-      const staged = await stageLocalFile(verifiedArchivePath, join(temp, 'archive.tar.bz2'), {
-        expectedSha256: resolvedPackId ? (resolvedSha ?? getSpeechPack(resolvedPackId).sha256) : resolvedSha,
-        maxBytes: stageMaxBytes,
-        signal,
-      })
-      stagedArchive = staged.file
-      if (!resolvedPackId) {
-        const matched = Object.values(SPEECH_PACKS).find((p) => p.sha256 === staged.sha256)
-        if (matched) {
-          resolvedPackId = matched.id
-        } else if (pack === undefined && resolvedSha && staged.sha256 === resolvedSha) {
-          resolvedPackId = DEFAULT_SPEECH_PACK
-        } else {
-          throw Error('语音模型校验失败')
-        }
-      }
-      const matchedLimit = getSpeechPack(resolvedPackId).maxArchiveBytes ?? MAX_ARCHIVE_BYTES
-      if (staged.bytes > matchedLimit) throw Error('离线语音归档超过大小上限')
-      resolvedSha = resolvedSha ?? getSpeechPack(resolvedPackId).sha256
-      if (staged.sha256 !== resolvedSha) throw Error('语音模型校验失败')
-    } else {
-      resolvedPackId = resolvedPackId ?? DEFAULT_SPEECH_PACK
-    }
-
-    const spec = getSpeechPack(resolvedPackId)
+    const spec = getSpeechPack(packId)
     const resolvedTarget = resolve(target ?? join(resolvedHome, spec.modelName))
     const validate = checkFiles ?? ((dir, opts) => packModelFiles(spec.id, dir, opts))
-
-    const downloadEnv = voiceSettings(env, envFile, spec.id, mirrors)
-    if (!stagedArchive) {
-      resolvedSha = assertValidSha256(resolvedSha ?? spec.sha256)
-      stagedArchive = join(temp, `${spec.id}.tar.bz2`)
-      await downloadPack(spec, stagedArchive, resolvedSha, downloadEnv)
-    }
+    const downloadEnv = voiceSettings(env, envFile, spec.id)
+    const resolvedSha = assertValidSha256(expectedSha256 ?? spec.sha256)
+    const stagedArchive = join(temp, `${spec.id}.tar.bz2`)
+    await downloadPack(spec, stagedArchive, resolvedSha, downloadEnv)
 
     if (signal?.aborted) throw Error('下载已取消')
 
@@ -988,13 +858,9 @@ export async function installSpeechPack({
       stagedVad = await resolveVerifiedVad({
         vadSpec: spec.vad,
         vadFile,
-        archive: verifiedArchivePath,
         home: resolvedHome,
         target: resolvedTarget,
         temp,
-        allowVadDownload,
-        downloadEnv,
-        preferredSourceId,
         fetchImpl,
         log,
         signal,
@@ -1005,7 +871,6 @@ export async function installSpeechPack({
 
     if (signal?.aborted) throw Error('下载已取消')
 
-    // Always extract ONLY from the verified private archive inside temp (zero TOCTOU).
     exec(resolveTarCommand({ platform, env, exists }), ['-xjf', stagedArchive, '-C', temp], {
       windowsHide: true,
     })
@@ -1031,12 +896,10 @@ export async function installSpeechPack({
 
     if (managed) atomicInstallDirectory(candidateDir, resolvedTarget, backup, swap)
     else {
-      // rmdir fails if a caller populated the directory while we waited.
       if (targetInfo) rmdirSync(resolvedTarget)
       swap(candidateDir, resolvedTarget)
     }
 
-    // Keep a verified copy of silero_vad.onnx in home for future offline imports.
     if (managed && stagedVad && !nonEmptyFile(join(resolvedHome, spec.vad.fileName))) {
       try {
         mkdirSync(resolvedHome, { recursive: true })
@@ -1049,7 +912,6 @@ export async function installSpeechPack({
     log('语音包安装完成', resolvedTarget)
     return { installed: true, pack: spec.id, dir: resolvedTarget }
   } finally {
-    // A failed rollback can leave the only working copy in this directory.
     if (!lstatSync(backup, { throwIfNoEntry: false })) rmSync(temp, { recursive: true, force: true })
   }
 }

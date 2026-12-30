@@ -313,19 +313,3 @@ test('body-read timeout and caller abort during 400 error inspection propagate c
   )
   assert.equal(abortActivity.report().requests[0].ms, 11)
 })
-
-test('text planner receives restart progress, never the old action payload', async () => {
-  const restoredHistory = [{name:'mark',x:713,y:207,label:'fixture-only'}]
-  for (const prior of [[],restoredHistory]) {
-    let sent
-    await textPlan(deepseekConfig, {...baseTask,restoredHistory:prior}, sampleLabels, new AbortController().signal,
-      async (_url, init) => { sent=JSON.parse(init.body); return okJson() })
-    const input=JSON.parse(sent.messages.find(m=>m.role==='user').content)
-    if (!prior.length) assert.equal('checkpointProgress' in input,false)
-    else {
-      assert.deepEqual(input.checkpointProgress.completedActionKinds,['mark'])
-      assert.match(input.checkpointProgress.note,/do not replay/i)
-      assert.doesNotMatch(JSON.stringify(input.checkpointProgress),/fixture-only|713|207/)
-    }
-  }
-})

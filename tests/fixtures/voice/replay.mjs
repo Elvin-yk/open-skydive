@@ -12,13 +12,107 @@ import { basename, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SpeechPool } from '../../../desktop/speech-pool.mjs'
 import { runSpeechWorker } from '../../../desktop/speech-worker.mjs'
-import { EchoGuard } from '../../../desktop/tts.mjs'
 import {
   AdaptiveNoiseGate,
   StableFinalGate,
   VoiceReadiness,
 } from '../../../desktop/voice-readiness.mjs'
 import { endMic, openMic } from '../../../ui/media.mjs'
+
+const BARGE_IN_STOP_RE =
+  /^(?:请?(?:停|停止|停下|暂停|先暂停|取消|别说了|闭嘴|安静)(?:播报|朗读|说话|操作|任务|执行)?|(?:please )?(?:stop|cancel|pause|quiet|be quiet|shut up)(?: speaking| talking| reading| now)?)[。.!！?？,，]*$/i
+
+function normalizeEchoUnits(text) {
+  const cleaned = String(text || '')
+    .toLowerCase()
+    .replace(/[\p{P}\p{S}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!cleaned) return []
+  const units = []
+  for (const part of cleaned.split(' ')) {
+    if (!part) continue
+    if (/[\p{Script=Han}]/u.test(part)) {
+      for (const ch of part) {
+        if (/[\p{Script=Han}\p{L}\p{N}]/u.test(ch)) units.push(ch)
+      }
+    } else {
+      units.push(part)
+    }
+  }
+  return units
+}
+
+export class EchoGuard {
+  constructor({ windowMs = 1800, now = () => performance.now() } = {}) {
+    this.windowMs = windowMs
+    this.now = now
+    this.speaking = false
+    this.recent = []
+  }
+
+  onStart(text) {
+    const t = this.now()
+    this.speaking = true
+    const units = normalizeEchoUnits(text)
+    if (units.length) {
+      this.recent.push({ units, raw: units.join(' '), startedAt: t, endedAt: Infinity })
+      if (this.recent.length > 6) this.recent.shift()
+    }
+    this.prune(t)
+  }
+
+  onStop() {
+    const t = this.now()
+    if (this.speaking) {
+      this.speaking = false
+      for (const entry of this.recent) {
+        if (!Number.isFinite(entry.endedAt)) entry.endedAt = t
+      }
+    }
+    this.prune(t)
+  }
+
+  prune(t = this.now()) {
+    this.recent = this.recent.filter((entry) => !Number.isFinite(entry.endedAt) || t - entry.endedAt <= this.windowMs)
+  }
+
+  snapshot() {
+    this.prune()
+    const recent = this.recent.slice()
+    return (text) => {
+      if (!this.isEcho(text, recent)) return false
+      const normalized = normalizeEchoUnits(text).join(' ')
+      if (recent.some((entry) => entry.raw === normalized)) return true
+      return 'uncertain'
+    }
+  }
+
+  isEcho(transcript, recent) {
+    const trimmed = String(transcript || '').trim()
+    if (!trimmed || BARGE_IN_STOP_RE.test(trimmed)) return false
+    if (!recent) {
+      this.prune()
+      recent = this.recent
+    }
+    if (!recent.length) return false
+    const heard = normalizeEchoUnits(trimmed)
+    if (!heard.length) return false
+    const normalized = heard.join(' ')
+    for (const entry of recent) {
+      if (entry.raw === normalized || (heard.length >= 2 && entry.raw.includes(normalized))) return true
+      const spokenSet = new Set(entry.units)
+      let matched = 0
+      for (const unit of heard) {
+        if (spokenSet.has(unit)) matched++
+      }
+      const ratio = matched / heard.length
+      if (heard.length >= 2 && ratio >= 0.72) return true
+      if (heard.length === 1 && (this.speaking || normalized === 'resume') && ratio === 1) return true
+    }
+    return false
+  }
+}
 
 const SCENARIOS_PATH = new URL('./scenarios.json', import.meta.url)
 
@@ -359,48 +453,6 @@ async function replayBluetoothAndReconnect(scenario) {
   }
 }
 
-function replayTtsEcho(scenario) {
-  const clock = createVirtualClock()
-  const echoGuard = new EchoGuard({ now: clock.now })
-  for (const line of scenario.spoken) echoGuard.onStart(line)
-  echoGuard.onStop()
-  const snapshot = echoGuard.snapshot()
-
-  const finals = []
-  const suppressed = []
-  const pauses = []
-  const gate = new StableFinalGate({
-    continuous: true,
-    shortPauseMs: 420,
-    isEcho: snapshot,
-    now: clock.now,
-    setTimer: clock.setTimer,
-    clearTimer: clock.clearTimer,
-    onPauseActive: (info) => pauses.push(info),
-    onStableFinal: (item) => finals.push(item),
-    onSuppressed: (item) => suppressed.push(item),
-  })
-
-  for (let i = 0; i < scenario.heard.length; i++) {
-    gate.pushFinal(scenario.heard[i].text, { onsetId: i + 1 })
-  }
-  clock.advanceBy(1000)
-
-  const passed =
-    suppressed.length === 2 &&
-    suppressed.every((item) => item.reason === 'echo') &&
-    finals.length === 1 &&
-    finals[0].route === 'stop' &&
-    pauses.length === 1
-  return {
-    id: scenario.id,
-    title: scenario.title,
-    dataSource: 'simulated',
-    passed,
-    details: { suppressedCount: suppressed.length, finals, pauses: pauses.length },
-  }
-}
-
 function replayDuplicateTrailingPacket(scenario) {
   const clock = createVirtualClock()
   const deliveredFromPool = []
@@ -708,8 +760,6 @@ export async function runReplay({ wavPaths = [], scenarioFilter = null } = {}) {
       simulated.push(await replayDeviceUnplugged(scenario))
     } else if (scenario.id === 'bluetooth-delayed-and-reconnect') {
       simulated.push(await replayBluetoothAndReconnect(scenario))
-    } else if (scenario.id === 'tts-echo') {
-      simulated.push(replayTtsEcho(scenario))
     } else if (scenario.id === 'duplicate-trailing-packet') {
       simulated.push(replayDuplicateTrailingPacket(scenario))
     } else if (scenario.id === 'zero-audio-tracks') {

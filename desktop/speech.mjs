@@ -1,7 +1,6 @@
 import { createRequire } from 'node:module'
 import { availableParallelism } from 'node:os'
 export { modelManifest } from './speech-packs.mjs'
-import { applySpeechHotwords } from './speech-hotwords.mjs'
 import { voiceDraft } from './voice-intent.mjs'
 import {
   DEFAULT_SPEECH_PACK,
@@ -26,7 +25,6 @@ import {
   listSpeechPacks,
   modelName,
   modelSha256,
-  normalizeSpeechHotwords,
   normalizeSpeechLanguage,
   normalizeSpeechPackId,
   packModelFiles,
@@ -64,7 +62,6 @@ export {
   listSpeechPacks,
   modelName,
   modelSha256,
-  normalizeSpeechHotwords,
   normalizeSpeechLanguage,
   normalizeSpeechPackId,
   packModelFiles,
@@ -300,7 +297,7 @@ export class WhisperSpeech {
   constructor(dir, onText, speed = 'normal', options = {}) {
     const resolvedDir = dir || resolveVoiceDir({ pack: MULTILINGUAL_SPEECH_PACK })
     const files = options.files ?? (resolvedDir ? whisperModelFiles(resolvedDir, { vadPath: options.vadPath }) : undefined)
-    if (!files) throw Error('缺少多语言离线语音包，请在设置中下载或导入多语言语音包')
+    if (!files) throw Error('缺少多语言离线语音包，请在设置中下载多语言语音包')
     const sherpa = options.sherpa ?? createRequire(import.meta.url)('sherpa-onnx-node')
     this.sherpa = sherpa
     this.files = files
@@ -416,8 +413,7 @@ function qwen3ThreadCount() {
   }
 }
 
-function buildQwen3Config(files, hotwords) {
-  const cleanHotwords = normalizeSpeechHotwords(hotwords)
+function buildQwen3Config(files) {
   return {
     modelConfig: {
       qwen3Asr: {
@@ -427,7 +423,6 @@ function buildQwen3Config(files, hotwords) {
         tokenizer: files.tokenizer,
         maxTotalLen: 1024,
         maxNewTokens: 256,
-        ...(cleanHotwords ? { hotwords: cleanHotwords } : {}),
       },
       numThreads: qwen3ThreadCount(),
       provider: 'cpu',
@@ -440,7 +435,7 @@ export class Qwen3Speech {
   constructor(dir, onText, speed = 'normal', options = {}) {
     const resolvedDir = dir || resolveVoiceDir({ pack: QWEN3_SPEECH_PACK })
     const files = options.files ?? (resolvedDir ? qwen3ModelFiles(resolvedDir, { vadPath: options.vadPath }) : undefined)
-    if (!files) throw Error('缺少高精度离线语音包 (Qwen3-ASR)，请在设置中下载或导入')
+    if (!files) throw Error('缺少高精度离线语音包 (Qwen3-ASR)，请在设置中下载')
     const sherpa = options.sherpa ?? createRequire(import.meta.url)('sherpa-onnx-node')
     this.sherpa = sherpa
     this.files = files
@@ -448,7 +443,6 @@ export class Qwen3Speech {
     this.onUnrecognized = options.onUnrecognized
     this.speed = speed
     this.language = normalizeSpeechLanguage(options.language, 'auto')
-    this.hotwords = normalizeSpeechHotwords(options.hotwords)
     this.ring = new PcmRing()
     this.vad = new sherpa.Vad(
       {
@@ -467,7 +461,7 @@ export class Qwen3Speech {
       },
       30,
     )
-    this.recognizer = new sherpa.OfflineRecognizer(buildQwen3Config(files, this.hotwords))
+    this.recognizer = new sherpa.OfflineRecognizer(buildQwen3Config(files))
     this.engine = 'qwen3'
   }
 
@@ -511,7 +505,7 @@ export class Qwen3Speech {
         stream.acceptWaveform({ sampleRate: rate, samples: chunk })
         this.recognizer.decode(stream)
         const result = this.recognizer.getResult(stream)
-        const text = applySpeechHotwords(cleanWhisperTranscript(result?.text), this.hotwords)
+        const text = cleanWhisperTranscript(result?.text)
         if (text) this.onText(text, true)
         else this.onUnrecognized?.()
       }

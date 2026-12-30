@@ -5,11 +5,21 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'">
 <title>Open Skydive</title>
 <style>
-body{margin:0;cursor:crosshair;overflow:hidden;user-select:none;height:100vh;background:#12244544;font:500 15px system-ui}
-body.drag{background:rgba(0,0,0,0.005)}
-p{position:fixed;top:4vh;left:50%;transform:translateX(-50%);background:#152341ee;color:white;border-radius:18px;padding:11px 22px;pointer-events:none;box-shadow:0 10px 40px #07162538}
-#box{pointer-events:none;position:absolute;outline:2px solid #5686ff;box-shadow:0 0 0 9999px #0b20476e}
+body{margin:0;cursor:crosshair;overflow:hidden;user-select:none;height:100vh;background:rgba(15,23,42,0.28);font:500 14px -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif}
+body.drag{background:rgba(0,0,0,0.01)}
+.bar{position:fixed;top:3.5vh;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:rgba(20,24,33,0.88);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);color:#f8fafc;border:1px solid rgba(255,255,255,0.16);border-radius:999px;padding:8px 10px 8px 18px;box-shadow:0 12px 36px rgba(0,0,0,0.32);z-index:2}
+#hint{pointer-events:none;white-space:nowrap}
+#fullScreenBtn{cursor:pointer;appearance:none;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.12);color:#fff;font:600 13px inherit;padding:5px 13px;border-radius:999px;transition:background .15s ease}
+#fullScreenBtn:hover{background:rgba(255,255,255,0.22)}
+#box{pointer-events:none;position:absolute;outline:2px solid #0a84ff;border-radius:6px;box-shadow:0 0 0 9999px rgba(10,18,36,0.44)}
 </style>
 </head>
-<body><div id="box" hidden></div><p></p><script type="module" src="./select.mjs"></script></body>
+<body>
+  <div id="box" hidden></div>
+  <div class="bar">
+    <span id="hint"></span>
+    <button id="fullScreenBtn" type="button"></button>
+  </div>
+  <script type="module" src="./select.mjs"></script>
+</body>
 </html>

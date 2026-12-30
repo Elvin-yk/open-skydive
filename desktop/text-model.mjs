@@ -2,7 +2,7 @@ import { observedLabel, ocrTarget, parseResult } from '../src/actions.mjs'
 import { paletteNames } from '../src/canvas-state.mjs'
 import { bindTextClick, resolveLabel } from './ocr.mjs'
 import { comparisonRequested, compareRows } from './ocr-comparison.mjs'
-import { instructions, messagingInstructions, requestText, walkthroughInstructions } from './vision.mjs'
+import { instructions, messagingInstructions, requestText } from './vision.mjs'
 
 export function isDeepSeekTextModel(model) {
   return /^deepseek-v4\.1-flash(?:-\d{4})?$/.test(model)
@@ -225,20 +225,13 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
       : 'Evaluate the displayed table first. Return only the comparison object described in the instructions.'
   }
   const revision = typeof task.goal === 'object' ? revisionInstructions : ''
-  const walkthroughSystem = task.walkthrough
-    ? walkthroughInstructions +
-      '\n' +
-      (labels
-        ? 'Use exact OCR target IDs from screenText/screenColumns as target for mark, e.g. {"actions":[{"name":"mark","target":"t3","label":"...","note":"..."}]}. Never output click, type, key, drag, or scroll.'
-        : 'Use exact control IDs from practiceCanvasControls as target for mark, e.g. {"actions":[{"name":"mark","target":"dusk","label":"...","note":"..."}]}. Never output click, type, key, drag, or scroll.')
-    : null
   const executionInstructions = labels
     ? (revision ? ocrRevisionInstructions : '') + ocrInstructions + revision
     : instructions + revision + '\n' + canvasInstructions + canvasStateInstructions
   const deepseek = isDeepSeekTextModel(config.model)
   // For revised OCR tasks without a local comparison, the planner must
   // reconcile the new constraints and the changes already on screen.
-  const reasonedRevision = !task.walkthrough && deepseek && labels && revision && !needsComparison
+  const reasonedRevision = deepseek && labels && revision && !needsComparison
   const req = {
     model: config.model,
     stream: false,
@@ -252,11 +245,9 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
     messages: [
       {
         role: 'system',
-        content: walkthroughSystem
-          ? walkthroughSystem
-          : needsComparison && !input.comparisonResult
-            ? comparisonInstructions + revision
-            : executionInstructions + (input.comparisonResult ? comparisonResultInstructions : ''),
+        content: needsComparison && !input.comparisonResult
+          ? comparisonInstructions + revision
+          : executionInstructions + (input.comparisonResult ? comparisonResultInstructions : ''),
       },
       { role: 'user', content: JSON.stringify(input) },
     ],
@@ -294,7 +285,6 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
         destinationTargets = destination.flat().map(([id]) => targets[id])
         input.screenText = destination
         delete input.screenColumns
-        if (input.savedSummary && !task.savedSummary?.()) delete input.savedSummary
         req.messages.at(-1).content = JSON.stringify(input)
       }
     }
@@ -306,7 +296,6 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
     try {
       let res
       try {
-        task.checkSummary?.()
         res = await send(url, {
           method: 'POST',
           headers: { Authorization: 'Bearer ' + config.token, 'Content-Type': 'application/json' },
@@ -367,7 +356,6 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
         input.format = 'Use comparisonResult and return the next action, or done when the requested result is visible.'
         delete input.validationFeedback
         req.messages[0].content = executionInstructions + comparisonResultInstructions
-        if (input.savedSummary && !task.savedSummary?.()) delete input.savedSummary
         req.messages.at(-1).content = JSON.stringify(input)
         retriedOcr = false
         continue
@@ -390,7 +378,6 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
         previous: content.slice(0, 700),
       }
       req.messages[0].content += '\nThe previous proposal was invalid and no action ran. Read validationFeedback and propose a different action. If a control is already focused, enter its value without clicking again. If its value has already been set correctly, edit the next field.'
-      if (input.savedSummary && !task.savedSummary?.()) delete input.savedSummary
       req.messages.at(-1).content = JSON.stringify(input)
       continue
     }

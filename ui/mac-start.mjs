@@ -67,12 +67,17 @@ export function clearSavedConnectionMeta(storage = globalThis.localStorage) {
   } catch {}
 }
 
+export function isPermissionGranted(value) {
+  return value === true || value === 'granted'
+}
+
 export function createMacStart({ call, show, getCaps }) {
   async function start(boot = false) {
     await call('macSurface', 'studio').catch(() => {})
     if (boot) {
       const access = await call('permissions').catch(() => null)
-      const missingPerm = !access || !access.accessibility || !access.screen
+      const missingPerm =
+        !access || !isPermissionGranted(access.accessibility) || !isPermissionGranted(access.screen)
       if (missingPerm) {
         show(true, 'welcome')
         return
@@ -85,7 +90,11 @@ export function createMacStart({ call, show, getCaps }) {
         snap?.connection?.hasSaved
       ) {
         markPermCheckedOnce()
-        show(true, 'desktop')
+        const ready =
+          Boolean(snap?.defaultVisionSlot) &&
+          snap?.connection?.source !== 'locked' &&
+          !snap?.connection?.unreadable
+        show(true, ready && isOnboardingDone() ? 'shortcuts' : 'desktop')
         return
       }
     }

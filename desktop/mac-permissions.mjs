@@ -68,3 +68,36 @@ export function createMacPermissionRequest({
     }
   }
 }
+
+export const MAC_SETTINGS_URLS = Object.freeze({
+  accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
+  screen: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
+  microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+})
+
+export async function setupPermissions({
+  systemPreferences,
+  platform = process.platform,
+  macBundle = null,
+} = {}) {
+  if (platform !== 'darwin') {
+    return {
+      platform,
+      accessibility: 'granted',
+      screen: 'granted',
+      microphone: 'granted',
+      urls: {},
+    }
+  }
+  const accessibility = systemPreferences?.isTrustedAccessibilityClient?.(false) ? 'granted' : 'not-determined'
+  const screen = systemPreferences?.getMediaAccessStatus?.('screen') || 'not-determined'
+  const microphone = systemPreferences?.getMediaAccessStatus?.('microphone') || 'not-determined'
+  return {
+    platform: 'darwin',
+    canReauthorize: Boolean(macBundle),
+    accessibility,
+    screen,
+    microphone,
+    urls: { ...MAC_SETTINGS_URLS },
+  }
+}

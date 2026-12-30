@@ -15,8 +15,7 @@ import {
 } from '../desktop/local-discovery.mjs'
 import { loadConfig, modelMenu, selectModel } from '../desktop/config.mjs'
 import { draftConfig } from '../desktop/setup.mjs'
-import { buildDeciders, configureExecution } from '../desktop/decision-provider.mjs'
-import { nativePlanner } from '../desktop/native-route.mjs'
+import { executionSettings, nativePlanner } from '../desktop/native-route.mjs'
 
 test('local key detection recommends unambiguous providers, flags shared sk- prefix, and never echoes secrets', () => {
   const geminiKey = 'AIzaSyFakeSecretValue123456'
@@ -248,12 +247,9 @@ test('pure local single-brain mode never falls back to cloud services when local
     VALEN_API_URL: 'https://api.valen-team.workers.dev',
   })
   const localCfg = draftConfig({ provider: 'ollama', model: 'qwen2.5vl', token: '' }, base)
-  const deciders = buildDeciders(localCfg, { base })
-  const settings = configureExecution(
-    { desktop: true, mode: 'vision', modelSlot: 'chat', brain: 'single' },
+  const settings = executionSettings(
+    { desktop: true, mode: 'vision', modelSlot: 'chat' },
     localCfg,
-    deciders,
-    false,
   )
   assert.equal(settings.modelSlot, 'chat')
   assert.equal(settings.brain, 'single')

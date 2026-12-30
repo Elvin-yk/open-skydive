@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { suggestWorkflow, extractWorkflowDraft } from '../src/workflows.mjs'
 import { observedLabel } from '../src/actions.mjs'
 import { Session } from '../src/session.mjs'
-import { planWithGoalCheck } from '../desktop/goal-check.mjs'
 
 function record(text = '2026-02-01', appHint = 'Reports') {
   return {
@@ -44,53 +43,16 @@ test('unbound clicks and sensitive or incomplete drafts never become patterns', 
     assert.equal(patterns.size, 0)
   }
 })
-test('only successful goal verification on the final turn can suggest, and forget resets', async () => {
-  let verified = false
-  const session = new Session(
-    {
-      anchors: () => ({ favorite: { x: 300, y: 200 } }),
-      perform: async () => {},
-      plan: async (task, signal) => {
-        task.observe({ hash: task.history.length ? 'after' : 'before' })
-        if (!task.history.length) return [{ name: 'click', x: 300, y: 200 }]
-        return planWithGoalCheck({
-          task,
-          signal,
-          localCompletion: verified,
-          plan: async () => [{ name: 'done', text: 'complete' }],
-        })
-      },
-    },
-    () => {},
-  )
-  Object.assign(session.config, { mode: 'vision', quick: false, fastClicks: true })
-  async function run() {
-    const job = session.submit('mark this poster as favorite')
-    await new Promise((resolve) => setImmediate(resolve))
-    if (session.state.phase === 'review') session.review(session.state.id, true)
-    await job
-    assert.equal(session.state.phase, 'done', session.state.text)
-    return !!session.state.suggestWorkflow
-  }
-  assert.equal(await run(), false)
-  verified = true
-  assert.equal(await run(), false)
-  assert.equal(await run(), true)
-  assert.equal(await run(), false)
-  session.forget()
-  assert.equal(await run(), false)
-})
-
 test('completion in a different app never counts as a matching desktop task', async () => {
   let app = 'Reports'
   const session = new Session({
     focusToken: () => 42,
     focusName: () => app,
     perform: async () => { app = 'Viewer' },
-    plan: async (task, signal) => {
+    plan: async (task) => {
       task.observe({ hash: task.history.length ? 'after' : 'before' })
       if (!task.history.length) return [{ name: 'click', x: 300, y: 200, [observedLabel]: 'Export' }]
-      return planWithGoalCheck({ task, signal, localCompletion: true })
+      return [{ name: 'done', text: 'complete' }]
     },
   }, () => {})
   Object.assign(session.config, { mode: 'vision', desktop: true, quick: false, fastClicks: true })

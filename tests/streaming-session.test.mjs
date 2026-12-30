@@ -4,7 +4,6 @@ import { setImmediate as flush } from 'node:timers/promises'
 import { defaults, Session } from '../src/session.mjs'
 import { modelAction } from '../src/actions.mjs'
 import { planDeepSeek } from '../desktop/deepseek-vision.mjs'
-import { planWithGoalCheck } from '../desktop/goal-check.mjs'
 
 const click = { name: 'click', x: 260, y: 340 }
 const type = { name: 'type', text: 'orange' }
@@ -135,7 +134,6 @@ test(
     wire.push('{"actions":[' + JSON.stringify(click))
     await flush()
     assert(fx.events.includes('review-click'))
-    assert(fx.events.includes('risk-click'))
     assert(fx.events.includes('review'))
     assert.deepEqual(fx.inputs, [])
     wire.finish(',' + JSON.stringify(type) + ']}')
@@ -272,44 +270,6 @@ test('only the fresh plan runs when a loading screen settles after several retri
 })
 
 test(
-  'a verified goal cancels the generator and does not consume an unclaimed candidate',
-  bounded,
-  async () => {
-    let generation
-    const fx = setup(
-      (task, signal) => {
-        if (task.rounds === 1) return [click]
-        return planWithGoalCheck({
-          verifier: { name: 'fixture', decide: async () => ({ choice: 'complete', probability: 1 }) },
-          task,
-          visibleState: {},
-          signal,
-          outcome: { step: Promise.resolve('applied') },
-          plan: (check) =>
-            task.streamActions(
-              (notify, child) => {
-                generation = child
-                return new Promise(() => {})
-              },
-              check,
-              true,
-            ),
-        })
-      },
-      {
-        publish(state, session) {
-          if (state.phase === 'review') queueMicrotask(() => session.review(state.id, true))
-        },
-      },
-    )
-    await fx.run()
-    assert.equal(fx.session.state.phase, 'done')
-    assert(generation.aborted)
-    assert.deepEqual(fx.inputs, [click])
-  },
-)
-
-test(
   'stop while approval is open cancels body read, discards the approval and ignores late acceptance',
   bounded,
   async () => {
@@ -380,52 +340,6 @@ test(
   },
 )
 
-test(
-  'a guarded action cannot race past a contradictory step, and cannot reuse its pending review',
-  bounded,
-  async () => {
-    const gate = Promise.withResolvers()
-    const replacement = { ...click, x: 870 }
-    let oldSignal
-    const fx = setup(
-      (task, signal) => {
-        if (task.rounds === 1) return [click]
-        if (task.rounds > 2) return [done]
-        return planWithGoalCheck({
-          verifier: { name: 'fixture', decide: async () => ({ choice: 'incomplete', probability: 1 }) },
-          task,
-          visibleState: {},
-          signal,
-          outcome: { step: gate.promise, effect: 'item is visible' },
-          plan: (check, feedback) =>
-            task.streamActions(
-              (notify, child) => {
-                if (feedback) return [replacement]
-                oldSignal = child
-                notify(type, 0)
-                return new Promise(() => {})
-              },
-              check,
-              true,
-            ),
-        })
-      },
-      {
-        publish(state, session) {
-          if (state.phase === 'review') queueMicrotask(() => session.review(state.id, true))
-        },
-      },
-    )
-    const job = fx.run()
-    await flush()
-    assert.deepEqual(fx.inputs, [click])
-    gate.resolve('not_applied')
-    await job
-    assert(oldSignal.aborted)
-    assert.deepEqual(fx.inputs, [click, replacement])
-  },
-)
-
 test('guide and order checks still apply to later candidates, including after a wait', bounded, async () => {
   for (const index of [1, 4]) {
     const fx = setup(
@@ -443,36 +357,6 @@ test('guide and order checks still apply to later candidates, including after a 
     assert.equal(fx.session.state.phase, 'error')
     assert.deepEqual(fx.inputs, [])
   }
-})
-
-test('a local risk label on a later candidate does not alter the model transcript', bounded, async () => {
-  const wire = liveResponse()
-  const gate = Promise.withResolvers()
-  const fx = setup(wire.plan, {
-    host: {
-      assessAction(a) {
-        a.review = 'Confirm target'
-        return a
-      },
-    },
-    publish(state, session) {
-      if (state.phase === 'review') {
-        gate.resolve()
-        queueMicrotask(() => session.review(state.id, true))
-      }
-    },
-  })
-  const job = fx.run()
-  wire.push('{"actions":[{"name":"mark","x":70,"y":200},' + JSON.stringify(click))
-  await gate.promise
-  assert.deepEqual(
-    fx.inputs.map((a) => a.name),
-    ['mark'],
-  )
-  wire.finish(']}')
-  await job
-  assert.equal(fx.session.state.phase, 'done', fx.session.state.text)
-  assert.deepEqual(fx.inputs[1], { ...click, review: 'Confirm target' })
 })
 
 test('a streamed wait cannot smuggle a click past the next observation', bounded, async () => {
@@ -562,28 +446,6 @@ test(
   },
 )
 
-test('a voice hold during the last check requires fresh evidence before dispatch', bounded, async () => {
-  let checks = 0
-  const fx = setup((task) => (task.rounds === 1 ? [click] : [done]), {
-    host: {
-      async revalidatePlan() {
-        if (++checks > 1) return false
-        const release = fx.session.holdVoiceInput()
-        await flush()
-        release()
-        return true
-      },
-    },
-    publish(state, session) {
-      if (state.phase === 'review') queueMicrotask(() => session.review(state.id, true))
-    },
-  })
-  await fx.run()
-  assert.equal(checks, 2)
-  assert.equal(fx.session.state.phase, 'done')
-  assert.deepEqual(fx.inputs, [])
-})
-
 test('a brief voice hold during pointer travel invalidates the pending mouse-down', bounded, async () => {
   const fx = setup(() => [click], {
     host: {
@@ -600,67 +462,6 @@ test('a brief voice hold during pointer travel invalidates the pending mouse-dow
   })
   await fx.run()
   assert.equal(fx.session.state.phase, 'error')
-  assert.deepEqual(fx.inputs, [])
-})
-
-test('only a confirmed endpoint of the same issued clause can resume a moving pointer', bounded, async () => {
-  for (const outcome of ['same', 'changed', 'new speech', 'screen changed', 'replaced hold']) {
-    const issued = { key: 'click reports' }
-    const flow = { issued, index: 0, units: [issued] }
-    let checks = 0
-    const fx = setup((task) => (task.history.length ? [done] : [click]), {
-      host: {
-        revalidatePlan() {
-          return ++checks === 1 || outcome !== 'screen changed'
-        },
-        async perform(a, _config, _signal, assertFocus, beforePress) {
-          assert.equal(typeof beforePress, 'function')
-          const release = fx.session.holdVoiceInput(outcome === 'new speech' ? {} : flow)
-          const waiting = beforePress()
-          if (outcome === 'changed') flow.units = [{ key: 'click settings' }]
-          if (outcome === 'replaced hold') fx.session.holdVoiceInput()()
-          flow.ended = true
-          release()
-          await waiting
-          assertFocus()
-          fx.inputs.push(a)
-        },
-      },
-      publish(state, session) {
-        if (state.phase === 'review') queueMicrotask(() => session.review(state.id, true))
-      },
-    })
-    await fx.session.submit(command, { voice: true, flow })
-    assert.equal(fx.session.state.phase, outcome === 'same' ? 'done' : 'error', outcome)
-    assert.equal(checks, ['same', 'screen changed'].includes(outcome) ? 2 : 1, outcome)
-    assert.deepEqual(fx.inputs, outcome === 'same' ? [click] : [], outcome)
-  }
-})
-
-test('the target sample overlaps risk inference and can revoke it before the verdict', bounded, async () => {
-  let started = false
-  const fx = setup((task) => (task.rounds === 1 ? [click] : [done]), {
-    host: {
-      watchPlanning({ invalidate, action }) {
-        return {
-          stop() {},
-          check() {
-            if (action()?.name === 'click') {
-              assert(started)
-              invalidate('target')
-            }
-          },
-        }
-      },
-      assessAction() {
-        started = true
-        return new Promise(() => {})
-      },
-    },
-  })
-  await fx.run()
-  assert.equal(fx.session.state.phase, 'done')
-  assert(!fx.events.includes('review'))
   assert.deepEqual(fx.inputs, [])
 })
 

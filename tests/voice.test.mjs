@@ -6,13 +6,11 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { SpeechPool } from '../desktop/speech-pool.mjs'
 import { runSpeechWorker } from '../desktop/speech-worker.mjs'
-import { EchoGuard } from '../desktop/tts.mjs'
 import {
-  VoiceFlow,
   amendSpeech,
   awaitingReplacement,
   isCancelUtterance,
-} from '../desktop/voice-flow.mjs'
+} from '../desktop/voice-intent.mjs'
 import {
   AdaptiveNoiseGate,
   StableFinalGate,
@@ -27,7 +25,7 @@ import {
   openMic,
   watchMicrophones,
 } from '../ui/media.mjs'
-import { parseWavPcm, replayRealMicWav, runReplay } from './fixtures/voice/replay.mjs'
+import { EchoGuard, parseWavPcm, replayRealMicWav, runReplay } from './fixtures/voice/replay.mjs'
 
 function makeSine(length, amp, freq = 360, sampleRate = 16000, phase = 0) {
   const out = new Float32Array(length)
@@ -605,33 +603,6 @@ test('voice-flow handles Chinese repair-then-cancel and expanded English/Chinese
     assert.equal(awaitingReplacement(cancelledPhrase), false, cancelledPhrase)
     assert.deepEqual(amendSpeech(cancelledPhrase), { text: cancelledPhrase })
   }
-
-  // VoiceFlow rejects immediately on cancel even before issue(), and never emits finalText.
-  let stops = 0
-  const flow = new VoiceFlow({
-    config: { incremental: true, speed: 'fast', mode: 'vision', modelSlot: 'deepseek', continuous: true },
-    start() {},
-    stop: () => stops++,
-    stage() {},
-    focus: () => 1,
-  })
-  flow.update('点击日落，然后点击松林')
-  t.mock.timers.tick(140)
-  assert.equal(flow.started, true)
-  flow.update('点击日落，然后点击松林，不对，还是算了')
-  assert.equal(flow.closed, true)
-  assert.equal(stops, 1)
-
-  const singleFlow = new VoiceFlow({
-    config: { incremental: true, speed: 'fast', mode: 'vision', modelSlot: 'deepseek' },
-    start() {},
-    stop: () => stops++,
-    stage() {},
-    focus: () => 1,
-  })
-  singleFlow.finish('点击日落，不对，算了')
-  assert.equal(singleFlow.closed, true)
-  assert.equal(singleFlow.finalText, undefined)
 })
 
 test('StableFinalGate coalesces short pauses, supports optional continuous mode, pauses active work, and emits one stable final to route 02', (t) => {
@@ -721,7 +692,7 @@ test('StableFinalGate coalesces short pauses, supports optional continuous mode,
 test('offline replay script passes all simulated scenarios and separates #226 real-mic WAV replay', async () => {
   const report = await runReplay()
   assert.equal(report.simulated.dataSource, 'simulated')
-  assert.equal(report.simulated.total, 8)
+  assert.equal(report.simulated.total, 7)
   assert.equal(report.simulated.failed, 0)
   assert.equal(report.realMic226.tested, false)
 

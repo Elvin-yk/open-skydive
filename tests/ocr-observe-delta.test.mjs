@@ -84,8 +84,6 @@ test('old clients retain the exact original shape without decoding', async () =>
   assert.equal(meta.mimeType,'image/png')
   assert.deepEqual(meta.ocr,[])
   assert.equal(meta.frame_delta,undefined)
-  assert.equal(meta.privacy.scope.mode,'standalone-cli')
-  assert.equal(meta.privacy.scope.guiPolicyEnforced,false)
  }
 })
 test('decode failure falls back to the original full result', async () => {

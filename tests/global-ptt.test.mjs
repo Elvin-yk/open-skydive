@@ -28,6 +28,12 @@ import {
 } from '../desktop/global-ptt.mjs'
 import { createMacKeyStateReader } from '../desktop/macos.mjs'
 import { createWindowsKeyStateReader } from '../desktop/windows.mjs'
+import {
+  FULL_PANEL_WIDTH,
+  SPOTLIGHT_COMPACT_WIDTH,
+  createCapsuleLayoutManager,
+  createCapsuleShellController,
+} from '../desktop/capsule-layout.mjs'
 import { createX11KeyStateReader } from '../desktop/x11.mjs'
 import { PttSession } from '../desktop/ptt.mjs'
 import { shortcutCandidates } from '../desktop/window-policy.mjs'
@@ -126,30 +132,28 @@ test('shortcut validation blocks bare keys, Shift-only typing keys, system/clipb
   // Windows additionally reserves Control+Space (IME) and Alt+Space (system menu).
   assert.equal(validateShortcut('Control+Space', { platform: 'win32', slot: 'globalPtt' }).ok, false)
   assert.equal(validateShortcut('Alt+Space', { platform: 'win32', slot: 'globalPtt' }).ok, false)
-  assert.equal(validateShortcut('Alt+Space', { platform: 'darwin', slot: 'voiceToggle' }).ok, true)
+  assert.equal(validateShortcut('Alt+Space', { platform: 'darwin', slot: 'toggle' }).ok, true)
   assert.equal(validateShortcut('CommandOrControl+Shift+Space', { platform: 'darwin', slot: 'globalPtt' }).ok, true)
 
   // Internal conflict detection resolves platform aliases (CommandOrControl === Command on darwin).
   const conflictCheck = validateShortcutMap(
     {
+      toggle: 'Command+Shift+Space',
       globalPtt: 'CommandOrControl+Shift+Space',
-      voiceToggle: 'Command+Shift+Space',
-      emergencyStop: 'Alt+Shift+X',
     },
-    { platform: 'darwin', activeSlots: VISIBLE_SHORTCUT_SLOTS },
+    { platform: 'darwin', activeSlots: VISIBLE_SHORTCUT_SLOTS, globalPttEnabled: true },
   )
   assert.equal(conflictCheck.ok, false)
   assert.equal(conflictCheck.errors.globalPtt.reason, 'internal-conflict')
-  assert.equal(conflictCheck.errors.voiceToggle.reason, 'internal-conflict')
-  assert.deepEqual(conflictCheck.conflicts.globalPtt, ['voiceToggle'])
+  assert.equal(conflictCheck.errors.toggle.reason, 'internal-conflict')
+  assert.deepEqual(conflictCheck.conflicts.globalPtt, ['toggle'])
 
-  // controlNumbers slot is reserved in SHORTCUT_SLOTS and defaults, but hidden from VISIBLE_SHORTCUT_SLOTS.
-  assert.ok(SHORTCUT_SLOTS.includes('controlNumbers'))
-  assert.equal(VISIBLE_SHORTCUT_SLOTS.includes('controlNumbers'), false)
+  // Slimmed 2-slot contract: only toggle and globalPtt exist, and globalPtt defaults to enabled.
+  assert.deepEqual(SHORTCUT_SLOTS, ['toggle', 'globalPtt'])
+  assert.deepEqual(VISIBLE_SHORTCUT_SLOTS, ['toggle', 'globalPtt'])
   const normalized = normalizeShortcutConfig({}, { platform: 'darwin' })
-  assert.equal(normalized.globalPttEnabled, false)
-  assert.equal(typeof normalized.shortcuts.controlNumbers, 'string')
-  assert.ok(normalized.shortcuts.controlNumbers.length > 0)
+  assert.equal(normalized.globalPttEnabled, true)
+  assert.deepEqual(Object.keys(normalized.shortcuts).sort(), ['globalPtt', 'toggle'])
 
   // Option-modified macOS KeyboardEvent still records clean physical key via event.code.
   const recorded = acceleratorFromKeyEvent(
@@ -198,17 +202,18 @@ test('retiring an old toggle mic or panel hold does not cancel a starting global
   }
 })
 
-test('a dormant PTT binding cannot block other shortcuts, but is checked on enable', () => {
+test('a dormant PTT binding cannot block toggle, but is checked on enable', () => {
   for (const [platform, env] of [
     ['win32', {}],
     ['linux', { DISPLAY: ':1' }],
     ['linux', { XDG_SESSION_TYPE: 'wayland' }],
   ]) {
-    const panelFallback = shortcutCandidates(platform).toggle[1]
-    const mgr = createShortcutManager({ platform, env, reservedExternal: [panelFallback] })
-    const edit = mgr.update({ shortcuts: { emergencyStop: 'Alt+Shift+B' } })
+    const pttDefault = defaultShortcuts(platform).globalPtt
+    const mgr = createShortcutManager({ platform, env, reservedExternal: [pttDefault] })
+    assert.equal(mgr.update({ globalPttEnabled: false }).ok, true)
+    const edit = mgr.update({ shortcuts: { toggle: 'Alt+Shift+B' } })
     assert.equal(edit.ok, true)
-    assert.equal(edit.status.values.emergencyStop, 'Alt+Shift+B')
+    assert.equal(edit.status.values.toggle, 'Alt+Shift+B')
     const enabled = mgr.update({ globalPttEnabled: true })
     if (env.XDG_SESSION_TYPE === 'wayland') {
       assert.equal(enabled.ok, true)
@@ -220,22 +225,27 @@ test('a dormant PTT binding cannot block other shortcuts, but is checked on enab
     assert.equal(mgr.update({ shortcuts: { globalPtt: 'A' } }).ok, false)
   }
   const mgr = createShortcutManager({ platform: 'darwin' })
-  const edit = mgr.update({ shortcuts: { voiceToggle: 'Command+Shift+Space' } })
+  assert.equal(mgr.update({ globalPttEnabled: false }).ok, true)
+  const edit = mgr.update({ shortcuts: { toggle: 'Command+Shift+Space' } })
   assert.equal(edit.ok, true)
-  const normalized = normalizeShortcutConfig({ shortcuts: edit.status.values }, { platform: 'darwin' })
-  assert.equal(normalized.shortcuts.voiceToggle, 'Command+Shift+Space')
+  const normalized = normalizeShortcutConfig(
+    { globalPttEnabled: false, shortcuts: edit.status.values },
+    { platform: 'darwin' },
+  )
+  assert.equal(normalized.shortcuts.toggle, 'Command+Shift+Space')
   assert.equal(mgr.update({ globalPttEnabled: true }).errors.globalPtt.reason, 'internal-conflict')
 })
 
-test('default voice shortcuts fall back without replacing preferences or taking explicit bindings', () => {
+test('default toggle shortcuts fall back without replacing preferences or taking explicit bindings', () => {
   for (const platform of ['darwin', 'linux', 'win32']) {
-    const [primary, fallback] = shortcutCandidates(platform).voice
+    const [primary, fallback] = shortcutCandidates(platform).toggle
     const active = new Map()
-    const voiceToggle = () => {}
-    const emergencyStop = () => {}
+    const toggle = () => {}
+    const globalPtt = () => {}
     const mgr = createShortcutManager({
       platform,
-      handlers: { voiceToggle, emergencyStop },
+      env: { DISPLAY: ':0' },
+      handlers: { toggle, globalPtt },
       globalShortcut: {
         register(key, fn) {
           if (key === primary || key === 'Alt+Shift+B' || active.has(key)) return false
@@ -245,21 +255,22 @@ test('default voice shortcuts fall back without replacing preferences or taking 
         unregister: (key) => active.delete(key),
       },
     })
-    assert.equal(mgr.status().values.voiceToggle, primary)
-    assert.equal(mgr.status().registered.voiceToggle, fallback)
-    assert.equal(mgr.status().conflicts.voiceToggle, false)
-    assert.equal(active.get(fallback), voiceToggle)
+    mgr.update({ shortcuts: { globalPtt: 'Alt+Shift+V' } })
+    assert.equal(mgr.status().values.toggle, primary)
+    assert.equal(mgr.status().registered.toggle, fallback)
+    assert.equal(mgr.status().conflicts.toggle, false)
+    assert.equal(active.get(fallback), toggle)
     mgr.setSuspended(true)
     assert.equal(active.size, 0)
     mgr.setSuspended(false)
-    assert.equal(active.get(fallback), voiceToggle)
-    const custom = mgr.update({ shortcuts: { voiceToggle: 'Alt+Shift+B' } })
-    assert.equal(custom.status.conflicts.voiceToggle, true)
+    assert.equal(active.get(fallback), toggle)
+    const custom = mgr.update({ shortcuts: { toggle: 'Alt+Shift+B' } })
+    assert.equal(custom.status.conflicts.toggle, true)
     assert.equal(active.has(fallback), false)
     mgr.reset()
-    const reserved = mgr.update({ shortcuts: { emergencyStop: fallback } })
-    assert.equal(reserved.status.conflicts.voiceToggle, true)
-    assert.equal(active.get(fallback), emergencyStop)
+    const reserved = mgr.update({ shortcuts: { globalPtt: fallback } })
+    assert.equal(reserved.status.conflicts.toggle, true)
+    assert.equal(active.get(fallback), globalPtt)
   }
 })
 
@@ -510,10 +521,9 @@ test('Global PTT fails closed on screen lock, suspend, key-state error, 60s time
   }
 })
 
-test('Global PTT enforces realtime voice exclusivity, tray capture block, and missing voice pack without blocking text input', async () => {
+test('Global PTT enforces tray capture block and missing voice pack without blocking text input', async () => {
   const blocked = []
-  let realtimeActive = true
-  let hasVoice = true
+  let hasVoice = false
   let captureBlocked = false
   let started = 0
 
@@ -521,7 +531,6 @@ test('Global PTT enforces realtime voice exclusivity, tray capture block, and mi
     platform: 'darwin',
     accelerator: 'CommandOrControl+Shift+Space',
     enabled: true,
-    isRealtimeActive: () => realtimeActive,
     hasVoicePack: () => hasVoice,
     isCaptureBlocked: () => captureBlocked,
     createReader: () => ({ checkChord: () => ({ held: false, escaped: false, locked: false }), close() {} }),
@@ -532,22 +541,16 @@ test('Global PTT enforces realtime voice exclusivity, tray capture block, and mi
     onBlocked: (reason) => blocked.push(reason),
   })
 
-  // 1. Realtime cloud voice (Gemini Live / OpenAI Realtime) active -> mutually exclusive, no double capture.
-  assert.deepEqual(await ctrl.trigger(), { started: false, reason: 'realtime-active' })
-  assert.equal(started, 0)
-
-  // 2. Voice pack missing -> clear blocked event, zero capture, text input unaffected.
-  realtimeActive = false
-  hasVoice = false
+  // 1. Voice pack missing -> clear blocked event, zero capture, text input unaffected.
   assert.deepEqual(await ctrl.trigger(), { started: false, reason: 'voice-pack-missing' })
   assert.equal(started, 0)
 
-  // 3. Hidden to tray -> capture blocked.
+  // 2. Hidden to tray -> capture blocked.
   hasVoice = true
   captureBlocked = true
   assert.deepEqual(await ctrl.trigger(), { started: false, reason: 'capture-blocked' })
   assert.equal(started, 0)
-  assert.deepEqual(blocked, ['realtime-active', 'voice-pack-missing', 'capture-blocked'])
+  assert.deepEqual(blocked, ['voice-pack-missing', 'capture-blocked'])
 })
 
 test('platform physical key-state readers check modifiers, primary key, Esc, and screen lock across macOS, Windows, and X11', () => {
@@ -659,47 +662,45 @@ test('Wayland degrades honestly without faking key-up, and shortcut manager pers
       globalShortcut: fakeGS,
       platform: 'darwin',
       directory: dir,
-      reservedExternal: () => ['Control+Space'],
+      reservedExternal: () => ['Alt+Shift+R'],
       handlers: {
+        toggle: () => {},
         globalPtt: () => {},
-        voiceToggle: () => {},
-        emergencyStop: () => {},
       },
     })
 
-    // Default: globalPtt disabled, voiceToggle & emergencyStop registered, controlNumbers reserved & hidden.
+    // Default: toggle & globalPtt both enabled and registered.
     const initial = mgr.status()
-    assert.equal(initial.globalPttEnabled, false)
-    assert.equal(initial.registered.globalPtt, '')
-    assert.equal(initial.registered.voiceToggle, defaultShortcuts('darwin').voiceToggle)
-    assert.equal(initial.registered.emergencyStop, defaultShortcuts('darwin').emergencyStop)
-    assert.equal(initial.registered.controlNumbers, '')
-    assert.equal(initial.controlNumbersSupported, false)
+    assert.equal(initial.globalPttEnabled, true)
+    assert.equal(initial.registered.toggle, defaultShortcuts('darwin').toggle)
+    assert.equal(initial.registered.globalPtt, defaultShortcuts('darwin').globalPtt)
 
-    // Enable Global PTT + customize voiceToggle -> succeeds and persists.
+    // Customize globalPtt + toggle -> succeeds and persists.
     const updated = mgr.update({
       globalPttEnabled: true,
-      shortcuts: { globalPtt: 'Alt+Shift+V', voiceToggle: 'Alt+Space' },
+      shortcuts: { globalPtt: 'Alt+Shift+V', toggle: 'Alt+Space' },
     })
     assert.equal(updated.ok, true)
     assert.equal(updated.status.globalPttEnabled, true)
     assert.equal(updated.status.registered.globalPtt, 'Alt+Shift+V')
+    assert.equal(updated.status.registered.toggle, 'Alt+Space')
     assert.equal(loadShortcutPreferences(dir, { platform: 'darwin' }).shortcuts.globalPtt, 'Alt+Shift+V')
 
-    // Reject bare key, clipboard key, and internal conflict without mutating active registrations.
+    // Reject bare key, clipboard key, external reservation, and internal conflict without mutating active registrations.
     assert.equal(mgr.update({ shortcuts: { globalPtt: 'A' } }).ok, false)
     assert.equal(mgr.update({ shortcuts: { globalPtt: 'CommandOrControl+C' } }).ok, false)
+    assert.equal(mgr.update({ shortcuts: { globalPtt: 'Alt+Shift+R' } }).ok, false)
     const internalConflict = mgr.update({ shortcuts: { globalPtt: 'Alt+Space' } })
     assert.equal(internalConflict.ok, false)
     assert.equal(internalConflict.errors.globalPtt.reason, 'internal-conflict')
     assert.equal(mgr.status().registered.globalPtt, 'Alt+Shift+V')
 
-    // Reset restores defaults and disables globalPtt.
+    // Reset restores defaults with globalPtt enabled.
     const resetRes = mgr.reset()
     assert.equal(resetRes.ok, true)
-    assert.equal(resetRes.status.globalPttEnabled, false)
+    assert.equal(resetRes.status.globalPttEnabled, true)
     assert.deepEqual(resetRes.status.values, defaultShortcuts('darwin'))
-    assert.equal(resetRes.status.registered.globalPtt, '')
+    assert.equal(resetRes.status.registered.globalPtt, defaultShortcuts('darwin').globalPtt)
 
     // Suspending during shortcut recording temporarily unregisters OS shortcuts and restores on resume.
     assert.equal(registered.size, 2)
@@ -710,12 +711,12 @@ test('Wayland degrades honestly without faking key-up, and shortcut manager pers
     assert.equal(mgr.isSuspended(), false)
     assert.equal(registered.size, 2)
 
-    // Updating while suspended clears suspension and registers new shortcuts.
+    // Updating while suspended clears suspension and registers shortcuts.
     mgr.setSuspended(true)
     assert.equal(registered.size, 0)
     assert.equal(mgr.update({ globalPttEnabled: true }).ok, true)
     assert.equal(mgr.isSuspended(), false)
-    assert.equal(registered.size, 3)
+    assert.equal(registered.size, 2)
 
     mgr.unregisterAll()
     assert.equal(registered.size, 0)
@@ -845,192 +846,100 @@ test('importing global-ptt.mjs and platform readers does not eagerly load koffi 
   assert.equal(out.trim(), 'ok')
 })
 
-test('normalizeShortcutConfig resolves cascading default conflicts across all platforms and active slots', () => {
+test('normalizeShortcutConfig resolves conflicts across all platforms for toggle and globalPtt', () => {
   for (const [platform, pttAlias] of [
     ['darwin', 'Command+Shift+Space'],
     ['win32', 'Control+Alt+Space'],
     ['linux', 'Control+Shift+Space'],
   ]) {
     const defaults = defaultShortcuts(platform)
-
-    // 1. Resetting colliding globalPtt+voiceToggle to defaults must not collide with emergencyStop
-    //    holding globalPtt's default (or its platform-resolved alias).
-    for (const stopKey of [defaults.globalPtt, pttAlias]) {
-      const normalized = normalizeShortcutConfig(
-        {
+    const pool = [defaults.toggle, defaults.globalPtt, pttAlias, 'Alt+Shift+Z']
+    for (const toggle of pool) {
+      for (const globalPtt of pool) {
+        const res = normalizeShortcutConfig(
+          { globalPttEnabled: true, shortcuts: { toggle, globalPtt } },
+          { platform },
+        )
+        const verified = validateShortcutMap(res.shortcuts, {
+          platform,
+          activeSlots: VISIBLE_SHORTCUT_SLOTS,
           globalPttEnabled: true,
-          shortcuts: {
-            globalPtt: 'Alt+Shift+Z',
-            voiceToggle: 'Alt+Shift+Z',
-            emergencyStop: stopKey,
-          },
-        },
-        { platform },
-      )
-      const check = validateShortcutMap(normalized.shortcuts, {
-        platform,
-        activeSlots: VISIBLE_SHORTCUT_SLOTS,
-        globalPttEnabled: true,
-      })
-      assert.equal(check.ok, true, `${platform} (${stopKey}) retained conflict: ${JSON.stringify(check.errors)}`)
-      assert.equal(normalized.shortcuts.globalPtt, defaults.globalPtt)
-      assert.equal(normalized.shortcuts.voiceToggle, defaults.voiceToggle)
-      assert.equal(normalized.shortcuts.emergencyStop, defaults.emergencyStop)
-    }
-
-    // 2. Resetting colliding globalPtt+emergencyStop must not leave emergencyStop colliding with voiceToggle.
-    const voiceCascade = normalizeShortcutConfig(
-      {
-        globalPttEnabled: true,
-        shortcuts: {
-          globalPtt: 'Alt+Shift+Z',
-          voiceToggle: defaults.emergencyStop,
-          emergencyStop: 'Alt+Shift+Z',
-        },
-      },
-      { platform },
-    )
-    assert.equal(
-      validateShortcutMap(voiceCascade.shortcuts, {
-        platform,
-        activeSlots: VISIBLE_SHORTCUT_SLOTS,
-        globalPttEnabled: true,
-      }).ok,
-      true,
-    )
-    assert.equal(voiceCascade.shortcuts.voiceToggle, defaults.voiceToggle)
-
-    // 3. Multi-hop 4-slot cascade when controlNumbers is active:
-    //    globalPtt/voiceToggle -> emergencyStop -> controlNumbers.
-    const fourSlot = normalizeShortcutConfig(
-      {
-        globalPttEnabled: true,
-        shortcuts: {
-          globalPtt: 'Alt+Shift+Z',
-          voiceToggle: 'Alt+Shift+Z',
-          emergencyStop: pttAlias,
-          controlNumbers: defaults.emergencyStop,
-        },
-      },
-      { platform, activeSlots: SHORTCUT_SLOTS },
-    )
-    assert.equal(
-      validateShortcutMap(fourSlot.shortcuts, {
-        platform,
-        activeSlots: SHORTCUT_SLOTS,
-        globalPttEnabled: true,
-      }).ok,
-      true,
-    )
-    assert.deepEqual(fourSlot.shortcuts, defaults)
-
-    // 4. Exhaustive check over default/alias/custom assignments guarantees conflict-free output.
-    const pool = [defaults.globalPtt, defaults.voiceToggle, defaults.emergencyStop, pttAlias, 'Alt+Shift+Z']
-    for (const globalPtt of pool) {
-      for (const voiceToggle of pool) {
-        for (const emergencyStop of pool) {
-          const res = normalizeShortcutConfig(
-            { globalPttEnabled: true, shortcuts: { globalPtt, voiceToggle, emergencyStop } },
-            { platform },
-          )
-          const verified = validateShortcutMap(res.shortcuts, {
-            platform,
-            activeSlots: VISIBLE_SHORTCUT_SLOTS,
-            globalPttEnabled: true,
-          })
-          assert.equal(
-            verified.ok,
-            true,
-            `${platform} failed for ${JSON.stringify({ globalPtt, voiceToggle, emergencyStop })}: ${JSON.stringify(res.shortcuts)}`,
-          )
-        }
+        })
+        assert.equal(
+          verified.ok,
+          true,
+          `${platform} failed for ${JSON.stringify({ toggle, globalPtt })}: ${JSON.stringify(res.shortcuts)}`,
+        )
       }
     }
   }
 })
 
-test('createShortcutManager registers emergencyStop and controlNumbers cleanly from conflicting persisted shortcuts.json', () => {
+test('createShortcutManager repairs conflicting persisted shortcuts.json and registers both toggle and globalPtt', () => {
   const dir = mkdtempSync(join(tmpdir(), 'open-skydive-shortcuts-cascade-'))
   try {
-    const makeRegistry = () => {
-      const active = new Map()
-      return {
-        active,
-        globalShortcut: {
-          register(key, fn) {
-            const resolved = resolveAccelerator(key, 'darwin')
-            if (active.has(resolved)) return false
-            active.set(resolved, fn)
-            return true
-          },
-          unregister(key) {
-            active.delete(resolveAccelerator(key, 'darwin'))
-          },
-        },
-      }
+    const active = new Map()
+    const globalShortcut = {
+      register(key, fn) {
+        const resolved = resolveAccelerator(key, 'darwin')
+        if (active.has(resolved)) return false
+        active.set(resolved, fn)
+        return true
+      },
+      unregister(key) {
+        active.delete(resolveAccelerator(key, 'darwin'))
+      },
     }
 
-    // Cascading conflict in persisted shortcuts.json that previously left emergencyStop unregistered.
     writeFileSync(
       join(dir, 'shortcuts.json'),
       JSON.stringify({
-        version: 1,
+        version: 2,
         globalPttEnabled: true,
         shortcuts: {
+          toggle: 'Alt+Shift+Z',
           globalPtt: 'Alt+Shift+Z',
-          voiceToggle: 'Alt+Shift+Z',
-          emergencyStop: 'Command+Shift+Space',
-          controlNumbers: 'Alt+Shift+X',
         },
       }),
     )
 
-    const reg = makeRegistry()
     const mgr = createShortcutManager({
       platform: 'darwin',
       directory: dir,
-      controlNumbersEnabled: () => true,
-      globalShortcut: reg.globalShortcut,
+      globalShortcut,
       handlers: {
+        toggle: () => {},
         globalPtt: () => {},
-        voiceToggle: () => {},
-        emergencyStop: () => {},
-        controlNumbers: () => {},
       },
     })
 
     const st = mgr.status()
     const defaults = defaultShortcuts('darwin')
     assert.deepEqual(st.values, defaults)
+    assert.equal(st.registered.toggle, defaults.toggle)
     assert.equal(st.registered.globalPtt, defaults.globalPtt)
-    assert.equal(st.registered.emergencyStop, defaults.emergencyStop)
-    assert.equal(st.registered.voiceToggle, defaults.voiceToggle)
-    assert.equal(st.registered.controlNumbers, defaults.controlNumbers)
     assert.deepEqual(st.conflicts, {
+      toggle: false,
       globalPtt: false,
-      voiceToggle: false,
-      emergencyStop: false,
-      controlNumbers: false,
     })
-    assert.equal(reg.active.size, 4)
+    assert.equal(active.size, 2)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
 })
 
-test('saving shortcuts repairs active conflicts but preserves an inactive control-number binding', (t) => {
+test('saving shortcuts repairs active conflicts when globalPtt is enabled and preserves dormant bindings when disabled', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'open-skydive-slot-save-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const platform = 'darwin'
   const defaults = defaultShortcuts(platform)
-  const prefs = {
+  const dormant = {
     globalPttEnabled: false,
-    shortcuts: { ...defaults, controlNumbers: 'Alt+Shift+Z', emergencyStop: 'Alt+Shift+Z' },
+    shortcuts: { toggle: 'Alt+Shift+Z', globalPtt: 'Alt+Shift+Z' },
   }
-  // Read back with the slot hidden, so a load-time repair cannot mask a broken save.
-  assert.equal(saveShortcutPreferences(dir, prefs, { platform }), true)
-  assert.deepEqual(loadShortcutPreferences(dir, { platform }), prefs)
-  assert.equal(saveShortcutPreferences(dir, prefs, { platform, activeSlots: SHORTCUT_SLOTS }), true)
+  assert.equal(saveShortcutPreferences(dir, dormant, { platform }), true)
+  assert.deepEqual(loadShortcutPreferences(dir, { platform }), dormant)
+  assert.equal(saveShortcutPreferences(dir, { ...dormant, globalPttEnabled: true }, { platform }), true)
   assert.deepEqual(loadShortcutPreferences(dir, { platform }).shortcuts, defaults)
 })
 
@@ -1040,7 +949,7 @@ test('panel shortcut validates, persists and keeps the working registration on O
   for (const platform of ['darwin', 'win32', 'linux']) {
     const directory = join(root, platform)
     const keys = new Map()
-    const handlers = { toggle() {}, voiceToggle() {}, emergencyStop() {}, globalPtt() {} }
+    const handlers = { toggle() {}, globalPtt() {} }
     const globalShortcut = {
       register(key, handler) {
         const resolved = resolveAccelerator(key, platform)
@@ -1052,18 +961,17 @@ test('panel shortcut validates, persists and keeps the working registration on O
     }
     const options = { platform, env: { DISPLAY: ':0' }, handlers, globalShortcut, directory }
     const manager = createShortcutManager(options)
-    const initial = shortcutCandidates(platform).toggle[0]
-    const voice = manager.status().registered.voiceToggle
-    for (const invalid of ['', 'A', 'Control+Escape', voice, 'Alt+Shift+X', 'Control+Shift+T']) {
+    const initial = resolveAccelerator(shortcutCandidates(platform).toggle[0], platform)
+    const pttKey = resolveAccelerator(defaultShortcuts(platform).globalPtt, platform)
+    for (const invalid of ['', 'A', 'Control+Escape', defaultShortcuts(platform).globalPtt, 'Control+Shift+T']) {
       assert.equal(manager.setHotkey(invalid).ok, false)
       assert.equal(keys.get(initial), handlers.toggle)
     }
     assert.deepEqual(manager.setHotkey('ctrl+shift+b'), { ok: true, hotkey: 'Control+Shift+B' })
     assert.equal(keys.has(initial), false)
     assert.equal(keys.get('Control+Shift+B'), handlers.toggle)
-    assert.equal(keys.get(voice), handlers.voiceToggle)
-    assert.equal(manager.update({ shortcuts: { emergencyStop: 'Control+Shift+B' } }).ok, false)
-    assert.equal(manager.update({ globalPttEnabled: true }).ok, true)
+    assert.equal(keys.get(pttKey), handlers.globalPtt)
+    assert.equal(manager.update({ shortcuts: { globalPtt: 'Control+Shift+B' } }).ok, false)
     assert.equal(manager.setHotkey(defaultShortcuts(platform).globalPtt).ok, false)
     manager.unregisterAll()
     const restored = createShortcutManager(options)
@@ -1071,7 +979,7 @@ test('panel shortcut validates, persists and keeps the working registration on O
     assert.equal(keys.size, 0)
     restored.setSuspended(false)
     assert.equal(keys.get('Control+Shift+B'), handlers.toggle)
-    assert.equal(keys.get(voice), handlers.voiceToggle)
+    assert.equal(keys.get(pttKey), handlers.globalPtt)
     restored.unregisterAll()
     const blocked = join(root, platform + '-file')
     writeFileSync(blocked, '')
@@ -1082,25 +990,97 @@ test('panel shortcut validates, persists and keeps the working registration on O
   }
 })
 
-test('control numbers remain configurable while the global binding follows desktop AX', () => {
-  const keys = new Set()
+test('rollbackOnConflict and setHotkey restore prior shortcut in memory, OS registration, and disk on OS conflict', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'skydive-shortcut-rollback-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const keys = new Map()
+  const handlers = { toggle() {}, globalPtt() {} }
+  const globalShortcut = {
+    register(key, fn) {
+      const resolved = resolveAccelerator(key, 'darwin')
+      if (keys.has(resolved) || resolved === 'Alt+Shift+B' || resolved === 'Control+Shift+T') return false
+      keys.set(resolved, fn)
+      return true
+    },
+    unregister(key) {
+      keys.delete(resolveAccelerator(key, 'darwin'))
+    },
+  }
   const mgr = createShortcutManager({
     platform: 'darwin',
-    controlNumbersEnabled: () => true,
-    controlNumbersActive: false,
-    globalShortcut: { register: (key) => Boolean(keys.add(key)), unregister: (key) => keys.delete(key) },
-    handlers: { controlNumbers() {} },
+    handlers,
+    globalShortcut,
+    directory: dir,
   })
-  const key = mgr.status().values.controlNumbers
-  assert(mgr.status().controlNumbersSupported)
-  assert(!keys.has(key))
-  mgr.setControlNumbersActive(true)
-  assert(keys.has(key))
-  mgr.setControlNumbersActive(false)
-  assert(!keys.has(key))
-  mgr.setSuspended(true)
-  mgr.setControlNumbersActive(true)
-  assert(!keys.has(key))
-  mgr.setSuspended(false)
-  assert(keys.has(key))
+  assert.deepEqual(mgr.setHotkey('Alt+Space'), { ok: true, hotkey: 'Alt+Space' })
+  assert.equal(loadShortcutPreferences(dir, { platform: 'darwin' }).shortcuts.toggle, 'Alt+Space')
+
+  // 1. UI setShortcuts path (rollbackOnConflict: true) rejects OS-occupied chord and preserves disk
+  const uiConflict = mgr.update({ shortcuts: { toggle: 'Alt+Shift+B' } }, { rollbackOnConflict: true })
+  assert.equal(uiConflict.ok, false)
+  assert.equal(uiConflict.reason, 'conflict')
+  assert.equal(uiConflict.errors.toggle.reason, 'os-conflict')
+  assert.equal(keys.get('Alt+Space'), handlers.toggle)
+  assert.equal(loadShortcutPreferences(dir, { platform: 'darwin' }).shortcuts.toggle, 'Alt+Space')
+
+  // 2. setHotkey path also preserves 'Alt+Space' on disk after rejecting OS-occupied chord
+  const hotkeyConflict = mgr.setHotkey('Control+Shift+T')
+  assert.equal(hotkeyConflict.ok, false)
+  assert.equal(hotkeyConflict.reason, 'conflict')
+  assert.equal(keys.get('Alt+Space'), handlers.toggle)
+  assert.equal(loadShortcutPreferences(dir, { platform: 'darwin' }).shortcuts.toggle, 'Alt+Space')
+})
+
+test('free-floating 540px Spotlight drag persists across popover resize and 540px <-> 336px capsule round-trip', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'skydive-spotlight-drag-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const display = { id: 1, bounds: { x: 0, y: 0, width: 1440, height: 900 }, workArea: { x: 0, y: 25, width: 1440, height: 875 } }
+  const screen = {
+    getAllDisplays: () => [display],
+    getPrimaryDisplay: () => display,
+    getDisplayNearestPoint: () => display,
+    getCursorScreenPoint: () => ({ x: 690, y: 320 }),
+  }
+  let winBounds = { x: 450, y: 41, width: FULL_PANEL_WIDTH, height: 64 }
+  const win = {
+    isDestroyed: () => false,
+    isVisible: () => true,
+    getBounds: () => ({ ...winBounds }),
+    setBounds: (b) => { winBounds = { ...b } },
+    setMinimumSize() {},
+    setMaximumSize() {},
+    show() {},
+    focus() {},
+  }
+  const layoutManager = createCapsuleLayoutManager({ screen, directory: dir, platform: 'darwin' })
+  const shell = createCapsuleShellController({
+    layoutManager,
+    getWindow: () => win,
+    getControlDisplay: () => display,
+    isSelecting: () => false,
+    isPanelSurfaceActive: () => true,
+    platform: 'darwin',
+  })
+
+  // Drag expanded 540px Spotlight bar to middle of screen (420, 300) — far from any 28px edge snap
+  shell.handleUserDragEnd({ x: 420, y: 300, width: FULL_PANEL_WIDTH, height: 64 }, display)
+  assert.equal(winBounds.x, 420)
+  assert.equal(winBounds.y, 300)
+
+  // Opening Settings popover (565px tall) keeps Spotlight bar anchored at (420, 300) instead of snapping to top edge
+  shell.resizeForContent({ contentHeight: 565 })
+  assert.equal(winBounds.x, 420)
+  assert.equal(winBounds.y, 300)
+  assert.equal(winBounds.height, 565)
+
+  // Narrowing to 336px idle capsule centers at x = 420 + (540 - 336)/2 = 522, y = 300; re-expanding restores (420, 300)
+  shell.narrowToCapsule()
+  assert.equal(winBounds.width, SPOTLIGHT_COMPACT_WIDTH)
+  assert.equal(winBounds.x, 522)
+  assert.equal(winBounds.y, 300)
+
+  shell.expandToPanel()
+  assert.equal(winBounds.width, FULL_PANEL_WIDTH)
+  assert.equal(winBounds.x, 420)
+  assert.equal(winBounds.y, 300)
 })

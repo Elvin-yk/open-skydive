@@ -17,7 +17,6 @@ import {
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { AudioCoordinator, SpeechTurns } from '../desktop/duplex.mjs'
-import { runDoctor } from '../desktop/doctor.mjs'
 import {
   DEFAULT_SPEECH_PACK,
   MULTILINGUAL_SPEECH_PACK,
@@ -144,23 +143,22 @@ test('online multilingual download verifies archive + Silero VAD, installs atomi
   assert.equal(readFileSync(join(existingZhEn, 'tokens.txt'), 'utf8'), 'tokens-orig-zh-en\n')
 })
 
-test('offline .tar.bz2 import, bad SHA-256 rejection, cancellation and rollback keep previous working pack intact', async (t) => {
+test('bad SHA-256 rejection, extraction failure, cancellation and rollback keep previous working pack intact', async (t) => {
   const home = tempDir(t)
   const zhEnDir = makeZipformerDir(join(home, modelName), 'working-v1')
-  const goodArchive = join(home, 'good-zh-en.tar.bz2')
-  const badArchive = join(home, 'corrupt.tar.bz2')
-  const payload = Buffer.from('verified-offline-archive-v2')
+  const payload = Buffer.from('verified-archive-v2')
   const goodSha = sha256(payload)
-  writeFileSync(goodArchive, payload)
-  writeFileSync(badArchive, 'tampered-bytes')
+  const envOpts = { envFile: join(home, '.env'), env: {} }
 
-  // 1. Corrupt offline archive is rejected BEFORE extraction; working pack untouched.
+  // 1. Corrupt download is rejected BEFORE extraction; working pack untouched.
   let extracts = 0
   await assert.rejects(
     installVoice({
       pack: DEFAULT_SPEECH_PACK,
-      archive: badArchive,
+      force: true,
       home,
+      ...envOpts,
+      fetchImpl: async () => new Response('tampered-bytes'),
       expectedSha256: goodSha,
       exec: () => extracts++,
       log: () => {},
@@ -175,8 +173,10 @@ test('offline .tar.bz2 import, bad SHA-256 rejection, cancellation and rollback 
   await assert.rejects(
     installVoice({
       pack: DEFAULT_SPEECH_PACK,
-      archive: goodArchive,
+      force: true,
       home,
+      ...envOpts,
+      fetchImpl: async () => new Response(payload),
       expectedSha256: goodSha,
       exec: () => {
         throw Error('tar failed')
@@ -193,8 +193,10 @@ test('offline .tar.bz2 import, bad SHA-256 rejection, cancellation and rollback 
   await assert.rejects(
     installSpeechPack({
       pack: DEFAULT_SPEECH_PACK,
-      archive: goodArchive,
+      force: true,
       home,
+      ...envOpts,
+      fetchImpl: async () => new Response(payload),
       expectedSha256: goodSha,
       exec: (_cmd, args) => {
         const dest = args[args.indexOf('-C') + 1]
@@ -202,7 +204,6 @@ test('offline .tar.bz2 import, bad SHA-256 rejection, cancellation and rollback 
       },
       swap: (from, to) => {
         swapCalls++
-        // First rename moves target -> backup; fail the second rename (staged -> target); allow rollback (backup -> target)
         if (swapCalls === 2) throw Error('simulated rename EBUSY')
         renameSync(from, to)
       },
@@ -222,8 +223,7 @@ test('offline .tar.bz2 import, bad SHA-256 rejection, cancellation and rollback 
       force: true,
       home,
       expectedSha256: goodSha,
-      envFile: join(home, '.env'),
-      env: {},
+      ...envOpts,
       fetchImpl: async () => assert.fail('must not fetch when aborted'),
       signal: ac.signal,
       log: () => {},
@@ -232,11 +232,13 @@ test('offline .tar.bz2 import, bad SHA-256 rejection, cancellation and rollback 
   )
   assert.equal(readFileSync(join(zhEnDir, 'tokens.txt'), 'utf8'), 'tokens-working-v1\n')
 
-  // 5. Valid offline archive atomically upgrades pack to v2.
+  // 5. Verified download atomically upgrades pack to v2.
   const installed = await installVoice({
     pack: DEFAULT_SPEECH_PACK,
-    archive: goodArchive,
+    force: true,
     home,
+    ...envOpts,
+    fetchImpl: async () => new Response(payload),
     expectedSha256: goodSha,
     exec: (_cmd, args) => {
       const dest = args[args.indexOf('-C') + 1]
@@ -252,12 +254,13 @@ test('offline .tar.bz2 import, bad SHA-256 rejection, cancellation and rollback 
 test('a failed install and failed rollback preserve the previous speech pack and report its location', async (t) => {
   const home = tempDir(t)
   const target = makeZipformerDir(join(home, modelName), 'working')
-  const archive = join(home, 'replacement.tar.bz2')
-  writeFileSync(archive, 'fixture')
   let backup
   await assert.rejects(installSpeechPack({
     home,
-    archive,
+    force: true,
+    envFile: join(home, '.env'),
+    env: {},
+    fetchImpl: async () => new Response('fixture'),
     expectedSha256: sha256('fixture'),
     exec: (_cmd, args) => makeZipformerDir(join(args.at(-1), modelName), 'new'),
     swap(from, to) {
@@ -322,25 +325,19 @@ test('resolveVoice / resolveVoiceDir / bundledVoiceDirs preserve 02a priority an
   assert.equal(resolveSpeechSelection({ pack: 'zh-en', language: 'zh', packs: byId }).effectivePack, 'zh-en')
   assert.equal(resolveSpeechSelection({ pack: 'zh-en', language: 'en', packs: byId }).effectivePack, 'zh-en')
 
-  assert.deepEqual(parseInstallArgs(['--pack', 'multilingual', '--offline-only', 'pack.tar.bz2']), {
+  assert.deepEqual(parseInstallArgs(['--pack', 'multilingual', '--vad', 'vad.onnx']), {
     pack: 'multilingual',
-    archive: 'pack.tar.bz2',
     target: undefined,
     downloadOnly: undefined,
-    vadFile: undefined,
-    allowVadDownload: false,
+    vadFile: 'vad.onnx',
   })
 })
 
-test('an explicit choice stays selected until installed, and offline-only never starts a download', async () => {
+test('an explicit choice stays selected until installed', () => {
   const packs = { 'zh-en': { installed: true }, multilingual: { installed: false } }
   const choice = resolveSpeechSelection({ pack: 'multilingual', language: 'en', packs })
   assert.equal(choice.effectivePack, 'multilingual')
   assert.equal(choice.ready, false)
-  await assert.rejects(installVoice({
-    ...parseVoiceInstallArgs(['--offline-only', '--pack', 'multilingual']),
-    fetchImpl: () => assert.fail('offline-only must not fetch'),
-  }), /requires an archive/)
 })
 
 test('WhisperSpeech segments via Silero VAD, sets token cap, supports auto/bn/hi language switch and drain()', (t) => {
@@ -711,12 +708,10 @@ test('offline deterministic Bengali and Hindi commands work locally while cancel
   }
 })
 
-test('regression #1 & #4: main.mjs wires canRevealListen, voiceSource, --offline-only importVoice, and streaming pack detection', () => {
+test('regression #1 & #4: main.mjs wires voiceSource and streaming pack detection', () => {
   const mainSrc = readFileSync(new URL('../desktop/main.mjs', import.meta.url), 'utf8')
   assert.equal(/\bmodelFiles\s*\(/.test(mainSrc), false, 'main.mjs must not call removed modelFiles()')
-  assert.match(mainSrc, /canRevealListen:\s*\(\)\s*=>\s*Boolean\(activeSpeechConfig\(\)\.ready\s*&&\s*!selecting\)/)
   assert.match(mainSrc, /voiceSource:\s*resolvedVoice\?\.source\s*\|\|\s*null/)
-  assert.match(mainSrc, /args.push\('--archive', archive, '--offline-only'\)/)
   assert.match(mainSrc, /streamingPack\s*=\s*Boolean\(getSpeechPack\(active\.pack\)\.streaming\)/)
 })
 
@@ -764,37 +759,26 @@ test('regression #2: non-streaming Whisper utterances >3.5s are never dropped by
   ])
 })
 
-test('regression #3 & #4: single-pass TOCTOU staging rejects symlinks, extracts only from private temp copy, and enforces offline-only VAD', async (t) => {
+test('regression #3 & #4: staging validates SHA-256 up front, rejects symlinks in extracted pack, and rejects symlinked vadFile', async (t) => {
   const home = tempDir(t)
   const existing = makeZipformerDir(join(home, modelName), 'safe-orig')
-  const realArchive = join(home, 'real.tar.bz2')
   const payload = Buffer.from('toctou-verified-payload')
   const payloadSha = sha256(payload)
-  writeFileSync(realArchive, payload)
-  const symlinkArchive = join(home, 'link.tar.bz2')
-  symlinkSync(realArchive, symlinkArchive)
+  const envOpts = { envFile: join(home, '.env'), env: {} }
 
-  // 1. Symlinked archive is rejected immediately.
+  // 1. Invalid non-64-hex expectedSha256 rejected before any I/O.
   let tarCalls = 0
+  let fetches = 0
   await assert.rejects(
     installSpeechPack({
       pack: DEFAULT_SPEECH_PACK,
-      archive: symlinkArchive,
+      force: true,
       home,
-      expectedSha256: payloadSha,
-      exec: () => tarCalls++,
-      log: () => {},
-    }),
-    /符号链接/,
-  )
-  assert.equal(tarCalls, 0)
-
-  // 2. Invalid non-64-hex expectedSha256 rejected before any I/O.
-  await assert.rejects(
-    installSpeechPack({
-      pack: DEFAULT_SPEECH_PACK,
-      archive: realArchive,
-      home,
+      ...envOpts,
+      fetchImpl: async () => {
+        fetches++
+        return new Response(payload)
+      },
       expectedSha256: 'not-a-sha',
       exec: () => tarCalls++,
       log: () => {},
@@ -802,13 +786,16 @@ test('regression #3 & #4: single-pass TOCTOU staging rejects symlinks, extracts 
     /SHA-256/,
   )
   assert.equal(tarCalls, 0)
+  assert.equal(fetches, 0)
 
-  // 3. Offline import copies archive into private temp file and passes ONLY that private path to tar.
+  // 2. Download extracts from private temp archive inside temp directory.
   const tarInputs = []
   await installSpeechPack({
     pack: DEFAULT_SPEECH_PACK,
-    archive: realArchive,
+    force: true,
     home,
+    ...envOpts,
+    fetchImpl: async () => new Response(payload),
     expectedSha256: payloadSha,
     exec: (_cmd, args) => {
       const archiveArg = args[args.indexOf('-xjf') + 1]
@@ -819,15 +806,16 @@ test('regression #3 & #4: single-pass TOCTOU staging rejects symlinks, extracts 
     log: () => {},
   })
   assert.equal(tarInputs.length, 1)
-  assert.notEqual(resolve(tarInputs[0].archiveArg), resolve(realArchive))
   assert.equal(dirname(resolve(tarInputs[0].archiveArg)), resolve(tarInputs[0].dest))
 
-  // 4. Symlink inside extracted candidateDir is rejected before touching target (existing pack preserved).
+  // 3. Symlink inside extracted candidateDir is rejected before touching target (existing pack preserved).
   await assert.rejects(
     installSpeechPack({
       pack: DEFAULT_SPEECH_PACK,
-      archive: realArchive,
+      force: true,
       home,
+      ...envOpts,
+      fetchImpl: async () => new Response(payload),
       expectedSha256: payloadSha,
       exec: (_cmd, args) => {
         const dest = args[args.indexOf('-C') + 1]
@@ -840,65 +828,43 @@ test('regression #3 & #4: single-pass TOCTOU staging rejects symlinks, extracts 
   )
   assert.equal(readFileSync(join(existing, 'tokens.txt'), 'utf8'), 'tokens-staged-ok\n')
 
-  // 5. Symlinked vadFile and offline-only missing VAD both fail closed with zero network fetches.
+  // 4. Symlinked vadFile fails closed before extraction.
   const realVad = join(home, 'fake_vad.onnx')
   writeFileSync(realVad, 'vad-bytes')
   const symlinkVad = join(home, 'link_vad.onnx')
   symlinkSync(realVad, symlinkVad)
-  let fetches = 0
   await assert.rejects(
     installSpeechPack({
       pack: MULTILINGUAL_SPEECH_PACK,
-      archive: realArchive,
       vadFile: symlinkVad,
-      allowVadDownload: false,
       home,
+      ...envOpts,
+      fetchImpl: async () => new Response(payload),
       expectedSha256: payloadSha,
-      fetchImpl: async () => {
-        fetches++
-        return new Response('nope')
-      },
       exec: () => assert.fail('must not extract before VAD validation'),
       log: () => {},
     }),
     /符号链接/,
   )
-  await assert.rejects(
-    installSpeechPack({
-      pack: MULTILINGUAL_SPEECH_PACK,
-      archive: realArchive,
-      allowVadDownload: false,
-      home,
-      expectedSha256: payloadSha,
-      fetchImpl: async () => {
-        fetches++
-        return new Response('nope')
-      },
-      exec: () => assert.fail('must not extract without local VAD in offline-only mode'),
-      log: () => {},
-    }),
-    /silero_vad\.onnx/,
-  )
-  assert.equal(fetches, 0)
 })
 
-test('regression #5: custom non-empty target refusal, same-FS temp parent, 02a CLI parity, and doctor resourcesPath/appRoot', async (t) => {
+test('regression #5: custom non-empty target refusal, same-FS temp parent, CLI parity, and bundled speech detection', async (t) => {
   const root = tempDir(t)
   const customNonEmpty = join(root, 'user-important-dir')
   mkdirSync(customNonEmpty, { recursive: true })
   writeFileSync(join(customNonEmpty, 'keep.txt'), 'important')
   const payload = Buffer.from('pack-bytes-02a')
   const payloadSha = sha256(payload)
-  const archive = join(root, 'pack.tar.bz2')
-  writeFileSync(archive, payload)
+  const envOpts = { envFile: join(root, '.env'), env: {} }
 
-  // 1. Refuse overwriting non-empty arbitrary custom target directory.
+  // 1. Refuse overwriting non-empty arbitrary custom target directory before any fetch.
   await assert.rejects(
     installSpeechPack({
       pack: DEFAULT_SPEECH_PACK,
-      archive,
       target: customNonEmpty,
       expectedSha256: payloadSha,
+      ...envOpts,
+      fetchImpl: () => assert.fail('must not fetch when custom target is non-empty'),
       exec: () => assert.fail('must not extract into unsafe custom target'),
       log: () => {},
     }),
@@ -911,10 +877,11 @@ test('regression #5: custom non-empty target refusal, same-FS temp parent, 02a C
   let stagedParent = ''
   await installSpeechPack({
     pack: DEFAULT_SPEECH_PACK,
-    archive,
     home: join(root, 'other-home'),
     target: customEmpty,
     expectedSha256: payloadSha,
+    ...envOpts,
+    fetchImpl: async () => new Response(payload),
     exec: (_cmd, args) => {
       const dest = args[args.indexOf('-C') + 1]
       stagedParent = dirname(dest)
@@ -925,19 +892,16 @@ test('regression #5: custom non-empty target refusal, same-FS temp parent, 02a C
   assert.equal(resolve(stagedParent), resolve(dirname(customEmpty)))
   assert.ok(modelFiles(customEmpty))
 
-  // 3. parseVoiceInstallArgs 02a parity + --download-only directory rejection and file download.
-  assert.deepEqual(parseVoiceInstallArgs(['--target', '/tmp/v', '--archive=a.tar.bz2']), {
-    archive: 'a.tar.bz2',
+  // 3. parseVoiceInstallArgs CLI parity + --download-only directory rejection and file download.
+  assert.deepEqual(parseVoiceInstallArgs(['--target', '/tmp/v']), {
     target: '/tmp/v',
     downloadOnly: undefined,
   })
   assert.deepEqual(parseVoiceInstallArgs(['--pack', 'zh-en', '--download-only', '/tmp/out.tar.bz2']), {
     pack: DEFAULT_SPEECH_PACK,
-    archive: undefined,
     target: undefined,
     downloadOnly: '/tmp/out.tar.bz2',
     vadFile: undefined,
-    allowVadDownload: true,
   })
   assert.throws(() => parseVoiceInstallArgs(['--download-only', 'x.bz2', '--target', '/tmp/y']), /cannot be combined/)
   assert.throws(() => parseVoiceInstallArgs(['--bogus-flag']), /Unknown option/)
@@ -955,28 +919,24 @@ test('regression #5: custom non-empty target refusal, same-FS temp parent, 02a C
   const dlInstalled = await installVoice({
     downloadOnly: dlTarget,
     expectedSha256: payloadSha,
-    envFile: join(root, '.env'),
-    env: {},
+    ...envOpts,
     fetchImpl: async () => new Response(payload),
     log: () => {},
   })
   assert.equal(dlInstalled, true)
   assert.deepEqual(readFileSync(dlTarget), payload)
 
-  // 4. runDoctor accepts { resourcesPath, appRoot } and reports bundled speech packs.
+  // 4. listSpeechPacks accepts { resourcesPath, appRoot } and reports bundled speech packs.
   const resources = join(root, 'app-resources')
   makePinnedZipformerDir(join(resources, 'voice', modelName))
-  const report = await runDoctor({
-    platform: 'darwin',
+  const packs = listSpeechPacks({
     env: { HOME: join(root, 'empty-home') },
     resourcesPath: resources,
     appRoot: root,
-    exec: async () => ({ stdout: 'eng\n' }),
-    checkTts: async () => ({ available: false, reason: 'missing_engine', voices: [] }),
   })
-  const speechCheck = report.checks.find((c) => c.id === 'speech')
-  assert.equal(speechCheck.status, 'ok')
-  assert.match(speechCheck.detail, /\(bundled\)/)
+  const zhEnPack = packs.find((p) => p.id === DEFAULT_SPEECH_PACK)
+  assert.equal(zhEnPack.installed, true)
+  assert.equal(zhEnPack.source, 'bundled')
 })
 
 test('regression #6: whisperModelFiles prefers FP32 decoder with INT8 encoder, strips U+FFFD, and chunks >30s segments', (t) => {

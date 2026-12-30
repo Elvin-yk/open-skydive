@@ -34,12 +34,6 @@ export function macosInfoPlistStrings(version = manifest.version, id = 'org.vale
     CFBundleVersion: version,
     NSMicrophoneUsageDescription: 'Transcribe your spoken instructions when you turn on the microphone.',
     NSScreenCaptureUsageDescription: 'Open Skydive looks at your screen to help you use your Mac.',
-    NSCalendarsUsageDescription: 'Create calendar events that you review and approve in Open Skydive.',
-    NSCalendarsFullAccessUsageDescription:
-      'List your writable calendars, check for duplicates, and create events that you review and approve in Open Skydive.',
-    NSRemindersUsageDescription: 'Create reminders that you review and approve in Open Skydive.',
-    NSRemindersFullAccessUsageDescription:
-      'List your reminder lists, check for duplicates, and create reminders that you review and approve in Open Skydive.',
   }
 }
 
@@ -412,7 +406,7 @@ async function runCli() {
         'Priority: optional',
         'Maintainer: Valen Team <Valen-Team@users.noreply.github.com>',
         'Homepage: https://github.com/Valen-Team/open-skydive',
-        'Depends: python3, python3-venv, ca-certificates, libc6, libgtk-3-0 | libgtk-3-0t64, libnss3, libx11-6, libxtst6, libxss1, libgbm1, libasound2 | libasound2t64, libatk-bridge2.0-0 | libatk-bridge2.0-0t64, libdrm2, libxkbcommon0, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, libdbus-1-3, libnspr4',
+        'Depends: python3, ca-certificates, libc6, libgtk-3-0 | libgtk-3-0t64, libnss3, libx11-6, libxtst6, libxss1, libgbm1, libasound2 | libasound2t64, libatk-bridge2.0-0 | libatk-bridge2.0-0t64, libdrm2, libxkbcommon0, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, libdbus-1-3, libnspr4',
         'Recommends: pkexec, tesseract-ocr, tesseract-ocr-eng, bzip2, tar',
         'Description: Desktop control with local voice and optional model assistance',
         ' Open Skydive supports practice, screen annotation, local speech and',

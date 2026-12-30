@@ -9,7 +9,6 @@ import { isCodexEffort } from '../src/openai-models.mjs'
 import { CLI_PROVIDERS, isCliProvider } from './cli-planner.mjs'
 import { isOllamaCloudModel } from './local-discovery.mjs'
 import { loadConfig } from './config.mjs'
-import { resolveQwenConfig } from './live/config.mjs'
 import { isLoopbackUrl, isPrivateNetworkUrl } from './chat-vision.mjs'
 import { DEFAULT_GEMINI_MODEL, normalizeGeminiModel } from './gemini-vision.mjs'
 
@@ -78,7 +77,7 @@ function connection(input) {
     }
     const effort = input.effort ?? 'low'
     if (!isCodexEffort(effort)) throw Error('Choose a valid Codex reasoning level.')
-    return { provider: 'codex', token: '', model: rawModel, effort, alternate: '', baseUrl: '' }
+    return { provider: 'codex', token: '', model: rawModel, effort, baseUrl: '' }
   }
   if (isCliProvider(provider)) {
     const rawModel = typeof input.model === 'string' ? input.model.trim() : ''
@@ -87,7 +86,7 @@ function connection(input) {
     }
     const effort = input.effort ?? 'low'
     if (!['low', 'medium', 'high'].includes(effort)) throw Error('Choose a valid Codex reasoning level.')
-    return { provider, token: '', model: rawModel, effort, alternate: '', baseUrl: '' }
+    return { provider, token: '', model: rawModel, effort, baseUrl: '' }
   }
   const localProvider = provider === 'ollama' || provider === 'lmstudio'
   const chatPreset = CHAT_PROVIDER_DEFAULTS[provider]
@@ -134,46 +133,35 @@ function connection(input) {
     } catch {
       throw Error('Enter a valid model ID.')
     }
-    return { provider, token, model, alternate: '', baseUrl: '' }
+    return { provider, token, model, baseUrl: '' }
   }
   const model = modelId(chatPreset && (!input.model || !String(input.model).trim()) ? chatPreset.model : input.model)
-  if (provider === 'anthropic') return { provider, token, model, alternate: '', baseUrl: '' }
+  if (provider === 'anthropic') return { provider, token, model, baseUrl: '' }
   if (chatPreset) return { provider, token, model, protocol: 'chat', baseUrl }
   if (provider === 'nvidia')
     return { provider, token, model, protocol: 'chat', baseUrl: providerHost(provider) + '/v1' }
   if (provider === 'openrouter') {
-    return { provider, token, model, alternate: '', baseUrl: 'https://openrouter.ai/api/v1' }
+    return { provider, token, model, baseUrl: 'https://openrouter.ai/api/v1' }
   }
   if (localProvider) {
     if (provider === 'ollama' && isOllamaCloudModel(model)) throw Error('Choose a local Ollama model.')
     const url = proxyUrl(input.baseUrl || LOCAL_DEFAULTS[provider])
     if (!isLoopbackUrl(url) && !isPrivateNetworkUrl(url)) throw Error(invalidUrl)
-    return { provider, token, model, alternate: '', baseUrl: url }
+    return { provider, token, model, baseUrl: url }
   }
   const protocol = provider === 'proxy' ? input.protocol ?? 'responses' : null
   if (provider === 'proxy' && !['responses', 'chat', 'anthropic'].includes(protocol)) throw Error('Choose an API protocol.')
-  if (protocol === 'chat' || protocol === 'anthropic') return { provider, token, model, protocol, baseUrl }
-  const alternate =
-    input.alternate == null || (typeof input.alternate === 'string' && !input.alternate.trim())
-      ? ''
-      : modelId(input.alternate)
-  return { provider, token, model, alternate, baseUrl, ...(protocol && { protocol }) }
+  return { provider, token, model, baseUrl, ...(protocol && { protocol }) }
 }
 
 export function draftConfig(input, base = {}) {
-  const { provider, token, baseUrl, model, alternate, protocol, effort } = connection(input)
+  const { provider, token, baseUrl, model, protocol, effort } = connection(input)
   // Neither the project .env nor inherited variables may fill missing keys.
   const local = {
     SKYDIVE_ASR_DIR: base.voicePath,
     SKYDIVE_OCR_LANG: base.ocrLang,
     SKYDIVE_PROVIDER: provider,
     VALEN_DISABLED: '1',
-    ...(provider === 'openai' && base.openaiRealtimeModel
-      ? { OPENAI_REALTIME_MODEL: base.openaiRealtimeModel }
-      : {}),
-    ...(provider === 'openai' && base.openaiRealtimeVoice
-      ? { OPENAI_REALTIME_VOICE: base.openaiRealtimeVoice }
-      : {}),
   }
   if (provider === 'codex')
     return loadConfig(devNull, {
@@ -202,7 +190,6 @@ export function draftConfig(input, base = {}) {
     ...local,
     ...(provider === 'proxy' ? { BASE_URL: baseUrl, AUTH_TOKEN: token } : { OPENAI_API_KEY: token }),
     SKYDIVE_MODEL: model,
-    SKYDIVE_ALTERNATE_MODEL: alternate,
   })
 }
 
@@ -211,19 +198,6 @@ export function createSetup(options) {
     const settings = connection(input)
     return { settings, config: draftConfig(settings, options.base) }
   })
-}
-
-// Keep Live independent of the planner. Never fill a partial draft from a saved key or .env.
-export function qwenDraft(input) {
-  const token = typeof input?.token === 'string' ? input.token.trim() : ''
-  const workspace = typeof input?.workspace === 'string' ? input.workspace.trim() : ''
-  const { qwenLive, qwenError } = resolveQwenConfig({ DASHSCOPE_API_KEY: token, DASHSCOPE_WORKSPACE_ID: workspace })
-  if (qwenError) throw Error(qwenError)
-  return { settings: { token, workspace }, config: qwenLive }
-}
-
-export function createQwenSetup(options) {
-  return connectionStore(options, 'qwen-live.json', qwenDraft)
 }
 
 function connectionStore({ safeStorage, directory, base, platform = process.platform }, filename, prepare) {

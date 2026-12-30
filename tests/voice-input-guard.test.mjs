@@ -3,7 +3,7 @@ import test from 'node:test'
 import { setImmediate as flush } from 'node:timers/promises'
 import { Control } from '../desktop/control.mjs'
 import { openMac } from '../desktop/macos.mjs'
-import { VoiceOnset } from '../desktop/incremental.mjs'
+import { VoiceOnset } from '../desktop/voice-readiness.mjs'
 import { Session } from '../src/session.mjs'
 
 const click = { name: 'click', x: 620, y: 480 }
@@ -84,22 +84,6 @@ test('a decoder release racing a replacement cannot pause the new task', async (
   assert.equal(session.state.phase, 'review')
   session.stop()
   await next
-})
-
-test('an interrupted background approval cannot launch the browser on release', async () => {
-  const launches = []
-  const session = new Session({ backgroundSearch: (bg) => launches.push(bg) }, () => {})
-  session.config.backgroundBrowser = true
-  const run = session.submit('Background search example.com for release notes')
-  assert.equal(session.state.phase, 'review')
-  const release = speak(session)
-  session.review(session.state.id, true)
-  await flush()
-  release()
-  await Promise.resolve()
-  session.stop()
-  await run
-  assert.deepEqual(launches, [])
 })
 
 // Real pointer borrowing and text chunking, with only the OS event sink replaced.

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { indexDeepSeek, planDeepSeek } from '../desktop/deepseek-vision.mjs'
+import { planDeepSeek } from '../desktop/deepseek-vision.mjs'
 import { instructions } from '../desktop/vision.mjs'
 import { Activity } from '../src/activity.mjs'
 import { canCountdown } from '../src/session.mjs'
@@ -218,34 +218,4 @@ test('DeepSeek regular vision (including directInstructions short-command fast p
   assert.match(directBody.messages[0].content, /uiControls/)
   assert.equal(JSON.parse(directBody.messages[1].content[0].text).uiControls[0].id, 'c1')
   assert.doesNotMatch(JSON.stringify(directBody), /obs-ds-1|DS_SECRET_NATIVE|pid:9/)
-
-  // Landmarks and indexing must NEVER mix in AX uiControls or AX instructions.
-  let tagBody
-  await planDeepSeek(
-    config,
-    {
-      goal: 'Click Save',
-      label: 'Save',
-      landmarks: [{ x: 300, y: 200 }],
-      config: { desktop: true, speed: 'fast', axTree: true },
-      history: [],
-      memory: [],
-      rounds: 1,
-      axContext,
-    },
-    image,
-    signal,
-    async (_url, init) => {
-      tagBody = JSON.parse(init.body)
-      return Response.json({ choices: [{ finish_reason: 'stop', message: { content: '{"id":1}' } }] })
-    },
-  )
-  assert.doesNotMatch(JSON.stringify(tagBody), /uiControls|obs-ds-1|DS_SECRET_NATIVE/)
-
-  let indexBody
-  await indexDeepSeek(config, image, signal, async (_url, init) => {
-    indexBody = JSON.parse(init.body)
-    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: '{"controls":[]}' } }] })
-  })
-  assert.doesNotMatch(JSON.stringify(indexBody), /uiControls/)
 })

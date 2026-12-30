@@ -14,7 +14,7 @@ const types = {
 }
 
 export const DEMO_ALLOWLIST =
-  /^\/(?:ui\/(?:(?:index|overlay)\.html|(?:style|ink|import-review|capsule|companion|workflow-compare|workflow-library|workflow-rehearsal)\.css|(?:app|app-policy|calendar-preview|capsule|companion|composer-status|document-tools|export-parts|launch|mac-start|model-effort|one-shot-guide|window-preview|icons|import-review|language|pt-br|ink|live-audio|media|activity|preferences|task-memory|progress-bubble|quick-actions|setup-journey|ripple|ptt|overlay|workflow-compare|workflow-compare-plan|workflow-library|workflow-rehearsal|workflow-rehearsal-copy|workflow-rehearsal-plan)\.mjs|companion-art\/(?:manifest\.json|preview\.html|(?:default-skin|preview)\.mjs|(?:idle|listening|thinking|acting|waiting|success|error|sleeping)\.svg))|src\/(?:actions|activity|background-browser|calendar-draft|canvas-state|context-compaction|fast|follow-up|instant-math|key-detect|live-paused|local|openai-models|paused-questions|planning-turn|preference-intent|quick-actions|safety-floor|screen-events|session|session-memory|shortcuts|task-progress|viewport|voice-test|workflow-export|workflow-import|workflows|yield-policy)\.mjs)$/
+  /^\/(?:ui\/(?:(?:index|overlay)\.html|(?:style|ink)\.css|(?:activity|app|composer-status|icons|ink|language|launch|mac-start|media|overlay|progress-bubble|pt-br|ptt|ripple)\.mjs)|src\/(?:actions|activity|canvas-state|context-compaction|fast|follow-up|key-detect|local|openai-models|paused-questions|planning-turn|safety-floor|session|shortcuts|task-progress|terms|viewport|voice-test|workflows|yield-policy)\.mjs)$/
 
 // Deliberate allowlist. Never serve the checkout, desktop bridge, env or dotfiles.
 export function start(port = 4173) {

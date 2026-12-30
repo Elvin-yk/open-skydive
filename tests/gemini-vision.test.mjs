@@ -442,7 +442,7 @@ test('Gemini sets dynamic-thinking token budgets safely, treats unspecified fini
   // shortReview uses 2048 tokens; thinkingConfig matches each Gemini model family.
   for (const [model, reviewing, expectedThinking] of [
     ['gemini-helium', false, { thinkingLevel: 'LOW' }],
-    ['gemini-helium', true, { thinkingLevel: 'MINIMAL' }],
+    ['gemini-helium', true, { thinkingLevel: 'LOW' }],
     ['gemini-4-hydrogen', false, { thinkingLevel: 'LOW' }],
     ['gemini-4-neon', true, { thinkingLevel: 'LOW' }],
     ['gemini-4-carbon', false, { thinkingLevel: 'LOW' }],

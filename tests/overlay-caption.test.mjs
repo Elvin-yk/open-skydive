@@ -110,19 +110,6 @@ test('text goes beside its subject, on a side that is on screen and free', () =>
   }
 })
 
-test('text and drawings of a live answer stay until the next answer', () => {
-  const marks = []
-  const run = new Function('mark', between('const liveTurn = ', '// Only the caption') + '\nreturn showLiveMarks')
-  const showLiveMarks = run((m) => marks.push(m))
-  const label = { name: 'mark', shape: 'label', label: '合计', x: 300, y: 400 }
-  const turn = { sessionId: 's', turnId: 't1' }
-  showLiveMarks({ ...turn, marks: [label] })
-  showLiveMarks({ ...turn, marks: [{ name: 'arrow', x: 1, y: 1, x2: 9, y2: 9 }] })
-  showLiveMarks({ ...turn, turnId: 't2', marks: [{ ...label, label: 'B' }] })
-  assert.deepEqual(marks.map((m) => m.label ?? m.name), ['clearLive', '合计', 'arrow', 'clearLive', 'B'])
-  assert.ok(marks[1].literal && marks[1].live && marks[1].beside)
-})
-
 test('listening stays up between momentary captions, and captures hide them', async () => {
   const caption = { hidden: true, textContent: '', dataset: {} }
   const send = (action) => applyOverlayAction(null, null, action, { caption, captionMs: 5 })
@@ -182,10 +169,10 @@ const between = (from, to) => {
 }
 
 test('a dry run never shows typed text or keys as a reply', () => {
-  const lines = between('  // A dry run summary quotes', '  // Growing the panel before')
+  const lines = between("  if (control && ['done', 'error']", "  send('state', state)")
   const shown = []
-  const run = new Function('state', 'task', 'control', 'activeLive', 'showReply', lines)
-  const reply = (state) => run({ phase: 'done', ...state }, null, {}, () => null, (text) => shown.push(text))
+  const run = new Function('state', 'control', 'showReply', lines)
+  const reply = (state) => run({ phase: 'done', ...state }, {}, (text) => shown.push(text))
   reply({ text: '预演完成（未执行真实输入）：输入 “hunter2”', dryRun: true, previewed: ['输入 “hunter2”'] })
   assert.deepEqual(shown, [])
   reply({ text: 'It is 42.', dryRun: true, previewed: [] })
@@ -201,9 +188,9 @@ test('a caption queued while the overlay loads is guarded from when it is shown'
   const overlay = {
     isDestroyed: () => false, setBounds() {}, showInactive() {}, webContents: { send: (_, a) => sent.push(a) },
   }
-  const body = between('let overlayReady = false\n', '\nlet demonstration') +
-    'mark(caption)\nconst currentOverlay = overlay\nelapse()\n' +
-    between('      overlayReady = true\n', '    }\n  }).catch')
+  const body = between('let overlayReady = false\n', '\nfunction answerDiscardedQuestion') +
+    'mark(caption)\nconst currentOverlay = overlay\nconst control = { area: {} }\nfunction refreshPanelOrder() {}\nelapse()\n' +
+    between('        overlayReady = true\n', '      }\n    })\n    .catch')
   new Function('overlayCaptureGuard', 'overlay', 'standingSent', 'caption', 'elapse', body)(
     guard, overlay, {}, { name: 'caption', action: 'reply', text: 'ok', ms: 3000, preview: true }, () => { clock = 3400 },
   )
@@ -219,7 +206,7 @@ test('captions and drawings wait for the last exposed capture and respect clears
     isAlive: () => true, settleMs: 0, onExposureEnd: () => flushOverlayMarks(),
   })
   const setup = new Function('overlayCaptureGuard', 'overlay', 'control', 'modelText',
-    between('let overlayReady = false\n', '\nlet demonstration') +
+    between('let overlayReady = false\n', '\nfunction answerDiscardedQuestion') +
     '\noverlayReady = true\nreturn { mark, flushOverlayMarks }')
   const { mark, flushOverlayMarks } = setup(guard, overlay, null, Symbol())
   const label = { name: 'mark', shape: 'label', live: true, beside: true, label: 'Total' }
@@ -242,10 +229,10 @@ test('captions and drawings wait for the last exposed capture and respect clears
     mark({ name: 'draw', live: true })
     mark({ ...caption, text: 'Stopped' })
     mark({ name: 'clearPreview' })
-    mark({ name: 'clearLive' })
+    mark({ name: 'clear' })
     throw Error('capture cancelled')
   }), /capture cancelled/)
-  assert.deepEqual(sent.map((a) => a.name), ['clearPreview', 'clearLive'])
+  assert.deepEqual(sent.map((a) => a.name), ['clearPreview', 'clear'])
 })
 
 test('loading the renderer mid-capture cannot replay stale pointers or control numbers', async () => {
@@ -253,7 +240,7 @@ test('loading the renderer mid-capture cannot replay stale pointers or control n
   const overlay = { isDestroyed: () => false, webContents: { send: (_, a) => sent.push(a) } }
   const guard = createOverlayCaptureGuard({ isAlive: () => true, onExposureEnd: () => flushOverlayMarks() })
   const setup = new Function('overlayCaptureGuard', 'overlay',
-    between('let overlayReady = false\n', '\nlet demonstration') +
+    between('let overlayReady = false\n', '\nfunction answerDiscardedQuestion') +
     '\nreturn { mark, flushOverlayMarks, ready() { overlayReady = true; flushOverlayMarks() } }')
   const { mark, flushOverlayMarks, ready } = setup(guard, overlay)
   const clear = { name: 'pointer', state: 'clear' }
@@ -269,26 +256,13 @@ test('loading the renderer mid-capture cannot replay stale pointers or control n
   assert.deepEqual(sent, [clear, numbers])
 })
 
-test('ending a live session drops its drawings and the reply on screen or still waiting', () => {
-  const marks = []
-  const names = ['stopLiveFrameLoop', 'activeLive', 'audio', 'send', 'session', 'mark', 'dropReply']
-  const run = new Function(...names, 'let liveRun = 0, sharedLive, openaiRealtime, liveMic\n' +
-    between('function stopLive(reason =', 'async function connectLive') + '\nstopLive()')
-  const stop = (live) => run(() => {}, () => live, { releaseInput() {}, stopOutput() {} }, () => {}, {}, (a) => marks.push(a))
-  stop(null)
-  assert.deepEqual(marks, [])
-  stop({ close() {} })
-  assert.deepEqual(marks, [{ name: 'clearPreview' }, { name: 'clearLive' }])
-})
-
 test('no standing label is up while the screen is captured over and over', () => {
-  const body = between('const state = liveFrameTimer', '  if (standingSent.overlay') + 'return state'
-  const run = new Function('liveFrameTimer', 'session', 'mic', 'liveMic', 'ptt', body)
-  const state = (phase, { live = null, mic = true } = {}) =>
-    run(live, { state: { phase } }, mic, false, { isActive: () => false })
+  const body = between("  const state = ['thinking'", '  if (standingSent.overlay') + 'return state'
+  const run = new Function('session', 'mic', 'ptt', body)
+  const state = (phase, { mic = true } = {}) =>
+    run({ state: { phase } }, mic, { isActive: () => false })
   assert.equal(state('idle'), 'listening')
   assert.equal(state('idle', { mic: false }), null)
-  assert.equal(state('idle', { live: 1 }), null)
   for (const phase of ['thinking', 'running']) assert.equal(state(phase), null)
 })
 
@@ -323,10 +297,10 @@ test('what a model answers is shown as written, and only texts of the app are tr
     const session = new Session({ plan, watchPlanning: () => ({ stop() {}, check() {} }) }, (state) => states.push(state))
     Object.assign(session.config, { mode: 'vision', ...config })
     await session.submit('What does the button say?', { budget })
-    new Function('state', 'control', 'activeLive', 'task', 'mark',
+    new Function('state', 'control', 'mark',
       between('function showReply(', '\n}\n') + '\n}\n' +
-      between('  // A dry run summary quotes', '  // Growing the panel before'),
-    )(states.at(-1), true, () => null, null, (m) => marks.push(m))
+      between("  if (control && ['done', 'error']", "  send('state', state)"),
+    )(states.at(-1), true, (m) => marks.push(m))
     return marks[0]
   }
   const answers = ['设置', '取消', '已完成', '已暂停', 'Settings', 'Copy', '保存 👩‍💻']
@@ -378,15 +352,4 @@ test('a reply keeps joined emoji whole, also where it is cut', () => {
     assert.ok(cut.length <= 90)
   }
   assert.match(captionText({ action: 'click', target: 'a\u202eb\nc' }), / · a b c$/)
-})
-
-test('a live session takes its reply and drawings off the screen when it ends', () => {
-  // Both providers exercise this path in live-playback.test.mjs.
-  const run = new Function('mark', between('function dropReply()', '\n}\n') + '\n}\ndropReply()')
-  const caption = { hidden: true, dataset: {} }
-  const show = (m) => applyOverlayAction(null, null, m, { caption })
-  show({ name: 'caption', action: 'reply', text: 'Pedido salvo', ms: 8000 })
-  assert.equal(caption.hidden, false)
-  run(show)
-  assert.equal(caption.hidden, true)
 })

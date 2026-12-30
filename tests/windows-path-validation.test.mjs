@@ -3,7 +3,6 @@ import path from 'node:path'
 import assert from 'node:assert/strict'
 import { validateDropFiles } from '../desktop/file-drop.mjs'
 import { verifySavedFile } from '../desktop/native-file-ops.mjs'
-import { createDocumentToolsService, isWithinDir } from '../desktop/document-tools.mjs'
 
 const UNC_AND_DEVICE_PATHS = [
   '/\\server/share/report.csv',
@@ -113,33 +112,6 @@ test('verifySavedFile rejects Windows UNC/device paths before stat and rejects s
   })
   assert.equal(symlinkRes.ok, false)
   assert.equal(symlinkRes.reason, 'saved_target_symlink')
-})
-
-test('document-tools isWithinDir accepts ..-prefixed filenames, handles Windows casing/drive roots, and rejects UNC/device paths in registerFiles', async () => {
-  // Legitimate filenames starting with ".." inside rootDir must be accepted.
-  assert.equal(isWithinDir('/workspace/..notes.docx', '/workspace', 'linux'), true)
-  assert.equal(isWithinDir('C:\\Work\\..budget.xlsx', 'c:\\work', 'win32'), true)
-  assert.equal(isWithinDir('C:\\report.pdf', 'C:\\', 'win32'), true)
-
-  // Parent traversal and sibling prefixes must still be rejected.
-  assert.equal(isWithinDir('/workspace/../secret.docx', '/workspace', 'linux'), false)
-  assert.equal(isWithinDir('/workspace-other/doc.docx', '/workspace', 'linux'), false)
-  assert.equal(isWithinDir('C:\\Work2\\doc.docx', 'C:\\Work', 'win32'), false)
-  assert.equal(isWithinDir('D:\\doc.docx', 'C:\\', 'win32'), false)
-
-  // registerFiles must reject Windows UNC and device paths with OUT_OF_BOUNDS before filesystem access.
-  const service = createDocumentToolsService({ platform: 'win32' })
-  try {
-    for (const badPath of UNC_AND_DEVICE_PATHS) {
-      await assert.rejects(
-        () => service.registerFiles([badPath]),
-        (err) => err?.code === 'OUT_OF_BOUNDS',
-        badPath,
-      )
-    }
-  } finally {
-    service.dispose()
-  }
 })
 
 test('drop and verification preserve significant spaces in local filenames', () => {

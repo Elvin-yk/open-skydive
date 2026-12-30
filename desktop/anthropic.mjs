@@ -20,17 +20,10 @@ export async function planAnthropic(provider, task, image, signal, send = fetch)
   const key = provider?.anthropicKey?.trim() || ''
   if (!key && !(customOrigin && isLoopbackUrl(targetUrl))) throw Error('未配置 Anthropic API 密钥')
   const { media_type, data: imgData } = splitImage(image)
-  const effortResolution = task.effortResolution ?? null
-  const effortParams =
-    effortResolution?.supported && effortResolution.applied && effortResolution.params
-      ? effortResolution.params
-      : null
   const body = {
     model: provider.model || DEFAULT_ANTHROPIC_MODEL,
     // Leave room for models that think before answering; newer models reject temperature.
     max_tokens: 16000,
-    ...(effortParams?.thinking ? { thinking: effortParams.thinking } : {}),
-    ...(effortParams?.output_config ? { output_config: effortParams.output_config } : {}),
     system: plannerInstructions(task),
     messages: [
       {
@@ -42,12 +35,9 @@ export async function planAnthropic(provider, task, image, signal, send = fetch)
       },
     ],
   }
-  const { signal: combined, expiresAt } = planDeadline(
-    signal,
-    Number.isFinite(effortResolution?.timeoutMs) ? effortResolution.timeoutMs : 45000,
-  )
+  const { signal: combined, expiresAt } = planDeadline(signal, 45000)
   let res, data, axContext
-  const sendRequest = async () => {
+  try {
     const headers = {
       'Content-Type': 'application/json',
       ...(key ? { 'x-api-key': key, ...(customOrigin ? { Authorization: 'Bearer ' + key } : {}) } : {}),
@@ -61,20 +51,7 @@ export async function planAnthropic(provider, task, image, signal, send = fetch)
         redirect: 'error',
         signal: combined,
       })
-    return requestPlan(task, combined, request, { protocol: 'anthropic', expiresAt })
-  }
-  try {
-    ;({ res, data, axContext } = await sendRequest())
-    if (
-      !res.ok &&
-      (res.status === 400 || res.status === 422) &&
-      effortResolution?.applied &&
-      (Object.hasOwn(body, 'thinking') || Object.hasOwn(body, 'output_config'))
-    ) {
-      delete body.thinking
-      delete body.output_config
-      ;({ res, data, axContext } = await sendRequest())
-    }
+    ;({ res, data, axContext } = await requestPlan(task, combined, request, { protocol: 'anthropic', expiresAt }))
   } catch (e) {
     signal?.throwIfAborted()
     if (e?.message === '无障碍观测已失效') throw e

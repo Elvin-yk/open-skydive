@@ -131,12 +131,9 @@ test('disabled, cross-origin, remote, cropped and review plans never request a c
     { desktop: false },
     { region: {} },
     { dryRun: true },
-    { fastDecision: true },
-    { brain: 'dual' },
-    { backgroundBrowser: true },
   ])
     await run(endpoint, { config: { ...task.config, ...config } })
-  for (const overrides of [{ reviewing: true }, { verifyingGoal: true }, { controls: {} }, { walkthrough: {} }])
+  for (const overrides of [{ reviewing: true }, { controls: {} }])
     await run(endpoint, overrides)
 })
 
