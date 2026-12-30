@@ -1130,3 +1130,8 @@ test(
     }
   },
 )
+
+test('real Electron window lifecycle, 4-case dirty-profile upgrade matrix, and strict 1040x760 + 1000x720 geometry', { timeout: 120000 }, async () => {
+  const { runRealElectronUxVerification } = await import('../tools/verify-electron-ux.mjs')
+  await runRealElectronUxVerification()
+})

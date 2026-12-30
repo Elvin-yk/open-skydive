@@ -835,3 +835,7 @@ try {
   await app?.close()
   await rm(profile, { force: true, recursive: true })
 }
+
+const { runRealElectronUxVerification } = await import('./verify-electron-ux.mjs')
+await runRealElectronUxVerification()
+console.log('Real Electron window lifecycle, dirty-profile upgrade matrix, and 1040x760/1000x720 geometry passed')
