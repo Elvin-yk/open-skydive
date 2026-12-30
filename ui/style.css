@@ -90,11 +90,15 @@ form {
   margin: 0;
 }
 
+html,
+body {
+  background: transparent;
+}
+
 body {
   height: 100dvh;
   user-select: none;
   color: var(--ink);
-  background: transparent;
 }
 
 [hidden] {
@@ -1343,7 +1347,15 @@ input[type='checkbox'] {
 .desktop #dock {
   width: 100%;
   margin: 0;
-  padding: 6px 8px 10px;
+  padding: 5px 10px 12px;
+  gap: 6px;
+  --glass: 0 4px 12px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+@media (prefers-color-scheme: dark) {
+  .desktop #dock {
+    --glass: 0 5px 14px rgba(0, 0, 0, 0.42), 0 1px 4px rgba(0, 0, 0, 0.28);
+  }
 }
 
 body[data-popover-direction='up'] #dock {
@@ -1375,67 +1387,11 @@ body[data-win-focused='no'] :focus-visible {
 }
 
 #compose {
-  height: 52px;
+  height: 42px;
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 6px 8px 6px 9px;
-}
-
-#barDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex: none;
-  background: var(--muted);
-}
-
-#barDot[data-phase='thinking'],
-#barDot[data-phase='running'] {
-  background: var(--blue);
-  animation: barDotPulse 0.9s ease-in-out infinite alternate;
-}
-
-@keyframes barDotPulse {
-  to {
-    opacity: 0.36;
-    transform: scale(0.84);
-  }
-}
-
-#barDot[data-phase='paused'],
-#barDot[data-phase='review'] {
-  background: #e98c29;
-}
-
-#barDot[data-phase='done'] {
-  background: var(--ok);
-}
-
-.barPausedBadge {
-  height: 24px;
-  padding: 0 8px 0 7px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex: none;
-  font-size: 11.5px;
-  font-weight: 540;
-  line-height: 1;
-  color: var(--warn);
-  background: var(--warn-bg);
-  border: 1px solid color-mix(in srgb, var(--warn-border) 55%, transparent);
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.barPausedDot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex: none;
-  background: #e98c29;
+  gap: 4px;
+  padding: 4px 7px;
 }
 
 .composeTrack {
@@ -1447,28 +1403,10 @@ body[data-win-focused='no'] :focus-visible {
   align-items: center;
 }
 
-#barStatus {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  font-size: 14px;
-  font-weight: 520;
-  color: var(--ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
-}
-
-#compose[data-bar-live='yes'] #prompt::placeholder {
-  color: transparent;
-}
-
 #panel[data-spotlight-mode='capsule'] #compose {
-  height: 42px;
-  padding: 4px 6px 4px 8px;
-  gap: 6px;
+  height: 38px;
+  padding: 4px 6px 4px 7px;
+  gap: 5px;
 }
 
 #panel[data-spotlight-mode='capsule'] #submit:disabled {
@@ -1476,14 +1414,14 @@ body[data-win-focused='no'] :focus-visible {
 }
 
 .modePill {
-  height: 26px;
-  padding: 0 7px 0 6px;
+  height: 24px;
+  padding: 0 6.5px 0 5.5px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
-  gap: 3.5px;
+  gap: 3px;
   flex: none;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 450;
   line-height: 1;
   color: var(--muted);
@@ -1533,16 +1471,22 @@ body[data-win-focused='no'] :focus-visible {
 
 .logo,
 .icon {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   flex: none;
 }
 
+#compose .logo i[data-icon],
+#compose .icon i[data-icon] {
+  width: 16px;
+  height: 16px;
+}
+
 #panel[data-spotlight-mode='capsule'] .logo,
 #panel[data-spotlight-mode='capsule'] .icon {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
 }
 
 .logo {
@@ -1561,13 +1505,13 @@ body[data-win-focused='no'] :focus-visible {
   min-width: 0;
   height: 100%;
   outline: none;
-  font-size: 13.5px;
+  font-size: 13px;
   color: var(--ink);
   -webkit-app-region: no-drag;
 }
 
 #panel[data-spotlight-mode='capsule'] #prompt {
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 #voiceTranscript,
@@ -1691,9 +1635,9 @@ body[data-win-focused='no'] :focus-visible {
 /* Antigravity-style Compact Right-Aligned Permissions Popover (#modePopover) */
 .spotlightPopover.modePopover {
   width: max-content;
-  max-width: calc(100% - 16px);
+  max-width: 100%;
   align-self: flex-end;
-  margin-right: 10px;
+  margin-right: 4px;
   padding: 7px;
   border-radius: 14px;
 }
@@ -1949,30 +1893,45 @@ body:not(.desktop) .spotlightPopover {
 
 /* Task Feedback & Review Card */
 #feedback {
-  font-size: 13.5px;
+  font-size: 13px;
 }
 
 .desktop #feedback {
-  padding: 8px 12px;
+  width: fit-content;
+  max-width: 100%;
+  align-self: center;
+  min-height: 35px;
+  padding: 5px 14px;
+  border-radius: 999px;
+}
+
+.desktop #feedback:has(#dismiss:not([hidden])) {
+  padding-right: 7px;
+}
+
+.desktop #feedback[data-long='yes'],
+.desktop #feedback[data-phase='review'] {
+  width: 100%;
+  align-self: stretch;
+  padding: 10px 11px 10px 14px;
   border-radius: 16px;
 }
 
-.desktop #feedback[data-phase='review'] {
-  padding: 10px 13px;
-}
-
-#feedback[data-phase='review'] {
+#feedback[data-phase='review'],
+#feedback[data-phase='paused'] {
   border-color: var(--warn-border);
 }
 
 #statusHead {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  min-height: 23px;
   gap: 8px;
 }
 
 #statusHead[data-long='yes'] {
-  padding: 2px 0 2px 2px;
+  align-items: flex-start;
+  padding: 1px 0;
 }
 
 .compactDetailsBtn,
@@ -1987,14 +1946,14 @@ body:not(.desktop) .spotlightPopover {
 #indicator {
   width: 8px;
   height: 8px;
-  margin-top: 7px;
   border-radius: 50%;
   flex: none;
   background: var(--ok);
 }
 
 #statusHead[data-long='yes'] #indicator {
-  display: none;
+  display: block;
+  margin-top: 7px;
 }
 
 #feedback[data-phase='error'] #indicator {
@@ -2009,7 +1968,14 @@ body:not(.desktop) .spotlightPopover {
 #feedback[data-phase='running'] #indicator,
 #feedback[data-phase='thinking'] #indicator {
   background: var(--blue);
-  animation: wave 0.6s infinite alternate;
+  animation: indicatorPulse 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes indicatorPulse {
+  to {
+    opacity: 0.36;
+    transform: scale(0.84);
+  }
 }
 
 #status {
@@ -2017,8 +1983,7 @@ body:not(.desktop) .spotlightPopover {
   min-width: 0;
   max-height: 220px;
   overflow-y: auto;
-  padding-top: 2px;
-  line-height: 1.55;
+  line-height: 1.46;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   -webkit-user-select: text;
@@ -2027,11 +1992,31 @@ body:not(.desktop) .spotlightPopover {
   cursor: text;
 }
 
+.desktop #feedback:not([data-long='yes']) #status {
+  flex: 0 1 auto;
+}
+
+#statusHead[data-long='yes'] #status {
+  flex: 1 1 auto;
+  padding-top: 1px;
+  line-height: 1.54;
+}
+
 #dismiss,
 #closeSettings {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   color: var(--muted);
+}
+
+.desktop #feedback:not([data-long='yes']) #dismiss {
+  width: 22px;
+  height: 22px;
+}
+
+#dismiss i[data-icon] {
+  width: 14px;
+  height: 14px;
 }
 
 .followUpBanner,

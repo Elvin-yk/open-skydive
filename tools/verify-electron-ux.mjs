@@ -456,32 +456,53 @@ export async function runRealElectronUxVerification() {
     assert.equal(await page.locator('#settings .settingsCard').count(), 4)
     await page.locator('#closeSettings').click()
 
-    // Single-bar Spotlight task execution & pause UX:
-    // 1) Dry-run URL navigation completes cleanly as a single bar without stuck takeover banners or expanded telemetry
+    // Two-row Spotlight UX (compact 448x42 Row 1 pure input + adaptive fit-content short capsule / 100% long card Row 2):
+    // 1) Dry-run URL navigation clears #prompt immediately and shows persistent minimal Row 2 receipt capsule without telemetry clutter
+    assert.equal(await page.locator('#barStatus').count(), 0)
+    assert.equal(await page.locator('#barDot').count(), 0)
+    assert.equal(await page.locator('#barPausedBadge').count(), 0)
     await page.locator('#prompt').fill('打开 https://www.bilibili.com')
     await page.locator('#prompt').press('Enter')
     await page.waitForFunction(() => document.getElementById('feedback')?.dataset.phase === 'done')
-    assert.equal(await page.locator('#feedback').isHidden(), true)
+    assert.equal(await page.locator('#prompt').inputValue(), '')
+    assert.equal(await page.locator('#feedback').isVisible(), true)
     assert.equal(await page.locator('#progressHost').isHidden(), true)
     assert.equal(await page.locator('#yieldNotice').isHidden(), true)
-    assert.equal(await page.locator('#barStatus').isVisible(), true)
+    assert.equal(await page.locator('#toggleDetailsBtn').isHidden(), true)
+    assert.equal(await page.locator('#saveWorkflowBtn').isHidden(), true)
+    assert.equal(await page.locator('#dismiss').isVisible(), true)
 
-    // 2) Running and ordinary takeover pause stay in the single-row Spotlight bar; done with workflow shows 1 compact line with details hidden by default
+    // 2) Thinking/running and paused states always keep Row 1 clean and show a centered fit-content Row 2 status/reason capsule
     await app.evaluate(({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('index.html'))
       win.webContents.send('event', 'state', { phase: 'running', text: '点击热门', step: 0 })
     })
-    assert.equal(await page.locator('#feedback').isHidden(), true)
-    assert.equal(await page.locator('#barStatus').innerText(), '点击热门')
+    assert.equal(await page.locator('#feedback').isVisible(), true)
+    assert.equal(await page.locator('#status').innerText(), '点击热门')
+    assert.equal(await page.locator('#dismiss').isHidden(), true)
+    const shortPillGeo = await page.evaluate(() => {
+      const p = document.getElementById('panel').getBoundingClientRect()
+      const f = document.getElementById('feedback').getBoundingClientRect()
+      return {
+        panelW: Math.round(p.width),
+        fbW: Math.round(f.width),
+        centerDelta: Math.abs(p.left + p.width / 2 - (f.left + f.width / 2)),
+      }
+    })
+    assert.ok(shortPillGeo.fbW < shortPillGeo.panelW - 120, `Expected compact fit-content pill, got ${JSON.stringify(shortPillGeo)}`)
+    assert.ok(shortPillGeo.centerDelta <= 1.5)
 
     await app.evaluate(({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('index.html'))
       win.webContents.send('event', 'yieldState', { status: 'manual-required', blockReason: 'auto-resume-disabled', yieldId: 'y-1' })
-      win.webContents.send('event', 'state', { phase: 'paused', text: '已由你接管', runningTaskTitle: '点击热门', step: 0 })
+      win.webContents.send('event', 'state', { phase: 'paused', text: '目标窗口已切换，请确认后继续', runningTaskTitle: '点击热门', canRevise: true, step: 0 })
     })
-    assert.equal(await page.locator('#feedback').isHidden(), true)
-    assert.equal(await page.locator('#barStatus').isHidden(), true, 'Paused state must keep #prompt clean without covering it with #barStatus')
-    assert.equal(await page.locator('#barPausedBadge').isVisible(), true)
+    assert.equal(await page.locator('#feedback').isVisible(), true)
+    assert.equal(await page.locator('#status').innerText(), '目标窗口已切换，请确认后继续')
+    assert.equal(await page.locator('#yieldNotice').isHidden(), true)
+    assert.equal(await page.locator('#resume').isHidden(), true)
+    assert.equal(await page.locator('#revise').isHidden(), true)
+    assert.equal(await page.locator('#pausedLabel').isHidden(), true)
     assert.equal(await page.locator('#barResume').isVisible(), true)
     assert.equal(await page.locator('#stop').isVisible(), true)
 
@@ -496,15 +517,15 @@ export async function runRealElectronUxVerification() {
       })
     })
     assert.equal(await page.locator('#feedback').isVisible(), true)
+    assert.equal(await page.locator('#feedback').getAttribute('data-long'), 'no')
     assert.equal(await page.locator('#status').getAttribute('title'), null, 'Completed status must not set duplicate hover title')
     assert.equal(await page.locator('#activity').isHidden(), true)
-    assert.equal(await page.locator('#toggleDetailsBtn').isVisible(), true)
-    await page.locator('#toggleDetailsBtn').click()
-    assert.equal(await page.locator('#activity').isVisible(), true)
+    assert.equal(await page.locator('#toggleDetailsBtn').isHidden(), true)
+    assert.equal(await page.locator('#saveWorkflowBtn').isHidden(), true)
     await page.locator('#dismiss').click()
     assert.equal(await page.locator('#feedback').isHidden(), true)
 
-    // 2b) Multi-sentence long-text Q&A summary card hides saveWorkflowBtn & toggleDetailsBtn, has no title tooltip, and keeps only clean top-right ✕
+    // 2b) Multi-sentence long-text Q&A summary card expands to 100% width with 16px radius, aligned indicator dot, and clean top-right ✕
     await app.evaluate(({ BrowserWindow }) => {
       const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('index.html'))
       win.webContents.send('event', 'state', {
@@ -515,11 +536,16 @@ export async function runRealElectronUxVerification() {
       })
     })
     assert.equal(await page.locator('#feedback').isVisible(), true)
+    assert.equal(await page.locator('#feedback').getAttribute('data-long'), 'yes')
     assert.equal(await page.locator('#status').getAttribute('title'), null)
     assert.equal(await page.locator('#saveWorkflowBtn').isHidden(), true)
     assert.equal(await page.locator('#toggleDetailsBtn').isHidden(), true)
     assert.equal(await page.locator('#dismiss').isVisible(), true)
+    // Clicking ✕ keeps Row 2 dismissed even after opening/closing #modePopover
     await page.locator('#dismiss').click()
+    assert.equal(await page.locator('#feedback').isHidden(), true)
+    await page.locator('#modePill').click()
+    await page.locator('#modePill').click()
     assert.equal(await page.locator('#feedback').isHidden(), true)
 
     // 3) Hide to tray / shortcut hide -> Wake (Dock activate & Tray reveal) MUST preserve 540x64 desktop:true Spotlight bar!

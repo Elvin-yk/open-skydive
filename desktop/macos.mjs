@@ -242,17 +242,29 @@ function macWorkspace(koffi) {
   const workspace = object(cls('NSWorkspace'), sel('sharedWorkspace'))
   const frontSel = sel('frontmostApplication')
   const pidSel = sel('processIdentifier')
-  function foreground() {
+  function rawForeground() {
     const current = workspace && object(workspace, frontSel)
     const id = current && pid(current, pidSel)
+    return id && id > 0 ? id : null
+  }
+  function foreground() {
+    const id = rawForeground()
     return id && id !== process.pid ? id : null
   }
-  return { objc, cls, sel, object, foreground }
+  return { objc, cls, sel, object, rawForeground, foreground }
 }
 
 export function openMacFocus() {
-  const { foreground } = macWorkspace(createRequire(import.meta.url)('koffi'))
-  return { foreground }
+  const { rawForeground, foreground } = macWorkspace(createRequire(import.meta.url)('koffi'))
+  return {
+    rawForeground,
+    foreground,
+    focusState() {
+      const raw = rawForeground()
+      if (raw === process.pid) return { panel: true, external: null }
+      return { panel: false, external: raw && raw !== process.pid ? raw : null }
+    },
+  }
 }
 
 // Use private synthetic events at the session tap. The HID activity poll sees
@@ -265,7 +277,7 @@ function macApi({ systemPreferences }) {
   const koffi = createRequire(import.meta.url)('koffi')
   const cg = koffi.load('/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics')
   const cf = koffi.load('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation')
-  const { objc, cls, sel, object, foreground } = macWorkspace(koffi)
+  const { objc, cls, sel, object, rawForeground, foreground } = macWorkspace(koffi)
   const point = koffi.struct({ x: 'double', y: 'double' })
   const release = cf.func('void CFRelease(void *)')
   const source = cg.func('void *CGEventSourceCreate(int)')(-1)
@@ -411,6 +423,7 @@ function macApi({ systemPreferences }) {
       if (!area || !Number.isFinite(area.width) || !Number.isFinite(area.height)) return null
       return findWindow({ area, minSize: 80, excludeSystemChrome: true })
     },
+    rawForeground,
     foreground,
     focusName(id) {
       if (!Number.isInteger(id) || id <= 0) return null
@@ -507,6 +520,12 @@ export function openMac(platform, _display, api = macApi(platform)) {
 
   return {
     foreground,
+    focusState() {
+      if (closed) return { panel: false, external: null }
+      const raw = typeof api.rawForeground === 'function' ? api.rawForeground() : api.foreground()
+      if (raw === process.pid) return { panel: true, external: null }
+      return { panel: false, external: raw && raw !== process.pid ? raw : null }
+    },
     screenLocked: () => !closed && Boolean(api.screenLocked?.()),
     trialWindowAt: (pos, id) => closed ? null : api.trialWindowAt?.(pos, id),
     windowOwnerAt: (pos) => (!closed && typeof api.windowOwnerAt === 'function' ? api.windowOwnerAt(pos) : null),

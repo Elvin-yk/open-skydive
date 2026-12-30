@@ -865,6 +865,7 @@ const translations = {
   "允许在本机核验本次输入，以便中断后继续": "Verify this input locally so interrupted tasks can resume",
   "填写 API Base": "Enter API Base",
   "说出或输入你想做的事…（按两次 Esc 收起）": "Speak or type… (Esc twice to hide)",
+  "输入或说出指令…": "Type or speak a command…",
   "说出或输入指令…": "Speak or type a command…",
   "使用云端视觉模型、CLI 订阅账号或本机推理驱动桌面操作。": "Connect a cloud vision model, CLI subscription, or local model to steer your desktop.",
   "测试仅发送内置示例图片和短文本以验证连接。": "Testing sends only a built-in sample image and short text to verify the connection.",
@@ -961,6 +962,10 @@ const translations = {
   "AI 在屏幕上指给你看，你来动手操作": "Point on screen; you do the actions",
   "发送消息、删除、支付、密码输入等": "Sending messages, deleting, payments, passwords, etc.",
   "输入新指令，或点右侧继续…": "Type a new command, or click Resume…",
+  "正在观察与规划…": "Observing and planning…",
+  "目标窗口已切换，请确认后继续": "Target window changed. Confirm before continuing.",
+  "已暂停 · 检测到手动操作": "Paused · Manual input detected",
+  "请确认刚才的语音指令：可在上方直接输入新指令，或点击右侧继续 / 停止": "Confirm your voice follow-up: type a new command above, or click Resume / Stop.",
 }
 const spanishTranslations = {
   "Destination": "Destino",
@@ -1785,6 +1790,7 @@ const spanishTranslations = {
   "Verify this input locally so interrupted tasks can resume": "Verificar esta entrada localmente para poder continuar tras una interrupción",
   "Enter API Base": "Ingresar API Base",
   "Speak or type… (Esc twice to hide)": "Habla o escribe… (2× Esc para ocultar)",
+  "Type or speak a command…": "Escribe o di un comando…",
   "Speak or type a command…": "Habla o escribe un comando…",
   "Connect a cloud vision model, CLI subscription, or local model to steer your desktop.": "Conecta un modelo visual en la nube, una suscripción CLI o un modelo local para controlar el escritorio.",
   "Testing sends only a built-in sample image and short text to verify the connection.": "La prueba envía solo una imagen de ejemplo integrada y un texto breve para verificar la conexión.",
@@ -1878,7 +1884,11 @@ const spanishTranslations = {
   "Auto-run; confirm sensitive actions ⓘ": "Automático; confirmar lo sensible ⓘ",
   "Point on screen; you do the actions": "La IA señala en pantalla y tú operas",
   "Sending messages, deleting, payments, passwords, etc.": "Enviar mensajes, eliminar, pagos, contraseñas, etc.",
-  "Type a new command, or click Resume…": "Escribe una nueva orden o pulsa Reanudar…",
+  "Type a new command, or click Resume…": "Escribe un comando o pulsa Reanudar…",
+  "Observing and planning…": "Observando y planificando…",
+  "Target window changed. Confirm before continuing.": "La ventana de destino cambió. Confirma antes de continuar.",
+  "Paused · Manual input detected": "En pausa · Se detectó acción manual",
+  "Confirm your voice follow-up: type a new command above, or click Resume / Stop.": "Confirma tu orden de voz: escribe una nueva orden arriba o pulsa Reanudar / Detener.",
 }
 
 const spanishSetupErrors = {

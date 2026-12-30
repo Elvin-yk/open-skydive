@@ -135,7 +135,8 @@ test('Session publishes runningTaskTitle, live progress snapshot, and keeps temp
   assert.equal(session.memory.length, 1)
   assert.equal(session.memory[0].goal, '翻译一下')
   assert.ok(!JSON.stringify(session.memory).includes('SENSITIVE_BODY_TEXT'))
-  assert.ok(states.some((s) => s.phase === 'thinking' && s.text === '翻译一下'))
+  assert.ok(!states.some((s) => String(s.text || '').includes('SENSITIVE_BODY_TEXT')))
+  assert.ok(states.some((s) => s.phase === 'thinking' && s.text === '正在观察与规划…'))
 })
 
 test('fast known-app action requires manual approval and never runs on denial', async () => {

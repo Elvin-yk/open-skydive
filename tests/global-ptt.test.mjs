@@ -1073,10 +1073,10 @@ test('free-floating 540px Spotlight drag persists across popover resize and 540p
   assert.equal(winBounds.y, 300)
   assert.equal(winBounds.height, 565)
 
-  // Narrowing to 336px idle capsule centers at x = 420 + (540 - 336)/2 = 522, y = 300; re-expanding restores (420, 300)
+  // Narrowing to 336px idle capsule centers at x = 420 + (FULL_PANEL_WIDTH - 336)/2 = 476, y = 300; re-expanding restores (420, 300)
   shell.narrowToCapsule()
   assert.equal(winBounds.width, SPOTLIGHT_COMPACT_WIDTH)
-  assert.equal(winBounds.x, 522)
+  assert.equal(winBounds.x, 420 + Math.round((FULL_PANEL_WIDTH - SPOTLIGHT_COMPACT_WIDTH) / 2))
   assert.equal(winBounds.y, 300)
 
   shell.expandToPanel()

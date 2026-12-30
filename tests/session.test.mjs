@@ -359,7 +359,7 @@ test('typed and spoken corrections retain the original request and supersede ear
   }
   await Promise.all([original, spoken])
   assert.equal(session.state.phase, 'thinking')
-  assert.equal(session.state.text, secondCorrection)
+  assert.equal(session.state.text, '正在观察与规划…')
   plans[2].reply.resolve([done])
   await typed
   assert.deepEqual(actions, [])

@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { visualEvidence } from '../desktop/capture.mjs'
-import { watchPlanning } from '../desktop/planning-watch.mjs'
+import { isTargetUnmasked, visualEvidence } from '../desktop/capture.mjs'
+import { checkStability, verifyBatchStep, watchPlanning } from '../desktop/planning-watch.mjs'
 import { PlanningTurn } from '../src/planning-turn.mjs'
 import { actionRisk, observedLabel, ocrTarget } from '../src/actions.mjs'
 import { defaults, Session } from '../src/session.mjs'
@@ -416,4 +416,156 @@ test('auto-rotating hero carousel (~18% screen area) does not abort inference or
     occludedWatcher.stop()
     assert.deepEqual(occludedEvents, ['target'])
   }
+})
+
+test('dynamic video preview / danmaku inside click target re-observes once then relaxes for low-risk unmasked clicks while keeping strict/masked/focus guards', async () => {
+  // Simulate Bilibili anime card (768x512) at center (500, 500) -> px (384, 256),
+  // where hover preview video + rolling danmaku continuously repaint pixels inside targetArea.
+  const paintAnimeCard = (frameIdx = 0, { maskPanel = false } = {}) => {
+    const width = 768,
+      height = 512
+    const bitmap = Buffer.alloc(width * height * 4, 246)
+    for (let y = 0; y < height; ++y) {
+      for (let x = 0; x < width; ++x) {
+        if (maskPanel && x >= 360 && x <= 410 && y >= 240 && y <= 272) {
+          // Panel mask colour #e4e9ef -> BGR [239, 233, 228]
+          bitmap.set([239, 233, 228], (y * width + x) * 4)
+          continue
+        }
+        const inCard = x >= 330 && x <= 438 && y >= 216 && y <= 296
+        if (inCard) {
+          const border = x === 330 || x === 438 || y === 216 || y === 296
+          const danmaku = Math.abs(y - (232 + ((frameIdx * 11) % 44))) <= 3 && ((x + frameIdx * 17) % 9 < 5)
+          const motion = ((x * 3 + y * 5 + frameIdx * 53) % 180) + 30
+          const val = border ? 24 : danmaku ? 250 : motion
+          bitmap.fill(val, (y * width + x) * 4, (y * width + x) * 4 + 3)
+        }
+      }
+    }
+    const source = { getSize: () => ({ width, height }), toBitmap: () => bitmap, isEmpty: () => false }
+    return visualEvidence({ createFromDataURL: () => source }, `anime-${frameIdx}-${maskPanel}`)
+  }
+
+  const cardClick = { name: 'click', x: 500, y: 500 }
+  const f0 = paintAnimeCard(0)
+  const f1 = paintAnimeCard(1)
+  const f2 = paintAnimeCard(2)
+  const fMasked = paintAnimeCard(1, { maskPanel: true })
+
+  assert.equal(isTargetUnmasked(f0, cardClick), true)
+  assert.equal(isTargetUnmasked(fMasked, cardClick), false)
+
+  // Default checkStability rejects dynamic video inside targetArea on first observation,
+  // then accepts when tolerateDynamicTarget is enabled for low-risk unmasked clicks.
+  assert.equal(checkStability({ baseline: f0, current: f1, action: cardClick }).reason, 'target')
+  assert.equal(
+    checkStability({ baseline: f0, current: f1, action: cardClick, tolerateDynamicTarget: true }).stable,
+    true,
+  )
+
+  // Strict / non-relaxed / masked / focusChanged / resized cases MUST still fail closed!
+  assert.equal(
+    checkStability({ baseline: f0, current: f1, action: cardClick, strict: true, tolerateDynamicTarget: true }).reason,
+    'target',
+  )
+  assert.equal(
+    checkStability({
+      baseline: f0,
+      current: f1,
+      action: { ...cardClick, [actionRisk]: 'needs_review' },
+      tolerateDynamicTarget: true,
+    }).reason,
+    'target',
+  )
+  assert.equal(
+    checkStability({
+      baseline: f0,
+      current: f1,
+      action: { ...cardClick, name: 'doubleClick' },
+      tolerateDynamicTarget: true,
+    }).reason,
+    'target',
+  )
+  assert.equal(
+    checkStability({ baseline: f0, current: fMasked, action: cardClick, tolerateDynamicTarget: true }).reason,
+    'target',
+  )
+  assert.equal(
+    checkStability({
+      baseline: f0,
+      current: f1,
+      action: cardClick,
+      focusChanged: true,
+      tolerateDynamicTarget: true,
+    }).reason,
+    'focus',
+  )
+  const batchOk = await verifyBatchStep({
+    signal: new AbortController().signal,
+    read: async () => f2,
+    focus: () => 'window',
+    initialFocus: 'window',
+    baseline: f0,
+    action: cardClick,
+    tolerateDynamicTarget: true,
+  })
+  assert.equal(batchOk.ok, true)
+
+  // End-to-end Session loop: continuous target-patch video re-observes once on StalePlan('target'),
+  // succeeds on attempt 2 (instead of exhausting 8 retries), and resets dynamicTarget=false on Step 2!
+  const staticSecondClick = { name: 'click', x: 120, y: 120 }
+  let idx = 0
+  const frames = [f0, f1, f2, paintAnimeCard(3), paintAnimeCard(4)]
+  let active = frames[0]
+  let plans = 0
+  const recheckOpts = []
+  const performed = []
+  const session = new Session(
+    {
+      focusToken: stable.focus,
+      watchPlanning(options) {
+        return watchPlanning({
+          ...stable,
+          ...options,
+          baseline: options.baseline,
+          read: async () => active,
+        })
+      },
+      async recheck(before, a, _signal, _compact, options = {}) {
+        recheckOpts.push({ x: a.x, ...options })
+        if (a.x === 500 && !options.tolerateDynamicTarget) {
+          throw Object.assign(Error('target'), { reason: 'target' })
+        }
+        assert.equal(isTargetUnmasked(before, a) && isTargetUnmasked(active, a), true)
+      },
+      async plan(task, signal) {
+        if (task.history.length === 1) active = f0
+        else if (task.history.length === 2) active = f2
+        task.recordEvidence(active)
+        task.observe({ hash: `anime-${idx}-${task.history.length}` })
+        task.watchFrame('screen')
+        plans++
+        if (task.history.length === 0) {
+          idx = (idx + 1) % frames.length
+          active = frames[idx]
+        }
+        await sleep(20)
+        signal.throwIfAborted()
+        if (task.history.length === 0) return [cardClick]
+        if (task.history.length === 1) return [staticSecondClick]
+        return [{ name: 'done', text: '已打开番剧' }]
+      },
+      perform: (a) => performed.push(a),
+    },
+    () => {},
+  )
+  session.config = { ...defaults, desktop: true, mode: 'vision', askPolicy: 'turbo', quick: false }
+  await session.submit('点击第一个番剧卡片')
+  assert.equal(session.state.phase, 'done')
+  assert.equal(performed.length, 2)
+  assert.equal(plans, 4) // Plan 1 StalePlan('target') -> Plan 2 dynamic click -> Plan 3 static click (dynamicTarget reset!) -> Plan 4 done
+  assert.deepEqual(recheckOpts, [
+    { x: 500, strict: false, tolerateDynamicTarget: true },
+    { x: 120, strict: false, tolerateDynamicTarget: false },
+  ])
 })

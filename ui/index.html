@@ -384,17 +384,14 @@
     <div id="panel" data-spotlight-mode="panel">
       <form id="compose">
         <button type="button" class="logo" id="config" title="设置" aria-label="设置"><i data-icon="tune"></i></button>
-        <span id="barDot" aria-hidden="true" hidden></span>
         <div class="composeTrack">
-          <input id="prompt" maxlength="2500" autocomplete="off" spellcheck="false" aria-label="发送指令" placeholder="说出或输入你想做的事…（按两次 Esc 收起）" data-status="idle" data-has-draft="false">
-          <span id="barStatus" role="status" aria-live="polite" hidden></span>
+          <input id="prompt" maxlength="2500" autocomplete="off" spellcheck="false" aria-label="发送指令" placeholder="输入或说出指令…" data-status="idle" data-has-draft="false">
         </div>
         <span id="voiceTranscript" role="status" aria-live="polite" hidden></span>
         <span id="voiceStage" role="status" aria-live="polite" hidden></span>
         <button type="button" id="modePill" class="modePill" data-safety="turbo" aria-haspopup="menu" aria-expanded="false" aria-controls="modePopover" aria-label="操作权限">
           <i id="modePillIcon" data-icon="shieldAlert"></i><span id="modePillLabel">自动执行</span><i class="modePillCaret" data-icon="chevronDown"></i>
         </button>
-        <span id="barPausedBadge" class="barPausedBadge" role="status" hidden><span class="barPausedDot" aria-hidden="true"></span><span id="barPausedText">已暂停</span></span>
         <button type="button" id="mic" class="icon" title="开始说话" aria-pressed="false">
           <i data-icon="mic"></i><span class="wave" hidden><b></b><b></b><b></b><b></b><b></b></span>
         </button>

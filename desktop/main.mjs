@@ -63,6 +63,7 @@ import {
   compareEvidence,
   inspectTarget,
   isTargetStable,
+  isTargetUnmasked,
   targetPadding,
 } from './capture.mjs'
 import {
@@ -74,7 +75,7 @@ import {
 } from './ax.mjs'
 import { createGrid } from './grid.mjs'
 import { createControlNumberController, holdPointedControl } from './control-numbers.mjs'
-import { hasVisibleProgress, watchPlanning } from './planning-watch.mjs'
+import { hasVisibleProgress, isRelaxedCandidate, watchPlanning } from './planning-watch.mjs'
 import { Control, applyControlCapabilitiesToSettings } from './control.mjs'
 import { isWaylandPortalDisabled, isWaylandSession, openWaylandPortal, resolveStreamDisplay } from './wayland.mjs'
 import {
@@ -823,17 +824,27 @@ const host = {
   onControlNumberActionComplete() {
     controlNumbers.onActionComplete()
   },
-  async recheck(before, a, signal, compact) {
+  async recheck(before, a, signal, compact, options = {}) {
     mark({ name: 'clearPreview' })
     await control?.dodgePanelFor(a, signal, targetPadding(control.area, before))
     session.update('thinking', '正在核对目标…', { checkingTarget: true })
-    const strict = !!(a.messageReview || a.review || isAxClick(a))
+    const strict = Boolean(options?.strict || a.messageReview || a.review || isAxClick(a))
+    const allowDynamicTarget = Boolean(
+      !strict && options?.tolerateDynamicTarget && isRelaxedCandidate(a, false),
+    )
     for (const ms of [36, 115, 160]) {
       await new Promise((resolve) => setTimeout(resolve, ms))
       signal.throwIfAborted()
       const frame = await image(signal, compact)
       signal.throwIfAborted()
       const current = visualEvidence(electron.nativeImage, frame)
+      if (!current || current.sourceWidth !== before.sourceWidth || current.sourceHeight !== before.sourceHeight) {
+        continue
+      }
+      if (allowDynamicTarget) {
+        if (isTargetUnmasked(before, a) && isTargetUnmasked(current, a)) return
+        continue
+      }
       if (strict ? inspectTarget(before, current, a) : isTargetStable(before, current, a)) return
     }
     throw new StalePlan('target')
@@ -1487,6 +1498,9 @@ function suspendCapture(reason = 'tray-hide') {
   if (selecting && !selecting.isDestroyed?.()) selecting.destroy()
   dispose()
   session.config = { ...defaults }
+  if (reason !== 'quit') {
+    send('state', { phase: 'idle', text: '', step: 0 })
+  }
   if (!suspendedDesktopConfig && reason !== 'quit') {
     send('configured', session.config)
   }
@@ -2018,7 +2032,9 @@ async function configure(options = {}, notify = true) {
             const taskId = session.task?.activity
             const taskVersion = session.task?.revisions?.length ?? 0
             const originController = session.controller
-            const took = session.takeOver()
+            const pauseReason =
+              decision.reason === 'focus-change' ? '目标窗口已切换，请确认后继续' : '已暂停 · 检测到手动操作'
+            const took = session.takeOver(pauseReason)
             if (took && taskId) {
               yieldController.beginYield({
                 taskId,
@@ -3272,6 +3288,7 @@ else
       height: 620,
       frame: false,
       transparent: true,
+      backgroundColor: '#00000000',
       show: false,
       hasShadow: false,
       webPreferences: prefs('preload.cjs'),

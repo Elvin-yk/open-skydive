@@ -2102,3 +2102,42 @@ test('an invalid pointer override falls back to fast travel', async (t) => {
   }, new AbortController().signal)
   assert.equal(state.events.filter(([kind]) => kind === 'move').length, 1)
 })
+
+test('macOS preserves target focusToken across transient self-process panel blur and seeds topWindowInArea when waking focused', (t) => {
+  const browserPid = process.pid + 42
+  const otherPid = process.pid + 99
+  let rawFrontmost = process.pid
+  const seenFocus = []
+  const { control, state } = harness(t, {
+    os: 'darwin',
+    callbacks: { focus: (id) => seenFocus.push(id) },
+    driver: {
+      foreground: () => (rawFrontmost && rawFrontmost !== process.pid ? rawFrontmost : null),
+      focusState: () =>
+        rawFrontmost === process.pid
+          ? { panel: true, external: null }
+          : { panel: false, external: rawFrontmost },
+      topWindowInArea: () => ({ ownerPid: browserPid, bounds: { x: 0, y: 0, width: 1000, height: 1000 } }),
+    },
+  })
+  // Waking with process.pid already frontmost seeds target from the topmost visible window in area.
+  assert.equal(control.target, browserPid)
+  assert.equal(control.focusToken(), browserPid)
+
+  // Transient BrowserWindow blur (e.g. IME candidate close or popover close) while process.pid
+  // remains NSWorkspace.frontmostApplication must NOT drop focusToken() to null or emit focus(null).
+  state.panelFocused = false
+  control.observe()
+  assert.deepEqual(control.focusState(), { panel: true, external: null })
+  assert.equal(control.focusToken(), browserPid)
+  assert.deepEqual(seenFocus, [])
+
+  // Switching to a real external app immediately updates focusState and focusToken even before Electron blur arrives.
+  state.panelFocused = true
+  rawFrontmost = otherPid
+  assert.deepEqual(control.focusState(), { panel: false, external: otherPid })
+  assert.equal(control.focusToken(), otherPid)
+  control.observe()
+  assert.equal(control.target, otherPid)
+  assert.deepEqual(seenFocus, [otherPid])
+})

@@ -160,6 +160,10 @@ test('macOS checks process ownership before restoring focus and rejects its own 
   assert.throws(() => driver.activate(target), /取消输入/)
   env.active = process.pid
   assert.equal(driver.foreground(), null)
+  assert.deepEqual(driver.focusState(), { panel: true, external: null })
+  env.active = target
+  assert.deepEqual(driver.focusState(), { panel: false, external: target })
+  env.active = process.pid
   assert.throws(() => driver.activate(process.pid), /取消输入/)
   assert.throws(() => driver.key('primary+a'), /取消输入/)
   await assert.rejects(driver.type('sample', new AbortController().signal), /取消输入/)

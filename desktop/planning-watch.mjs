@@ -1,11 +1,11 @@
 import { actionRisk, canAutoRunOrdinary } from '../src/actions.mjs'
 import { untilAbort } from '../src/planning-turn.mjs'
-import { compareEvidence, inspectTarget, isTargetStable } from './capture.mjs'
+import { compareEvidence, inspectTarget, isTargetStable, isTargetUnmasked } from './capture.mjs'
 
 const pointerClicks = new Set(['click', 'doubleClick', 'rightClick'])
 const relaxedActions = new Set(['click', 'scroll', 'move'])
 
-function isRelaxedCandidate(candidate, isStrict) {
+export function isRelaxedCandidate(candidate, isStrict) {
   if (isStrict) return false
   if (!candidate) return true
   return (
@@ -23,6 +23,7 @@ export function checkStability({
   focusChanged = false,
   strict = false,
   tolerateDynamicBody = false,
+  tolerateDynamicTarget = false,
   bodyFraction,
 } = {}) {
   if (focusChanged) return { stable: false, reason: 'focus', change: null }
@@ -31,10 +32,17 @@ export function checkStability({
     return { stable: false, reason: 'display', change: null }
   }
   const relaxed = isRelaxedCandidate(action, strict)
+  const allowDynamicTarget = Boolean(relaxed && tolerateDynamicTarget)
   const change = compareEvidence(baseline, current, action, {
     bodyFraction: bodyFraction ?? (relaxed ? 0.25 : 0.03),
   })
   if (change.body && !(!strict && tolerateDynamicBody)) return { stable: false, reason: 'body', change }
+  if (allowDynamicTarget) {
+    if (action?.x != null && (!isTargetUnmasked(baseline, action) || !isTargetUnmasked(current, action))) {
+      return { stable: false, reason: 'target', change }
+    }
+    return { stable: true, reason: null, change }
+  }
   if (change.target) return { stable: false, reason: 'target', change }
   if (pointerClicks.has(action?.name)) {
     if (inspectTarget(baseline, baseline, action)) {
@@ -66,6 +74,7 @@ export async function verifyBatchStep({
   action,
   strict = false,
   tolerateDynamicBody = false,
+  tolerateDynamicTarget = false,
   captureTimeoutMs = 4000,
   bodyFraction,
 }) {
@@ -92,7 +101,15 @@ export async function verifyBatchStep({
   if (initialFocus !== undefined && initialFocus !== focus()) return { ok: false, reason: 'focus' }
   if (frame == null) return { ok: false, reason: 'capture' }
   const current = evidence(frame)
-  const result = checkStability({ baseline, current, action, strict, tolerateDynamicBody, bodyFraction })
+  const result = checkStability({
+    baseline,
+    current,
+    action,
+    strict,
+    tolerateDynamicBody,
+    tolerateDynamicTarget,
+    bodyFraction,
+  })
   if (!result.stable) return { ok: false, reason: result.reason, change: result.change }
   return { ok: true, frame, evidence: current, change: result.change }
 }
@@ -110,6 +127,7 @@ export function watchPlanning({
   action,
   strict = () => false,
   tolerateDynamicBody = () => false,
+  tolerateDynamicTarget = () => false,
   invalidate,
   intervalMs = 100,
   captureTimeoutMs = 4000,
@@ -154,8 +172,15 @@ export function watchPlanning({
     const candidate = action()
     const isStrict = Boolean(strict())
     const relaxed = isRelaxedCandidate(candidate, isStrict)
+    const allowDynamicTarget = Boolean(relaxed && tolerateDynamicTarget())
     const change = compareEvidence(baseline, current, candidate, { bodyFraction: relaxed ? 0.28 : 0.03 })
     if (change.body && !(!isStrict && tolerateDynamicBody())) return stale('body')
+    if (allowDynamicTarget) {
+      if (candidate?.x != null && (!isTargetUnmasked(baseline, candidate) || !isTargetUnmasked(current, candidate))) {
+        return stale('target')
+      }
+      return
+    }
     if (change.target) return stale('target')
     // The broad change count ignores masks and small edits. Always check the
     // actual patch for a previously legible target.
@@ -210,6 +235,7 @@ export function watchPlanning({
       action: candidate,
       strict: isStrict,
       tolerateDynamicBody: !isStrict && Boolean(stepOptions.tolerateDynamicBody ?? tolerateDynamicBody()),
+      tolerateDynamicTarget: !isStrict && Boolean(stepOptions.tolerateDynamicTarget ?? tolerateDynamicTarget()),
       captureTimeoutMs: stepOptions.captureTimeoutMs ?? captureTimeoutMs,
       bodyFraction: stepOptions.bodyFraction,
     })

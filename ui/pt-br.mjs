@@ -1085,6 +1085,7 @@ export const ptBR = {
   "Keep {label}": "Manter {label}",
   "Speak or type… (Esc twice to hide)": "Fale ou digite… (2× Esc para ocultar)",
   "Confirm": "Confirmar",
+  "Type or speak a command…": "Digite ou fale um comando…",
   "Speak or type a command…": "Fale ou digite um comando…",
   "Connect a cloud vision model, CLI subscription, or local model to steer your desktop.": "Conecte um modelo visual na nuvem, uma assinatura CLI ou um modelo local para controlar a área de trabalho.",
   "Testing sends only a built-in sample image and short text to verify the connection.": "O teste envia apenas uma imagem de exemplo integrada e um texto curto para verificar a conexão.",
@@ -1179,5 +1180,9 @@ export const ptBR = {
   "Auto-run; confirm sensitive actions ⓘ": "Automático; confirmar ações sensíveis ⓘ",
   "Point on screen; you do the actions": "A IA aponta na tela e você mesmo age",
   "Sending messages, deleting, payments, passwords, etc.": "Enviar mensagens, excluir, pagamentos, senhas, etc.",
-  "Type a new command, or click Resume…": "Digite um novo comando ou clique em Continuar…",
+  "Type a new command, or click Resume…": "Digite um comando ou clique Continuar…",
+  "Observing and planning…": "Observando e planejando…",
+  "Target window changed. Confirm before continuing.": "A janela de destino mudou. Confirme antes de continuar.",
+  "Paused · Manual input detected": "Pausado · Ação manual detectada",
+  "Confirm your voice follow-up: type a new command above, or click Resume / Stop.": "Confirme seu comando de voz: digite um novo comando acima ou clique em Continuar / Parar.",
 }

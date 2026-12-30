@@ -96,10 +96,6 @@ let yieldActive = false
 let yieldNotice = null
 let progressBubble = null
 let detailsOpen = false
-let barFlashText = ''
-let barFlashPhase = ''
-let barFlashTimer = null
-let hideTimer = null
 let countdownTimer = null
 let blurNarrowTimer = null
 let modePopoverOpen = false
@@ -588,28 +584,9 @@ function hasActivityDetails(reportObj) {
   )
 }
 
-function clearBarFlash() {
-  clearTimeout(barFlashTimer)
-  barFlashTimer = null
-  barFlashText = ''
-  barFlashPhase = ''
-}
-
-function setBarFlash(text, flashPhase, durationMs = 3400) {
-  clearBarFlash()
-  if (!text) return
-  barFlashText = text
-  barFlashPhase = flashPhase
-  barFlashTimer = setTimeout(() => {
-    barFlashTimer = null
-    barFlashText = ''
-    barFlashPhase = ''
-    refresh()
-  }, durationMs)
-}
-
 function isMeaningfulYield(data) {
   if (!data || !data.status || data.status === 'idle') return false
+  if (cfg.desktop && (data.status === 'manual-required' || data.status === 'cancelled')) return false
   if (data.status === 'manual-required' && data.blockReason === 'auto-resume-disabled') return false
   return true
 }
@@ -676,52 +653,6 @@ function refresh() {
     liveTranscriptEl.dataset.kind = composer.liveKind
     liveTranscriptEl.hidden = !liveText || (composer.liveKind === 'status' && composer.hasDraft)
   }
-
-  let liveBarText = ''
-  if (cfg.desktop) {
-    const cleanRaw = stripBudgetSuffix(lastRenderedState?.text || '', lastRenderedState?.report)
-    if (phase === 'thinking' || phase === 'running') {
-      liveBarText = cleanRaw ? t(cleanRaw) : t(phase === 'thinking' ? '观察与规划' : '执行')
-    } else if (phase === 'review') {
-      liveBarText = cleanRaw ? t(cleanRaw) : t('待确认动作')
-    } else if (phase !== 'paused' && barFlashText) {
-      liveBarText = barFlashText
-    }
-  }
-  const showBarLive = Boolean(
-    cfg.desktop &&
-      shellMode !== 'capsule' &&
-      phase !== 'paused' &&
-      liveBarText &&
-      !composer.hasDraft &&
-      !composer.liveKind &&
-      (!active || document.activeElement !== field),
-  )
-  if ($('barStatus')) {
-    $('barStatus').textContent = showBarLive ? liveBarText : ''
-    $('barStatus').hidden = !showBarLive
-  }
-  if ($('barPausedBadge')) {
-    const showPausedBadge = Boolean(
-      cfg.desktop &&
-        shellMode !== 'capsule' &&
-        phase === 'paused' &&
-        !hasDraftTrimmed &&
-        !listeningNow &&
-        !composer.liveKind,
-    )
-    if ($('barPausedText')) $('barPausedText').textContent = t('已暂停')
-    $('barPausedBadge').hidden = !showPausedBadge
-  }
-  if ($('compose')) {
-    $('compose').dataset.barLive = showBarLive ? 'yes' : 'no'
-  }
-  const dotPhase = ['thinking', 'running', 'review'].includes(phase) ? phase : phase === 'paused' ? '' : barFlashPhase
-  const showBarDot = Boolean(cfg.desktop && dotPhase)
-  if ($('barDot')) {
-    $('barDot').hidden = !showBarDot
-    $('barDot').dataset.phase = dotPhase || ''
-  }
   if ($('panel')) {
     $('panel').dataset.phase = phase
   }
@@ -751,14 +682,10 @@ function endListening({ keepRetryHint = false } = {}) {
 function render(state = { phase: 'idle' }) {
   const prevPhase = phase
   lastRenderedState = state
-  clearTimeout(hideTimer)
   clearInterval(countdownTimer)
   countdownTimer = null
   phase = state.phase || 'idle'
-  if (['thinking', 'running'].includes(phase)) {
-    clearBarFlash()
-    detailsOpen = false
-  } else if (phase !== prevPhase && ['done', 'error', 'idle'].includes(phase)) {
+  if (['thinking', 'running'].includes(phase) || (phase !== prevPhase && ['done', 'error', 'idle'].includes(phase))) {
     detailsOpen = false
   }
   if (phase !== 'paused' && yieldActive) {
@@ -776,10 +703,10 @@ function render(state = { phase: 'idle' }) {
   }
 
   const reportHasDetails = hasActivityDetails(state.report)
-  showReport(state.report, { preserveOpen: cfg.desktop ? detailsOpen : ['thinking', 'running', 'review', 'paused'].includes(phase) })
+  showReport(state.report, { preserveOpen: cfg.desktop ? false : ['thinking', 'running', 'review', 'paused'].includes(phase) })
   if (cfg.desktop && $('activity')) {
-    $('activity').hidden = !detailsOpen || !reportHasDetails
-    $('activity').open = Boolean(detailsOpen && reportHasDetails)
+    $('activity').hidden = true
+    $('activity').open = false
   }
   if ($('progressHost')) $('progressHost').hidden = true
 
@@ -794,11 +721,19 @@ function render(state = { phase: 'idle' }) {
     $('pausedLabel').title = ''
     $('followUpBanner').hidden = true
   }
+  if (cfg.desktop) {
+    $('followUpBanner').hidden = true
+  }
 
   const hasStall = Boolean(state.stall && (state.stall.blocker || state.stall.suggestion || state.stall.locatingSuggestion))
-  if (hasStall) {
-    const parts = [state.stall.blocker, state.stall.suggestion, state.stall.locatingSuggestion].filter(Boolean)
-    $('stallNotice').textContent = parts.map((p) => t(p)).join(' · ')
+  const stallSummary = hasStall
+    ? [state.stall.blocker, state.stall.suggestion, state.stall.locatingSuggestion]
+        .filter(Boolean)
+        .map((p) => t(p))
+        .join(' · ')
+    : ''
+  if (hasStall && !cfg.desktop) {
+    $('stallNotice').textContent = stallSummary
     $('stallNotice').hidden = false
   } else {
     $('stallNotice').hidden = true
@@ -831,18 +766,36 @@ function render(state = { phase: 'idle' }) {
     $('wfDisambigList').replaceChildren()
   }
 
-  const cleanStatus = state.text ? t(cfg.desktop ? stripBudgetSuffix(state.text, state.report) : state.text) : ''
+  const rawCleanStatus = state.text ? t(cfg.desktop ? stripBudgetSuffix(state.text, state.report) : state.text) : ''
+  const fallbackDesktopStatus = cfg.desktop
+    ? phase === 'thinking'
+      ? t('正在观察与规划…')
+      : phase === 'running'
+        ? t('执行')
+        : phase === 'paused'
+          ? stallSummary || t('已暂停')
+          : ''
+    : ''
+  const cleanStatus = rawCleanStatus || fallbackDesktopStatus
+  const displayText = state.answer ? state.answer : cleanStatus
   const isLongAnswer = Boolean(state.answer || (phase === 'done' && isMultiSentenceSummary(cleanStatus)))
+  let isLongCard = Boolean(
+    review ||
+      disambigCandidates ||
+      state.answer ||
+      isMultiSentenceSummary(displayText) ||
+      /\n/.test(displayText),
+  )
   if (phase === 'done') {
-    canSaveLastWorkflow = Boolean(state.canSaveWorkflow && !isLongAnswer)
+    canSaveLastWorkflow = Boolean(!cfg.desktop && state.canSaveWorkflow && !isLongAnswer)
   } else if (['running', 'thinking'].includes(phase)) {
     canSaveLastWorkflow = false
   }
 
-  if (state.text) {
-    $('status').textContent = state.answer ? state.answer : cleanStatus
+  if (displayText) {
+    $('status').textContent = displayText
     if (phase === 'running' && !state.answer && cleanStatus && cleanStatus.length <= 48) {
-      $('status').title = t(state.text)
+      $('status').title = cleanStatus
     } else {
       $('status').removeAttribute('title')
     }
@@ -853,71 +806,44 @@ function render(state = { phase: 'idle' }) {
   $('review').hidden = !review
   $('messageRecipient').hidden = !review || !state.messageReview
 
-  const canRevise = phase === 'paused' && state.canRevise === true
+  const canRevise = !cfg.desktop && phase === 'paused' && state.canRevise === true
   if (!$('revise').hidden && !canRevise && field.value === revisionPrefix) field.value = ''
   $('revise').hidden = !canRevise
-  $('pausedLabel').hidden = !canRevise && !state.followUp
+  $('pausedLabel').hidden = cfg.desktop || (!canRevise && !state.followUp)
   $('resumeLabel').textContent = t('继续执行')
 
-  const hasAnswer = isLongAnswer
-  const budgetBlocked = Boolean(state.progress?.budget?.blocked)
   let showFeedback
   if (shellMode === 'capsule') {
     showFeedback = false
   } else if (!cfg.desktop) {
     showFeedback = Boolean(state.text || state.progress || hasStall || yieldActive || review)
-  } else if (review || phase === 'error') {
+  } else if (review || phase === 'error' || phase === 'thinking' || phase === 'running' || phase === 'paused') {
     showFeedback = true
-  } else if (phase === 'thinking' || phase === 'running') {
-    showFeedback = hasStall
-  } else if (phase === 'paused') {
-    showFeedback = Boolean(
-      state.followUp ||
-        disambigCandidates ||
-        hasStall ||
-        yieldActive ||
-        state.checkpoint ||
-        state.awaitingRevision ||
-        budgetBlocked ||
-        !$('followUpBanner').hidden,
-    )
   } else if (phase === 'done') {
-    showFeedback = Boolean(hasAnswer || canSaveLastWorkflow || state.disambiguate || detailsOpen)
-    if (!showFeedback && cleanStatus) {
-      setBarFlash(cleanStatus, 'done', 3400)
-    } else {
-      clearBarFlash()
-    }
+    showFeedback = Boolean(cleanStatus || state.answer || state.disambiguate)
   } else {
-    showFeedback = false
-    if (phase === 'idle' && cleanStatus) {
-      setBarFlash(cleanStatus, 'idle', 2200)
-    } else {
-      clearBarFlash()
-    }
+    showFeedback = Boolean(cleanStatus)
   }
 
   feedback.dataset.phase = phase
+  feedback.dataset.long = isLongCard ? 'yes' : 'no'
   feedback.hidden = !showFeedback
   if ($('statusHead')) {
-    $('statusHead').dataset.long = isLongAnswer ? 'yes' : 'no'
-    $('statusHead').hidden = review || (cfg.desktop && !cleanStatus && !hasAnswer && !canSaveLastWorkflow)
+    $('statusHead').dataset.long = isLongCard ? 'yes' : 'no'
+    $('statusHead').hidden = review || (cfg.desktop && !cleanStatus && !state.answer)
   }
   if ($('toggleDetailsBtn')) {
-    const canToggleDetails = Boolean(
-      cfg.desktop &&
-        reportHasDetails &&
-        !review &&
-        !isLongAnswer &&
-        (phase === 'done' || phase === 'error' || phase === 'paused'),
-    )
-    $('toggleDetailsBtn').hidden = !canToggleDetails
-    $('toggleDetailsBtn').textContent = t(detailsOpen ? '收起详情' : '详情')
+    $('toggleDetailsBtn').hidden = Boolean(cfg.desktop || !reportHasDetails || review)
   }
 
-  $('saveWorkflowBtn').hidden = !(phase === 'done' && canSaveLastWorkflow)
-  $('resume').hidden = phase !== 'paused' || Boolean(disambigCandidates) || yieldActive
+  $('saveWorkflowBtn').hidden = Boolean(cfg.desktop || !(phase === 'done' && canSaveLastWorkflow))
+  $('resume').hidden = Boolean(cfg.desktop || phase !== 'paused' || disambigCandidates || yieldActive)
   $('dismiss').hidden = review || ['paused', 'running', 'thinking'].includes(phase)
+  if (cfg.desktop && showFeedback && !isLongCard && $('status') && $('status').clientHeight > 28) {
+    isLongCard = true
+    feedback.dataset.long = 'yes'
+    if ($('statusHead')) $('statusHead').dataset.long = 'yes'
+  }
   $('verifyInputOption').hidden = !review || !state.verifyInputAvailable
   if (!review || reviewId !== state.id) $('verifyInput').checked = false
 
@@ -972,22 +898,6 @@ function render(state = { phase: 'idle' }) {
     }
   }
   reviewId = state.id
-
-  if (cfg.desktop && phase === 'done' && !feedback.hidden && !isLongAnswer && !state.disambiguate) {
-    hideTimer = setTimeout(() => {
-      if (!detailsOpen && wfPopoverMode !== 'save' && phase === 'done') {
-        feedback.hidden = true
-        syncDockLayout()
-      }
-    }, 8000)
-  } else if (!state.report?.requests?.length && ['done', 'idle'].includes(phase) && !canSaveLastWorkflow && (state.text?.length || 0) < 28) {
-    hideTimer = setTimeout(() => {
-      if (!$('activity').open && phase === 'done') {
-        feedback.hidden = true
-        syncDockLayout()
-      }
-    }, 5000)
-  }
   refresh()
   syncDockLayout()
 }
@@ -1015,8 +925,8 @@ function configure(settings) {
     if (!cfg.dryRun) {
       safetyMode = cfg.guide ? 'guide' : cfg.askPolicy === 'always' ? 'always' : 'turbo'
       saveSafetyMode(safetyMode)
-    } else if (cfg.guide) {
-      safetyMode = 'guide'
+    } else {
+      safetyMode = cfg.guide ? 'guide' : preferredSafetyMode()
     }
     if (launch && !$('launch').hidden) {
       launch.show(false)
@@ -1677,6 +1587,14 @@ function event(op, data) {
       syncDockLayout()
       break
     case 'followUpManual': {
+      const msg =
+        t('请确认刚才的语音指令：可在上方直接输入新指令，或点击右侧继续 / 停止') +
+        (data?.runningTaskTitle ? ` (${data.runningTaskTitle})` : '')
+      if (cfg.desktop) {
+        ensureExpandedSpotlight()
+        render({ ...(lastRenderedState || {}), phase: phase === 'idle' ? 'paused' : phase, text: msg })
+        break
+      }
       const banner = $('followUpBanner')
       banner.textContent =
         t('请确认刚才的语音改口或继续指令：可点击下方「修改任务」「继续执行」或「停止」。') +
@@ -1703,7 +1621,6 @@ function event(op, data) {
       closeModePopover(false)
       closeSettings(false)
       closeWorkflowPopover()
-      clearBarFlash()
       $('feedback').hidden = true
       const targetStep = resolveFallbackLaunchStep(data?.step)
       launch?.show(true, targetStep)
@@ -2785,16 +2702,9 @@ $('compose').onsubmit = (e) => {
 }
 
 field.oninput = () => {
-  if (barFlashText) clearBarFlash()
   refresh()
   syncSlashMenuForInput()
 }
-field.addEventListener('compositionstart', () => {
-  if (barFlashText) {
-    clearBarFlash()
-    refresh()
-  }
-})
 
 const approveReview = () =>
   call('review', {
@@ -2827,6 +2737,9 @@ if ($('toggleDetailsBtn')) {
 }
 $('dismiss').onclick = () => {
   detailsOpen = false
+  if (!['thinking', 'running', 'paused', 'review'].includes(phase)) {
+    lastRenderedState = { phase: 'idle', text: '', step: 0 }
+  }
   $('feedback').hidden = true
   syncDockLayout()
 }

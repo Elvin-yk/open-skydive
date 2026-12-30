@@ -138,6 +138,9 @@ export function createDryRunDriver(platform, display, focus = null) {
     },
     foreground: () => closed ? null : focus?.foreground() ?? null,
     focusPid: (id) => closed ? null : focus?.focusPid?.(id) ?? null,
+    ...(typeof focus?.focusState === 'function'
+      ? { focusState: () => (closed ? { panel: false, external: null } : focus.focusState()) }
+      : {}),
     windowBounds: () => null,
     focusName: () => '',
     activate: refuse,
@@ -227,6 +230,9 @@ export function createGuideOnlyDriver(_platform, display, { os = process.platfor
     screenLocked: checkLocked ? () => !closed && Boolean(checkLocked()) : undefined,
     foreground: () => closed ? null : focus?.foreground() ?? null,
     focusPid: (id) => closed ? null : focus?.focusPid?.(id) ?? null,
+    ...(typeof focus?.focusState === 'function'
+      ? { focusState: () => (closed ? { panel: false, external: null } : focus.focusState()) }
+      : {}),
     sample() {
       if (closed) throw Error('桌面标注已关闭')
       return { x: Number.NaN, y: Number.NaN, esc: false, typing: false, buttons: 0 }
@@ -304,9 +310,18 @@ export class Control {
     try {
       this.assertUnlocked()
       this.sample = this.driver.sample()
-      this.target = this.capabilities.focusTracking
+      const initialTarget = this.capabilities.focusTracking
         ? (this.os === 'linux' && this.hasNativeFocusState() ? this.focusState().external : this.driver.foreground())
         : null
+      const seededTopOwner =
+        initialTarget == null &&
+        this.os === 'darwin' &&
+        this.capabilities.focusTracking &&
+        this.focusState().panel
+          ? (this.driver.topWindowInArea?.(this.area)?.ownerPid ?? null)
+          : null
+      this.target =
+        seededTopOwner && seededTopOwner !== process.pid ? seededTopOwner : initialTarget
     } catch (e) {
       this.driver.close()
       throw e
@@ -379,6 +394,13 @@ export class Control {
 
   focusState() {
     if (this.hasNativeFocusState()) return this.driver.focusState(this.panel.getNativeWindowHandle())
+    if (this.os === 'darwin' && this.capabilities.focusTracking && typeof this.driver.focusState === 'function') {
+      const nativeState = this.driver.focusState()
+      if (nativeState?.panel) return { panel: true, external: null }
+      if (nativeState?.external != null) return { panel: false, external: nativeState.external }
+      const panel = Boolean(this.panel.isFocused())
+      return { panel, external: null }
+    }
     const panel = this.panel.isFocused()
     return { panel, external: panel || !this.capabilities.focusTracking ? null : this.driver.foreground() }
   }
@@ -817,7 +839,7 @@ export class Control {
       try {
         if (
           this.os === 'darwin' &&
-          this.panel.isFocused() &&
+          this.focusState().panel &&
           this.target &&
           (!ownerAtTarget || ownerAtTarget === this.target)
         ) {
@@ -866,7 +888,7 @@ export class Control {
           !axClick &&
           !a.messageReview &&
           ownerAtTarget &&
-          (this.panel.isFocused() || this.driver.foreground() !== ownerAtTarget)
+          (this.focusState().panel || this.driver.foreground() !== ownerAtTarget)
         ) {
           assertFocus?.()
           if (this.panel.isFocused()) this.panel.blur()
@@ -874,7 +896,7 @@ export class Control {
             this.driver.activate(ownerAtTarget)
             for (let i = 0; i < 16; i++) {
               await delay(25, signal)
-              if (!this.panel.isFocused() && this.driver.foreground() === ownerAtTarget) {
+              if (!this.focusState().panel && this.driver.foreground() === ownerAtTarget) {
                 activatedOwner = ownerAtTarget
                 break
               }
@@ -1032,7 +1054,7 @@ export class Control {
     this.events.overlay?.({ name: 'pointer', state: 'clear', preview: true })
     if (
       this.os === 'darwin' &&
-      this.panel.isFocused() &&
+      this.focusState().panel &&
       this.target &&
       (!ownerAtTarget || ownerAtTarget === this.target)
     ) {

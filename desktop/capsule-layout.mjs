@@ -17,9 +17,9 @@ export const CAPSULE_MODES = Object.freeze(['panel', 'capsule', 'tray'])
 export const CAPSULE_EDGES = Object.freeze(['left', 'right', 'top', 'bottom'])
 
 export const SPOTLIGHT_COMPACT_WIDTH = 336
-export const SPOTLIGHT_COMPACT_HEIGHT = 56
-export const FULL_PANEL_WIDTH = 540
-export const FULL_PANEL_MIN_HEIGHT = 64
+export const SPOTLIGHT_COMPACT_HEIGHT = 52
+export const FULL_PANEL_WIDTH = 448
+export const FULL_PANEL_MIN_HEIGHT = 56
 const DEFAULT_MARGIN = 16
 const DEFAULT_SNAP_THRESHOLD = 28
 const PREFS_FILE = 'capsule-preferences.json'

@@ -567,6 +567,7 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
             baseline: task.evidence,
             strict: () => Boolean(turn.strictWatch),
             tolerateDynamicBody: () => Boolean(task.dynamicBody && !turn.strictWatch),
+            tolerateDynamicTarget: () => Boolean(task.dynamicTarget && !turn.strictWatch),
           }),
         )
       }
@@ -1825,6 +1826,7 @@ export class Session {
     let stale = 0
     let progress = task.history.length
     task.dynamicBody = false
+    task.dynamicTarget = false
     for (;;) {
       try {
         await this.runTask(task, cfg, previous, controller.signal)
@@ -1852,6 +1854,7 @@ export class Session {
           if (progress !== task.history.length) {
             stale = 0
             task.dynamicBody = false
+            task.dynamicTarget = false
             progress = task.history.length
           }
           if (error.feedback) {
@@ -1866,6 +1869,7 @@ export class Session {
             const limit = error.reason === 'body' || error.reason === 'target' ? 8 : 2
             if (++stale <= limit) {
               if (error.reason === 'body') task.dynamicBody = true
+              if (error.reason === 'target') task.dynamicTarget = true
               task.activity.retry?.()
               continue
             }
@@ -2271,7 +2275,7 @@ export class Session {
         ? quickPlan(task.goal, cfg, previous, performance.now(), this.host.knownApps?.())
         : null
     task.local = cfg.mode === 'local' || !!quick
-    this.update('thinking', task.revisions?.at(-1) ?? task.displayGoal ?? task.goal)
+    this.update('thinking', '正在观察与规划…')
     signal.throwIfAborted()
     if (!task.local) task.activity.route = cfg.mode
     if (!task.local) task.turn = new PlanningTurn(signal, this.host.timing)
@@ -2690,7 +2694,13 @@ export class Session {
         }
         assertFocus()
         if (axClick) this.host.clearPreview?.()
-        await untilAbort(this.host.recheck(task.evidence, a, signal, cfg.speed === 'fast' && !cfg.localOcr), signal)
+        await untilAbort(
+          this.host.recheck(task.evidence, a, signal, cfg.speed === 'fast' && !cfg.localOcr, {
+            strict: Boolean(review || strictWatch),
+            tolerateDynamicTarget: Boolean(task.dynamicTarget && !review && !strictWatch),
+          }),
+          signal,
+        )
         signal.throwIfAborted()
       }
       if (task.workflow?.stepMeta?.recheckFocus) {
@@ -2979,6 +2989,7 @@ export class Session {
       }
     }
     task.validationFeedback = null
+    task.dynamicTarget = false
     if (focus != null) Object.defineProperty(a, actionFocus, { value: focus, enumerable: false, configurable: true })
     task.history.push(a)
     task.spentSteps = (task.spentSteps ?? 0) + 1

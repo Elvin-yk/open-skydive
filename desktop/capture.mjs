@@ -103,6 +103,19 @@ function targetArea({ width, height }, action) {
   }
 }
 
+export function isTargetUnmasked(evidence, action) {
+  if (!features.has(evidence)) return false
+  const area = targetArea(evidence, action)
+  if (!area) return false
+  const pixels = features.get(evidence)
+  for (let y = area.top; y <= area.bottom; y++) {
+    for (let x = area.left; x <= area.right; x++) {
+      if (pixels[y * evidence.width + x] === masked) return false
+    }
+  }
+  return true
+}
+
 // Reject blank or obscured targets even when both frames are identical.
 // This is a local stability check, not a replacement for OCR or approval.
 // Only the planning watcher can opt into ignoring a blinking caret.

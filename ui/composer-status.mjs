@@ -30,9 +30,7 @@ export function computeComposerState({
     ? paused
       ? '输入新指令，或点右侧继续…'
       : '输入新的指令以调整…'
-    : compact
-      ? '说出或输入指令…'
-      : '说出或输入你想做的事…（按两次 Esc 收起）'
+    : '输入或说出指令…'
 
   let liveKind = ''
   let liveTextKey = ''
