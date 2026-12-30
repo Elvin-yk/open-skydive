@@ -621,6 +621,7 @@ export function createUpdater({
   ]
   const sources = [{ id: 'primary', label: baseUrlObj.host, baseHref, basePrefix: baseHref + '/' }]
   const seenBases = new Set([baseHref])
+  const configuredIds = new Set(rawMirrors.map((item) => item?.id).filter(Boolean))
   for (const item of rawMirrors) {
     try {
       const candidate = typeof item === 'string' ? item : item?.url || item?.baseHref
@@ -628,8 +629,14 @@ export function createUpdater({
       const href = parsed.href.replace(/\/+$/, '')
       if (seenBases.has(href)) continue
       seenBases.add(href)
-      const id = (typeof item === 'object' && item?.id) || parsed.host
-      const label = (typeof item === 'object' && item?.label) || parsed.host
+      // Distinct release paths may share a host (or a configured ID). Keep
+      // each source selectable and eligible for fallback. A generated ID
+      // must not take one configured for another mirror.
+      const baseId = (typeof item === 'object' && item?.id) || parsed.host
+      let id = baseId
+      for (let n = 2; sources.some((s) => s.id === id) || (id !== item?.id && configuredIds.has(id)); n++)
+        id = `${baseId}#${n}`
+      const label = (typeof item === 'object' && item?.label) || parsed.host + parsed.pathname.replace(/\/+$/, '')
       sources.push({ id, label, baseHref: href, basePrefix: href + '/' })
     } catch {}
   }
