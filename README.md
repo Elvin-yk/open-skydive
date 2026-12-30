@@ -114,7 +114,7 @@ irm https://raw.githubusercontent.com/Valen-Team/open-skydive/main/scripts/insta
 
 1. **Grant desktop permissions.** Follow Step 1 of the startup wizard to enable Screen Recording and Accessibility (microphone is optional).
 2. **Connect a vision model.** Pick an API provider, scan local **Ollama / LM Studio** on `127.0.0.1`, or switch to **CLI Account Sign-in** to reuse Codex, Claude Code, Antigravity, or OpenCode.
-3. **Summon & speak or type.** Press <kbd>Ctrl</kbd>+<kbd>Space</kbd> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> on Windows) to toggle the Spotlight bar, choose **Select area…** from the tray menu whenever you want to restrict sharing to one region, and save repeatable runs as `/` workflows with one click.
+3. **Summon & speak or type.** Press <kbd>Ctrl</kbd>+<kbd>Space</kbd> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> on Windows) to toggle the Spotlight bar, choose **Select Workspace…** from the tray menu whenever you want to restrict sharing to one region, and save repeatable runs as `/` workflows with one click.
 
 ---
 
@@ -130,7 +130,7 @@ irm https://raw.githubusercontent.com/Valen-Team/open-skydive/main/scripts/insta
 | **CLI account sign-in (Codex · Claude Code · Antigravity · OpenCode)** | Reuse local CLI login (no API key needed) | Active display/region screenshots and task context via your signed-in CLI session, with tool execution blocked. |
 | **Cloud API & custom gateways** | API key (encrypted via OS keychain when remembered) | Active display/region screenshots, instructions, and recent step context sent only to your selected endpoint. |
 
-Zero telemetry is collected. Use **Tray → Select area…** to crop what the model can see and click. Details: [Getting started](docs/getting-started.md) · [Privacy policy](https://valen-team.github.io/open-skydive/start/models-and-privacy/#privacy-policy) · [`.env.example`](.env.example)
+Zero telemetry is collected. Use **Tray → Select Workspace…** to crop what the model can see and click. Details: [Getting started](docs/getting-started.md) · [Privacy policy](https://valen-team.github.io/open-skydive/start/models-and-privacy/#privacy-policy) · [`.env.example`](.env.example)
 
 <details>
 <summary>Preview the 11-provider &amp; keyless CLI connection console</summary>

@@ -114,7 +114,7 @@ irm https://raw.githubusercontent.com/Valen-Team/open-skydive/main/scripts/insta
 
 1. **开启系统权限。** 按启动向导第 1 步开启录屏与辅助功能权限（麦克风权限按需可选）。
 2. **连接视觉模型。** 选择任一云端 API 服务商、一键扫描本机 `127.0.0.1` 的 **Ollama / LM Studio**，或切换到 **CLI 账号免密登录** 直接复用 Codex、Claude Code、Antigravity 或 OpenCode。
-3. **呼出悬浮栏开用。** 按 <kbd>Ctrl</kbd>+<kbd>Space</kbd>（Windows 为 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd>）唤出或收起 Spotlight 悬浮栏；需要限定视野时在托盘菜单点**框选区域…**；任务完成后可一键**存为工作流**，下次输入 `/` 直接重放。
+3. **呼出悬浮栏开用。** 按 <kbd>Ctrl</kbd>+<kbd>Space</kbd>（Windows 为 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd>）唤出或收起 Spotlight 悬浮栏；需要限定视野时在托盘菜单点**框选工作区…**；任务完成后可一键**存为工作流**，下次输入 `/` 直接重放。
 
 ---
 
@@ -130,7 +130,7 @@ irm https://raw.githubusercontent.com/Valen-Team/open-skydive/main/scripts/insta
 | **CLI 账号免密登录（Codex · Claude Code · Antigravity · OpenCode）** | 直接复用本机已登录 CLI（免填 Key） | 当前共享屏幕/选区截图与任务上下文走你已登录的 CLI 会话（自动拦截外部工具调用）。 |
 | **云端 API 与第三方网关** | API 密钥（勾选记住时由系统钥匙串加密保存） | 仅将当前共享屏幕/选区截图、指令与近期步骤发给你所选的那一家接口。 |
 
-全程零遥测。需要限制模型可见区域时，通过托盘菜单**框选区域…**即可只共享指定窗口范围。参考：[快速上手](docs/getting-started.zh-CN.md) · [隐私策略](https://valen-team.github.io/zh-Hans/open-skydive/start/models-and-privacy/#privacy-policy) · [`.env.example`](.env.example)
+全程零遥测。需要限制模型可见区域时，通过托盘菜单**框选工作区…**即可只共享指定窗口范围。参考：[快速上手](docs/getting-started.zh-CN.md) · [隐私策略](https://valen-team.github.io/zh-Hans/open-skydive/start/models-and-privacy/#privacy-policy) · [`.env.example`](.env.example)
 
 <details>
 <summary>展开预览：11 家 API/本机服务商与 CLI 免密登录连接面板</summary>
@@ -154,7 +154,7 @@ irm https://raw.githubusercontent.com/Valen-Team/open-skydive/main/scripts/insta
 | **全局按住说话** | macOS 与 Linux 按住 <kbd>Cmd/Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> · Windows 按住 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd>（可自定义）。 |
 | **紧急停止 / 收起回托盘** | 按一次 <kbd>Esc</kbd> 立即中断当前动作；连按两次 <kbd>Esc</kbd> 收起悬浮栏并释放全部采集。 |
 | **保存与重放工作流** | 任务完成后点击胶囊上的**存为工作流**；在输入框输入 `/` 即可选工作流填参重放。 |
-| **控件编号与网格定位** | 输入 `显示编号`（标出 `1–48` 号无障碍控件）或 `显示九宫格`。 |
+| **控件编号与网格定位** | 输入 `显示编号`（标出 `1–48` 号无障碍控件）或 `显示网格`。 |
 | **切换界面语言** | 在 **⚙ 设置** 中即时切换**简体中文**、**English**、**Español** 与 **Português (Brasil)**。 |
 
 - **是否免费开源？** 基于 Apache 2.0 协议免费开源。内置离线语音与本机 Ollama / LM Studio 完全免费；云端 API 与 CLI 免密登录使用你自己的密钥或账号额度。

@@ -12,7 +12,7 @@ body:
     attributes:
       label: Version and environment / 版本与环境
       description: Include the app version or commit, OS or browser, and where the issue occurred. / 请注明版本或提交、系统或浏览器，以及出问题的场景。
-      placeholder: "v0.6.7 · Windows 11 · desktop / 真实桌面"
+      placeholder: "v0.7.0 · Windows 11 · desktop / 真实桌面"
     validations:
       required: true
   - type: textarea

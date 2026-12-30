@@ -1,21 +1,21 @@
 # Desktop packages
 
-## Install Open Skydive 0.6.7
+## Install Open Skydive 0.7.0
 
-Download the installer and its matching checksum from [the 0.6.7 release](https://github.com/Valen-Team/open-skydive/releases/tag/v0.6.7). The desktop packages bundle Electron, the native input driver, the speech recognition runtime and the offline Mandarin/English speech pack. Launch the app and choose **Open practice canvas** for typed offline exercises. You can start without an API key, microphone or separate Node.js installation.
+Download the installer and its matching checksum from [the 0.7.0 release](https://github.com/Valen-Team/open-skydive/releases/tag/v0.7.0). The desktop packages bundle Electron, the native input driver, the speech recognition runtime and the offline Mandarin/English speech pack. Follow the startup setup wizard on first launch to grant desktop permissions and connect a model. You can start without a separate Node.js or Python installation.
 
 | System | Download | Install and launch |
 | --- | --- | --- |
-| Apple silicon Mac | `Open-Skydive-0.6.7-mac-arm64.dmg` or `Open-Skydive-0.6.7-mac-arm64.pkg` | Use the DMG for the [first launch steps](#macos-first-launch). Both installers are signed with Developer ID and notarized by Apple. |
-| Windows x64 | `Open-Skydive-0.6.7-windows-x64.exe` | Run under your own account. Launch from **Start → Open Skydive**. The installer writes to `%LOCALAPPDATA%\Programs\Open Skydive`. Uninstall through **Installed apps** or the Start menu shortcut. Windows SmartScreen may flag the unsigned installer. |
-| Debian or Ubuntu x64 | `open-skydive_0.6.7_amd64.deb` | Open with your package manager, or run `sudo apt install ./open-skydive_0.6.7_amd64.deb` from the download directory. Launch from the applications menu or run `open-skydive`. |
+| Apple silicon Mac | `Open-Skydive-0.7.0-mac-arm64.dmg` or `Open-Skydive-0.7.0-mac-arm64.pkg` | Use the DMG for the [first launch steps](#macos-first-launch). Both installers are signed with Developer ID and notarized by Apple. |
+| Windows x64 | `Open-Skydive-0.7.0-windows-x64.exe` | Run under your own account. Launch from **Start → Open Skydive**. The installer writes to `%LOCALAPPDATA%\Programs\Open Skydive`. Uninstall through **Installed apps** or the Start menu shortcut. Windows SmartScreen may flag the unsigned installer. |
+| Debian or Ubuntu x64 | `open-skydive_0.7.0_amd64.deb` | Open with your package manager, or run `sudo apt install ./open-skydive_0.7.0_amd64.deb` from the download directory. Launch from the applications menu or run `open-skydive`. |
 | Linux x64, portable | `open-skydive-linux-x64.tar.gz` | [Extract and launch](#portable-linux) as your regular desktop user. Use the archive and checksum from the same release. |
 
 **Verify the download** in the download directory. Stop if the digest differs. A checksum detects a corrupted or mismatched file.
 
-- On macOS, run `shasum -a 256 -c Open-Skydive-0.6.7-mac-arm64.dmg.sha256`. For the package installer, use its `.pkg.sha256` file.
-- In Windows PowerShell, compare the hash from `Get-FileHash .\Open-Skydive-0.6.7-windows-x64.exe -Algorithm SHA256` with the first field from `Get-Content .\Open-Skydive-0.6.7-windows-x64.exe.sha256`.
-- On Linux, run `sha256sum -c open-skydive_0.6.7_amd64.deb.sha256` or use the portable command below.
+- On macOS, run `shasum -a 256 -c Open-Skydive-0.7.0-mac-arm64.dmg.sha256`. For the package installer, use its `.pkg.sha256` file.
+- In Windows PowerShell, compare the hash from `Get-FileHash .\Open-Skydive-0.7.0-windows-x64.exe -Algorithm SHA256` with the first field from `Get-Content .\Open-Skydive-0.7.0-windows-x64.exe.sha256`.
+- On Linux, run `sha256sum -c open-skydive_0.7.0_amd64.deb.sha256` or use the portable command below.
 
 ### One-line install, Homebrew and updates
 
@@ -27,14 +27,14 @@ You can also install from the terminal. Both scripts verify the release SHA-256 
 - **Check for updates** in Settings starts a manual check. Starting with v0.6.6, installed Apple silicon, Windows x64 and Linux x64 apps check GitHub Releases automatically by default. Any saved preference (including off) is preserved. The first check runs 15 seconds after launch when due, then daily while the app is open. Change **Check for updates automatically** in Settings. Development builds and custom feeds require opt-in.
 - **Update and restart** appears when the app is in front and idle. Scheduled checks fetch metadata only. Accepting downloads and verifies the offered package. **Later** reminds you after 24 hours, including across restarts. **Skip this version** suppresses reminders for this release only. Both choices keep manual updates available in Settings. If a task or recording starts, finish updating from Settings when idle. The Mac updater also verifies the Developer ID, application identifier and version. Writable Windows and portable Linux installations use their native installer or archive. A read-only copy or an app running from a DMG offers the release page.
 - **Ubuntu DEB** installations in `/opt/open-skydive` use the official DEB. After download, approve the system authorization request to install. Cancel to stay on the current version. The packaged helper checks a private copy against the official GitHub manifest, checks its package name, architecture and version, then uses APT. The desktop restarts as your user after a successful upgrade. If graphical authorization is unavailable, use **View release** and install the DEB manually. Offline imports and custom feeds cannot authorize system installation.
-- **Upgrading from v0.6.6** · Choose **Settings → Check for updates** and follow the prompt when idle. To upgrade manually, quit the app and install the matching v0.6.7 package over the previous version. Keep your existing user data directory.
+- **Upgrading from v0.6.x** · Choose **Settings → Check for updates** and follow the prompt when idle. To upgrade manually, quit the app and install the matching v0.7.0 package over the previous version. Keep your existing user data directory.
 - **Migrating from v0.6.5** requires a manual upgrade on Mac and Ubuntu DEB. On Windows, choose **Check for updates**, then **View release** in v0.6.5 to open the release page. Download and run the new installer. Check the saved automatic update preference after migration.
 
 <a id="code-signing-policy"></a>
 
 ### Code signing policy
 
-**The Windows installer for v0.6.7 is unsigned.** The SignPath release certificate is pending. The test certificate is for manual workflow runs only. Windows may warn or block installation. Check the SHA-256 digest for file integrity. It cannot verify publisher identity.
+**The Windows installer for v0.7.0 is unsigned.** The SignPath release certificate is pending. The test certificate is for manual workflow runs only. Windows may warn or block installation. Check the SHA-256 digest for file integrity. It cannot verify publisher identity.
 
 Free code signing on Windows provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). Release installers are built from the public [GitHub Actions workflow](../.github/workflows/installers.yml).
 
@@ -46,9 +46,9 @@ Free code signing on Windows provided by [SignPath.io](https://about.signpath.io
 
 ### macOS first launch · macOS 首次打开
 
-Open the DMG and drag **Open Skydive** to **Applications**, or run the signed PKG. Start the app from **Applications**. Apple has notarized both v0.6.7 installers. If macOS blocks the app, verify the download and checksum before trying again.
+Open the DMG and drag **Open Skydive** to **Applications**, or run the signed PKG. Start the app from **Applications**. Apple has notarized both v0.7.0 installers. If macOS blocks the app, verify the download and checksum before trying again.
 
-打开 DMG 并把 **Open Skydive** 拖入「应用程序」，或运行已签名的 PKG。安装后从「应用程序」启动。v0.6.7 的两种安装包均通过 Apple 公证。如果 macOS 拦截应用，请先核对下载来源和校验和。
+打开 DMG 并把 **Open Skydive** 拖入「应用程序」，或运行已签名的 PKG。安装后从「应用程序」启动。v0.7.0 的两种安装包均通过 Apple 公证。如果 macOS 拦截应用，请先核对下载来源和校验和。
 
 After launch, follow [your first session](getting-started.md) or the [Chinese guide](getting-started.zh-CN.md) for offline speech, model connections and your first desktop action.
 
