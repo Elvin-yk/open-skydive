@@ -69,10 +69,10 @@ try {
   assert.equal(await ipc('setShortcutRecording', true), true)
   assert.equal(await ipc('setShortcutRecording', false), false)
   const changed = await ipc('setShortcuts', {
-    shortcuts: { toggle: 'Alt+Space', globalPtt: 'Alt+Shift+V' },
+    shortcuts: { toggle: 'Alt+Shift+Space', globalPtt: 'Alt+Shift+V' },
   })
   assert.equal(changed.ok, true)
-  assert.equal((await ipc('getShortcuts')).shortcuts.values.toggle, 'Alt+Space')
+  assert.equal((await ipc('getShortcuts')).shortcuts.values.toggle, 'Alt+Shift+Space')
   assert.equal((await ipc('getShortcuts')).shortcuts.values.globalPtt, 'Alt+Shift+V')
   const reset = await ipc('resetShortcuts')
   assert.equal(reset.ok, true)

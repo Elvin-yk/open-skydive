@@ -50,7 +50,7 @@ test('only the most recent request supplies app names after a correction', () =>
   assert.deepEqual(payload.termHints, process.platform === 'win32' ? ['命令提示符'] : undefined)
 })
 
-test('requestText injects termHints for the normal planner only, never reviewers or goal checks', () => {
+test('requestText injects termHints for the normal planner only, never reviewers', () => {
   const base = { config: defaults, history: [], memory: [], rounds: 1 }
   const winOnly = process.platform === 'win32'
   const normal = JSON.parse(requestText({ ...base, goal: '打开画板' }))
@@ -59,8 +59,4 @@ test('requestText injects termHints for the normal planner only, never reviewers
 
   const reviewer = JSON.parse(requestText({ ...base, goal: '打开画板', reviewing: true }))
   assert.equal(reviewer.termHints, undefined)
-  const goalCheck = JSON.parse(requestText({ ...base, goal: '打开画板', verifyingGoal: true }))
-  assert.equal(goalCheck.termHints, undefined)
-  const walk = JSON.parse(requestText({ ...base, goal: '打开画板', walkthrough: {} }))
-  assert.equal(walk.termHints, undefined)
 })

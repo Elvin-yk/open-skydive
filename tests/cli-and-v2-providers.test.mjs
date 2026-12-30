@@ -492,6 +492,18 @@ rl.on('line', (line) => {
   assert.equal(detectedWin?.displayPath, npmCmd)
   assert.equal(detectedWin?.version, '2.1.340')
 
+  const detectedDirectJs = await detectCliBinary('claude-cli', {
+    platform: 'win32',
+    binary: claudeJs,
+    env: winEnv,
+    exists: winExists,
+    readFile: winRead,
+    execFile: winExecFile,
+  })
+  assert.equal(detectedDirectJs?.binary, winNode)
+  assert.deepEqual(detectedDirectJs?.prefixArgs, [claudeJs])
+  assert.equal(detectedDirectJs?.displayPath, claudeJs)
+
   const winStatus = await readCliStatus('claude-cli', {
     platform: 'win32',
     env: winEnv,
@@ -503,6 +515,7 @@ rl.on('line', (line) => {
   assert.equal(winStatus.loggedIn, true)
   assert.match(winStatus.accountLabel, /win@example\.com/)
   assert.deepEqual(seenExecCalls.map((c) => [c.cmd, ...c.args]), [
+    [winNode, claudeJs, '--version'],
     [winNode, claudeJs, '--version'],
     [winNode, claudeJs, '--version'],
     [winNode, claudeJs, 'auth', 'status'],
