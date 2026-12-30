@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs'
 import { ptBR } from '../ui/pt-br.mjs'
 import { buildTrayMenuTemplate } from '../desktop/tray.mjs'
 import { detectTextLanguage, pickOfflineVoice, summarizeStateForSpeech, LocalTts } from '../desktop/tts.mjs'
-import { planLocal } from '../src/local.mjs'
+import { planLocal, shortcut } from '../src/local.mjs'
+import { quickPlan } from '../src/fast.mjs'
 
 const GLOBALS = ['location', 'localStorage', 'navigator', 'document', 'NodeFilter', 'window']
 
@@ -170,4 +171,78 @@ test('tray and spoken status use Portuguese instead of falling back to Chinese',
     { name: 'pt-BR', locale: 'pt-BR', lang: 'pt', novelty: false },
   ]
   assert.equal(pickOfflineVoice(voices, 'pt').locale, 'pt-BR')
+})
+
+test('Portuguese shortcuts and scrolling run locally', () => {
+  const key = (key) => ({ name: 'key', key })
+  const cases = [
+    [key('primary+t'), 'nova aba', 'nova guia', 'abrir nova aba', 'abra uma nova aba', 'abre uma nova guia'],
+    [key('primary+tab'), 'próxima aba', 'proxima aba', 'aba seguinte', 'ir para a próxima aba', 'vá para a próxima guia'],
+    [key('primary+shift+tab'), 'aba anterior', 'guia anterior', 'volte para a aba anterior'],
+    [key('primary+shift+t'), 'reabrir aba', 'reabra a aba fechada', 'reabre a última aba'],
+    [key('primary+b'), 'negrito'],
+    [key('primary+i'), 'itálico', 'italico'],
+    [key('primary+u'), 'sublinhado', 'sublinhar'],
+    [key('primary+a'), 'selecionar tudo', 'selecione tudo', 'seleciona tudo'],
+    [key('primary+z'), 'desfazer', 'desfaça', 'desfaz'],
+    [key('primary+shift+z'), 'refazer', 'refaça', 'refaz'],
+    [key('primary+f'), 'localizar', 'procurar', 'buscar na página', 'procure nesta página', 'pesquisar na página'],
+    [key('home'), 'ir para o topo', 'vá para o início da página', 'volte ao topo', 'role até o topo', 'ir para o topo da página'],
+    [key('end'), 'ir para o final', 'vá para o fim da página', 'role até o final'],
+    [key('pageup'), 'página para cima', 'página acima'],
+    [key('pagedown'), 'página para baixo', 'pagina pra baixo', 'página abaixo'],
+    [{ name: 'scroll', dy: 380 }, 'role para baixo', 'rola pra baixo', 'rolar a página para baixo', 'desça', 'desce a página'],
+    [{ name: 'scroll', dy: -380 }, 'role para cima', 'rolar pra cima', 'suba', 'sobe a tela'],
+    [{ name: 'scroll', dx: 380 }, 'role para a direita', 'rola pra direita', 'rolar à direita'],
+    [{ name: 'scroll', dx: -380 }, 'role para a esquerda', 'rola à esquerda'],
+    [{ name: 'scroll', dy: 200 }, 'rolar um pouco para baixo', 'role para baixo um pouco', 'desça um pouco'],
+    [{ name: 'scroll', dy: 300 }, 'role para baixo 300', 'role para baixo 300 px', 'role para baixo 300 pixels'],
+    [{ name: 'scroll', dy: -200 }, 'sobe um pouquinho'],
+  ]
+  for (const [expected, ...phrases] of cases)
+    for (const phrase of phrases)
+      for (const text of [phrase, phrase.normalize('NFD'), phrase[0].toUpperCase() + phrase.slice(1) + '.'])
+        assert.deepEqual(shortcut(text), expected, text)
+
+  for (const text of ['por favor, role para baixo', 'role para baixo, por favor', 'pode rolar para baixo?', 'Você poderia rolar para baixo?'])
+    assert.deepEqual(shortcut(text), { name: 'scroll', dy: 380 }, text)
+  assert.throws(() => shortcut('role para baixo -300'), /不能为负数/)
+
+  for (const mode of ['local', 'vision'])
+    assert.deepEqual(quickPlan('Selecionar tudo.', { desktop: true, mode })?.map((a) => a.name), ['key', 'done'], mode)
+  // The interface suggests these phrases, so they have to work as written.
+  const hints = Object.values(ptBR).join('\n').match(/(?<=[“"(]|ex\.: )rol[ea][^”")\n]*/gi)
+  assert.ok(hints.length >= 5)
+  for (const hint of hints) assert.equal(planLocal(hint)[0].name, 'scroll', hint)
+})
+
+test('Portuguese requests with anything else in them are not shortened to a shortcut', () => {
+  for (const text of [
+    'não role para baixo',
+    'role para baixo se aparecer o botão',
+    'role para baixo até achar o preço',
+    'role para baixo e clique em Enviar',
+    'role para baixo, não, para cima',
+    'você rolou para baixo?',
+    'role para baixo?',
+    'role',
+    'role a página',
+    'para baixo',
+    'suba o arquivo',
+    'sobe a foto',
+    'subir',
+    'nova aba e pagar',
+    'próxima aba do Excel',
+    'desfazer a compra',
+    'desfaça o último envio',
+    'selecionar tudo e excluir',
+    'negrito no título',
+    'localizar a Ana',
+    // "Início" is also the usual name of a home page or Home button.
+    'vá para o início',
+    'voltar ao início',
+    'página anterior',
+    'próxima página',
+  ])
+    assert.equal(shortcut(text), null, text)
 })

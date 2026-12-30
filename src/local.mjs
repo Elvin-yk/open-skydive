@@ -9,24 +9,24 @@ const themes = [
 ]
 
 const shortcuts = [
-  [/^(?:new tab|open a new tab|nueva pesta[nñ]a|abrir (?:una )?nueva pesta[nñ]a|abr[ií] (?:una )?nueva pesta[nñ]a|(?:新建(?:一个)?|打开(?:一个)?新)标签页|নতুন ট্যাব(?: খুলুন)?|नया टैब(?: खोलें| खोलो)?)$/i, 'primary+t'],
-  [/^(?:(?:go to (?:the )?)?next tab|pesta[nñ]a siguiente|siguiente pesta[nñ]a|(?:切换到)?下一个标签页|পরের ট্যাব|अगला टैब)$/i, 'primary+tab'],
-  [/^(?:(?:go to (?:the )?)?previous tab|pesta[nñ]a anterior|anterior pesta[nñ]a|(?:切换到)?上一个标签页|আগের ট্যাব|पिछला टैब)$/i, 'primary+shift+tab'],
-  [/^(?:reopen (?:closed )?tab|reabrir pesta[nñ]a|reabr[ií] (?:la )?pesta[nñ]a|恢复标签页)$/i, 'primary+shift+t'],
-  [/^(?:bold(?: the selection)?|negrita|加粗)$/i, 'primary+b'],
-  [/^(?:italic|cursiva|斜体)$/i, 'primary+i'],
-  [/^(?:underline|subrayado|下划线)$/i, 'primary+u'],
-  [/^(?:select all|seleccionar todo|seleccion[aá] todo|全选|সব (?:নির্বাচন|সিলেক্ট) করুন|(?:सब|सभी) (?:चुनें|सेलेक्ट करें))$/i, 'primary+a'],
-  [/^(?:undo|deshacer|deshac[eé]|撤销|আন্ডু|পূর্বাবস্থায় ফেরান|अनडू|अंडू|पूर्ववत करें)$/i, 'primary+z'],
-  [/^(?:redo|rehacer|rehac[eé]|重做|রিডু|रीडू)$/i, 'primary+shift+z'],
+  [/^(?:new tab|open a new tab|nueva pesta[nñ]a|abrir (?:una )?nueva pesta[nñ]a|abr[ií] (?:una )?nueva pesta[nñ]a|(?:新建(?:一个)?|打开(?:一个)?新)标签页|নতুন ট্যাব(?: খুলুন)?|नया टैब(?: खोलें| खोलो)?|(?:(?:abrir|abr[ae]) (?:uma )?)?nova (?:aba|guia))$/i, 'primary+t'],
+  [/^(?:(?:go to (?:the )?)?next tab|pesta[nñ]a siguiente|siguiente pesta[nñ]a|(?:切换到)?下一个标签页|পরের ট্যাব|अगला टैब|(?:(?:ir|v[aá]|vai) para a )?(?:pr[oó]xima (?:aba|guia)|(?:aba|guia) seguinte))$/i, 'primary+tab'],
+  [/^(?:(?:go to (?:the )?)?previous tab|pesta[nñ]a anterior|anterior pesta[nñ]a|(?:切换到)?上一个标签页|আগের ট্যাব|पिछला टैब|(?:(?:ir|v[aá]|vai|voltar?|volte) para a )?(?:aba|guia) anterior)$/i, 'primary+shift+tab'],
+  [/^(?:reopen (?:closed )?tab|reabrir pesta[nñ]a|reabr[ií] (?:la )?pesta[nñ]a|恢复标签页|(?:reabrir|reabr[ae]) (?:a )?(?:[uú]ltima )?(?:aba|guia)(?: fechada)?)$/i, 'primary+shift+t'],
+  [/^(?:bold(?: the selection)?|negrita|加粗|negrito)$/i, 'primary+b'],
+  [/^(?:italic|cursiva|斜体|it[aá]lico)$/i, 'primary+i'],
+  [/^(?:underline|subrayado|下划线|sublinha(?:do|r))$/i, 'primary+u'],
+  [/^(?:select all|seleccionar todo|seleccion[aá] todo|全选|সব (?:নির্বাচন|সিলেক্ট) করুন|(?:सब|सभी) (?:चुनें|सेलेक्ट करें)|selecion(?:ar|e|a) tudo)$/i, 'primary+a'],
+  [/^(?:undo|deshacer|deshac[eé]|撤销|আন্ডু|পূর্বাবস্থায় ফেরান|अनडू|अंडू|पूर्ववत करें|desfazer|desfa[cç]a|desfaz)$/i, 'primary+z'],
+  [/^(?:redo|rehacer|rehac[eé]|重做|রিডু|रीडू|refazer|refa[cç]a|refaz)$/i, 'primary+shift+z'],
   [
-    /^(?:find(?: on (?:this |the )?page)?|search (?:this |the )?page|buscar(?: en (?:esta |la )?p[aá]gina)?|busc[aá](?: en (?:esta |la )?p[aá]gina)?|查找|(?:在)?(?:本页|网页|页面)内?查找|(?:পৃষ্ঠায়|পেজে) খুঁজুন|(?:पेज|पृष्ठ) में खोजें)$/i,
+    /^(?:find(?: on (?:this |the )?page)?|search (?:this |the )?page|buscar(?: en (?:esta |la )?p[aá]gina)?|busc[aá](?: en (?:esta |la )?p[aá]gina)?|查找|(?:在)?(?:本页|网页|页面)内?查找|(?:পৃষ্ঠায়|পেজে) খুঁজুন|(?:पेज|पृष्ठ) में खोजें|(?:localizar?|localize|procurar?|procure|buscar?|busque|pesquisar?|pesquise)(?: n(?:a|esta) p[aá]gina)?)$/i,
     'primary+f',
   ],
-  [/^(?:scroll to (?:the )?top|ir (?:al inicio|arriba)|(?:回到|滚到|滚动到)(?:页面)?顶部|সবার উপরে যান|শীর্ষে যান|सबसे ऊपर जाए[ंँ]|शीर्ष पर जाए[ंँ])$/i, 'home'],
-  [/^(?:scroll to (?:the )?bottom|ir (?:al final|abajo)|(?:滚到|滚动到)(?:页面)?底部|সবার ন[িী]চে যান|सबसे नीचे जाए[ंँ])$/i, 'end'],
-  [/^(?:page up|re p[aá]g|p[aá]gina arriba|上一页|向上翻页|আগের পাতা|পূর্ববর্তী পাতা|পেজ আপ|पिछला (?:पेज|पृष्ठ)|पेज अप)$/i, 'pageup'],
-  [/^(?:page down|av p[aá]g|p[aá]gina abajo|下一页|向下翻页|পরের পাতা|পরবর্তী পাতা|পেজ ডাউন|अगला (?:पेज|पृष्ठ)|पेज डाउन)$/i, 'pagedown'],
+  [/^(?:scroll to (?:the )?top|ir (?:al inicio|arriba)|(?:回到|滚到|滚动到)(?:页面)?顶部|সবার উপরে যান|শীর্ষে যান|सबसे ऊपर जाए[ंँ]|शीर्ष पर जाए[ंँ]|(?:(?:ir|v[aá]|vai) para o|(?:voltar?|volte) (?:ao|para o)|rol(?:ar|e|a) at[eé] o) (?:topo(?: da p[aá]gina)?|in[ií]cio da p[aá]gina))$/i, 'home'],
+  [/^(?:scroll to (?:the )?bottom|ir (?:al final|abajo)|(?:滚到|滚动到)(?:页面)?底部|সবার ন[িী]চে যান|सबसे नीचे जाए[ंँ]|(?:(?:ir|v[aá]|vai) para o|rol(?:ar|e|a) at[eé] o) (?:final|fim)(?: da p[aá]gina)?)$/i, 'end'],
+  [/^(?:page up|re p[aá]g|p[aá]gina arriba|上一页|向上翻页|আগের পাতা|পূর্ববর্তী পাতা|পেজ আপ|पिछला (?:पेज|पृष्ठ)|पेज अप|p[aá]gina (?:(?:para|pra) cima|acima))$/i, 'pageup'],
+  [/^(?:page down|av p[aá]g|p[aá]gina abajo|下一页|向下翻页|পরের পাতা|পরবর্তী পাতা|পেজ ডাউন|अगला (?:पेज|पृष्ठ)|पेज डाउन|p[aá]gina (?:(?:para|pra) baixo|abaixo))$/i, 'pagedown'],
 ]
 // Only strip known request forms. Match the entire remaining command so
 // trailing conditions, changes of mind and multi-step requests cannot match.
@@ -34,13 +34,13 @@ export function shortcut(text) {
   const raw = text.normalize('NFC').trim()
   if (
     /[?？]$/.test(raw) &&
-    !/^(?:(?:could|can|would) you |please |能不能|可以|能否|请|麻烦|帮我|দয়া করে |অনুগ্রহ করে |कृपया )|(?:please|好吗|可以吗)[?？]$/i.test(
+    !/^(?:(?:could|can|would) you |please |(?:voc[eê] )?(?:pode|poderia) |能不能|可以|能否|请|麻烦|帮我|দয়া করে |অনুগ্রহ করে |कृपया )|(?:please|好吗|可以吗)[?？]$/i.test(
       raw,
     )
   )
     return null
   const s = raw
-    .replace(/^(?:could|can|would) you (?:please )?|^please[ ,]+|^(?:¿?puedes |¿?pod[eé]s |¿?podr[ií]as |por favor,? )/i, '')
+    .replace(/^(?:could|can|would) you (?:please )?|^please[ ,]+|^(?:¿?puedes |¿?pod[eé]s |¿?podr[ií]as |(?:voc[eê] )?(?:pode|poderia) |por favor,? )/i, '')
     .replace(/^(?:能不能|可以|能否)?(?:请|麻烦你?)?(?:帮我)?\s*/, '')
     .replace(/^(?:দয়া করে|অনুগ্রহ করে|कृपया)\s+/u, '')
     .replace(/(?:,? please|,? por favor|好吗|可以吗|一下)?[。.!！?？।॥]?$/i, '')
@@ -68,6 +68,18 @@ export function shortcut(text) {
       return { name: 'scroll', dx: /^(left|izquierda|左)$/i.test(axis) ? -distance : distance }
     }
     return { name: 'scroll', dy: /^(up|arriba|上)$/i.test(axis) ? -distance : distance }
+  }
+  // "Um pouco" can come before or after the direction.
+  const spokenPt = s.replace(/ um (?:pouco|pouquinho)(?= |$)/i, '')
+  const ptDir =
+    /^(?:rol(?:ar|e|a)(?: a (?:p[aá]gina|tela))? (?:(?:para|pra) (cima|baixo)|(?:(?:para|pra)(?: a)?|[àa]) (esquerda|direita))|(?:(des[cç]a|desce)|suba|sobe)(?: a (?:p[aá]gina|tela))?)(?: (-?\d+)(?: ?(?:px|pixels?))?)?$/i.exec(
+      spokenPt,
+    )
+  if (ptDir) {
+    const distance = Number(ptDir[4] ?? (spokenPt === s ? 380 : 200))
+    if (distance < 0) throw Error('滚动距离不能为负数')
+    if (ptDir[2]) return { name: 'scroll', dx: /^esquerda$/i.test(ptDir[2]) ? -distance : distance }
+    return { name: 'scroll', dy: ptDir[3] || /^baixo$/i.test(ptDir[1]) ? distance : -distance }
   }
   const bnHiDir =
     /^(?:(?:পেজ|পৃষ্ঠা|पेज|पृष्ठ)\s+)?(নিচে|নীচে|উপরে|ওপরে|বামে|বাঁয়ে|ডানে|ডানদিকে|नीचे|ऊपर|बाएं|बाएँ|दाएं|दाएँ)\s+(?:(?:স্ক্র[োও]?ল|स्क्र[ॉो]ल)\s*(?:করুন|করো|करें|करो|कीजिए)?|যান|जाए[ंँ]|जाओ)(?:\s+(-?\d+)(?:\s*(?:px|pixels?))?)?$/iu.exec(
