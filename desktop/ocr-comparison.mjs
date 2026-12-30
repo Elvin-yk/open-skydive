@@ -12,10 +12,14 @@ function normalized(text) {
 }
 
 function measured(text) {
-  const found = numeric.exec(normalized(text))
+  const found = numeric.exec(text.normalize('NFKC').trim())
   if (!found) return null
-  const [, currency, raw, suffix] = found
-  return { value: Number(raw.replaceAll(',', '')), unit: currency || suffix.replace(/s$/, '') }
+  const [, currency = '', raw, suffix] = found
+  // Only fold known words. Case and a final s can distinguish symbols (MB/Mb, m/ms).
+  // Keep the qualifier after a currency sign too: $ can mean USD or CAD.
+  const word = /^(second|minute|hour|day|business day|week|month|year|item|unit|piece)s?$/i.exec(suffix)
+  const unit = currency + (word ? word[1].toLowerCase() : suffix)
+  return { value: Number(raw.replaceAll(',', '')), unit }
 }
 
 export function comparisonRequested(goal, rows) {

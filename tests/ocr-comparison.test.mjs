@@ -49,6 +49,36 @@ test('OCR comparison rejects an incomplete row, mixed units and numbers outside 
   assert.throws(() => evaluate(table, { ...spec, limits: [['total', '<=', 900]] }), /valid limits/)
 })
 
+test('OCR comparison keeps short unit symbols distinct from each other and bare numbers', () => {
+  for (const [first, second] of [['4 s', '2'], ['4 ms', '2 m'], ['4 MB', '2 Mb']]) {
+    const rows = [title, ['Local', '$30', '$12', first], ['Express', '$38', '$8', second]]
+    assert.throws(() => evaluate(rows, spec), /consistent units/, `${first} vs ${second}`)
+  }
+})
+
+test('a shared currency symbol cannot hide conflicting currency codes from the OCR planner', async () => {
+  const rows = [title, ['Local', '$30 USD', '$12', '1 hour'], ['Express', '$28 CAD', '$8', '2 HOURS']]
+  const config = { responses: 'https://example.invalid/v1/responses', token: 'test', model: 'test' }
+  const task = { goal, config: {}, activity: new Activity(), memory: [], history: [] }
+  const requests = []
+  const send = async (_url, { body }) => {
+    const input = JSON.parse(JSON.parse(body).messages.at(-1).content)
+    requests.push(input)
+    const reply = input.comparisonResult
+      ? { actions: [{ name: 'done', text: input.comparisonResult.winner }] }
+      : { comparison: spec }
+    return Response.json({ choices: [{ message: { content: JSON.stringify(reply) } }] })
+  }
+  await assert.rejects(textPlan(config, task, read(rows), new AbortController().signal, send), /consistent units/)
+  assert.equal(requests.length, 2)
+  assert.match(requests[1].validationFeedback.reason, /consistent units/)
+  assert.ok(requests.every((input) => !input.comparisonResult))
+
+  rows[2][1] = '$28 USD'
+  const actions = await textPlan(config, task, read(rows), new AbortController().signal, send)
+  assert.deepEqual(actions, [{ name: 'done', text: 'Express' }])
+})
+
 test('a comparison with no eligible row ends before the planner proposes desktop input', async () => {
   const activity = new Activity()
   const config = { responses: 'https://example.invalid/v1/responses', token: 'test', model: 'test' }
