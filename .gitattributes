@@ -1,0 +1,2 @@
+# Windows checkouts can default to CRLF, which breaks shell scripts and source text checks in tests.
+* text=auto eol=lf
