@@ -47,7 +47,6 @@ import {
 import { SpeechPool } from '../desktop/speech-pool.mjs'
 import { runSpeechWorker } from '../desktop/speech-worker.mjs'
 import { installVoice, parseInstallArgs, parseVoiceInstallArgs } from '../tools/voice-install.mjs'
-import { createVoiceTest, normalizeTranscript, phraseMatch, testPhrase, testPhraseFor } from '../src/voice-test.mjs'
 import { planLocal, shortcut, withdrawn } from '../src/local.mjs'
 
 function sha256(buf) {
@@ -597,71 +596,6 @@ test('SpeechPool hot-switches zh-en <-> multilingual, updates languages, drains 
   } finally {
     pool.close()
   }
-})
-
-test('voice test displays native Bengali/Hindi/auto text locally with zero planning or desktop input side effects', async () => {
-  assert.equal(testPhraseFor('bn'), testPhrase.bn)
-  assert.equal(testPhraseFor('hi'), testPhrase.hi)
-  assert.equal(testPhraseFor('pl'), testPhrase.pl)
-  assert.equal(testPhraseFor('pt-BR', true), 'role para baixo')
-  assert.ok(phraseMatch('Proszę, przewiń w dół.', testPhrase.pl))
-  assert.ok(phraseMatch('Żółć: PRZEWIŃ W DÓŁ', testPhrase.pl))
-  assert.equal(testPhraseFor('zh'), testPhrase.zh)
-  assert.equal(testPhraseFor('en'), testPhrase.en)
-  assert.equal(testPhraseFor('auto', false), testPhrase.zh)
-  assert.equal(testPhraseFor('auto', true), testPhrase.en)
-
-  // Bengali & Devanagari vowel signs (matras) survive normalization while danda/punctuation are stripped.
-  assert.equal(normalizeTranscript('নিচে স্ক্রোল করুন।'), 'নিচেস্ক্রোলকরুন')
-  assert.equal(normalizeTranscript('नीचे स्क्रॉल करें।'), 'नीचेस्क्रॉलकरें')
-  assert.ok(phraseMatch('দয়া করে নিচে স্ক্রোল করুন।', testPhrase.bn))
-  assert.ok(phraseMatch('कृपया नीचे स्क्रॉल करें।', testPhrase.hi))
-
-  const events = []
-  let planned = 0
-  let desktopInputs = 0
-  const audio = new AudioCoordinator()
-  let activeConfig = { path: '/whisper', pack: MULTILINGUAL_SPEECH_PACK, language: 'bn', speed: 'normal' }
-  const speech = {
-    run: null,
-    start(opts) {
-      this.run = opts
-    },
-    push() {},
-    stop() {
-      this.run = null
-    },
-  }
-  const voiceTest = createVoiceTest({
-    speech,
-    audio,
-    send: (op, value) => events.push([op, value]),
-    allowMic: () => true,
-    busy: () => false,
-    getConfig: () => activeConfig,
-  })
-
-  for (const [id, language, nativeText] of [
-    [1, 'bn', 'নিচে স্ক্রোল করুন'],
-    [2, 'hi', 'नीचे स्क्रॉल करें'],
-  ]) {
-    activeConfig = { path: '/whisper', pack: MULTILINGUAL_SPEECH_PACK, language, speed: 'normal' }
-    assert.equal(await voiceTest.start(id), true)
-    assert.equal(speech.run.pack, MULTILINGUAL_SPEECH_PACK)
-    assert.equal(speech.run.language, language)
-    speech.run.onReady()
-    speech.run.onText(nativeText, true)
-    assert.equal(voiceTest.active, false)
-    assert.equal(audio.inputOwner, null)
-  }
-  assert.deepEqual(events, [
-    ['voiceTest', { id: 1, ready: true }],
-    ['voiceTest', { id: 1, text: 'নিচে স্ক্রোল করুন', final: true }],
-    ['voiceTest', { id: 2, ready: true }],
-    ['voiceTest', { id: 2, text: 'नीचे स्क्रॉल करें', final: true }],
-  ])
-  assert.equal(planned, 0)
-  assert.equal(desktopInputs, 0)
 })
 
 test('offline deterministic Bengali and Hindi commands work locally while cancellations and open commands stay guarded', () => {

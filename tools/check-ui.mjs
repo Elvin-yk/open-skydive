@@ -99,7 +99,8 @@ try {
     })
     page.on('pageerror', (e) => failures.push(e.message))
     const $ = (selector) => page.locator(selector)
-    await page.goto(url + '?lang=' + lang)
+    // Open the downloaded file directly so a reload must use the saved language.
+    await page.goto(url.startsWith('file:') ? url : url + '?lang=' + lang)
     await page.waitForSelector('body[data-ready=yes]', { timeout: 5000 })
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     assert(await $('#launch').isHidden())

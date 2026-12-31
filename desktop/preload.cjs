@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('sky', {
   call: (op, value) => ipcRenderer.invoke('control', op, value),
-  audio: (samples, testId) => ipcRenderer.send('pcm', samples, testId),
+  audio: (samples) => ipcRenderer.send('pcm', samples),
   reply: (id, data) => ipcRenderer.send('reply', id, data),
   listen: (callback) => {
     const handler = (_, op, data) => callback(op, data)

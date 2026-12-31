@@ -78,7 +78,7 @@ description: "配置视觉模型与 Codex 推理强度，选择单双脑和审�
 
 Open Skydive 不包含统计埋点、崩溃上报或后台遥测。除非由用户或安装/运行该程序的人员明确请求，本程序不会向任何其他网络系统传输信息：
 
-- **离线练习、本地指令与本机语音/播报：** 安装包内置的 Sherpa-ONNX 中英语音识别（含后台预热与 12 秒短语自测）、可选本机 Whisper Base + Silero VAD 多语言离线解码、本地控件编号（**允许在本地读取控件（辅助功能）**）、本地 Tesseract OCR 与可选系统离线语音播报均在本机运行，不发起任何网络请求。
+- **离线练习、本地指令与本机语音/播报：** 麦克风音量检测、内置的 Sherpa-ONNX 中英语音识别与后台预热、可选本机 Whisper Base + Silero VAD 多语言离线解码、本地控件编号（**允许在本地读取控件（辅助功能）**）、本地 Tesseract OCR 与可选系统离线语音播报均在本机运行，不发起任何网络请求。
 - **可选组件下载与更新检查：** 按需下载可选 `838 MB` Qwen3-ASR 0.6B 或 `198 MB` 多语言 Whisper 语音包（或从源码下载 `134 MB` 语音包）、手动触发 **准备官方登录组件**（Codex CLI）或点击 **设置 → 检查更新**（含 **自动检查更新**）时，仅从 [GitHub Releases](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement)（或用户自行配置的 `SKYDIVE_GITHUB_MIRRORS` / `SKYDIVE_VOICE_URL` / `SKYDIVE_MULTILINGUAL_VOICE_URL` / `SKYDIVE_QWEN3_VOICE_URL` / `SKYDIVE_CODEX_DOWNLOAD_URL`）拉取公开归档/清单并校验固定 SHA-256。
 - **用户主动连接的模型、实时语音与后台检索服务：** 当您连接并启用远程模型、实时语音或实验性后台检索后，Open Skydive 仅将当前模式所需的输入（见下表）发送至您选定的服务端点，例如 [OpenAI](https://openai.com/policies/privacy-policy/)（API、Realtime 或 Codex CLI）、[DeepSeek](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html)、[Google Gemini](https://ai.google.dev/gemini-api/terms)、[Anthropic](https://www.anthropic.com/legal/privacy)、[OpenRouter](https://openrouter.ai/privacy)、阿里云百炼（Qwen Live）、NVIDIA NIM、双脑/MCP 模式下的托管 Valen-Decision 服务，或您自建的本地/自定义端点。在应用内填写的密钥默认仅驻留内存，除非您主动勾选操作系统加密保存。
 

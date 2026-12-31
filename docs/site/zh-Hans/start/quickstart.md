@@ -52,7 +52,9 @@ description: "一分钟离线体验 Open Skydive v0.6.7，使用悬浮胶囊与 
 
 **本地快捷指令**在本地模式或精确命令匹配下不请求外部模型：例如 `scroll down`、`a little more`（15 秒内续滚）、`new tab`、`find on page`、`next tab`、`mark 500,500` 等会直接在本地完成。打开 **本地文字定位**（OCR，需在 PATH 中安装 Tesseract；中文识别请安装简体中文语言包并设置 `SKYDIVE_OCR_LANG=eng+chi_sim`）后，显式带引号的标签指令（如 `circle "Save note"`）也可在本地定位并在移动指针后二次校验标签。
 
-**内置中英语音与可选语音包：** **v0.6.7** 发行版安装包已直接内置 `134 MB` Apache-2.0 [Sherpa ONNX 中英流式 Zipformer 语音包](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models)，断网即可使用（也支持通过 **导入离线归档** 验证并导入本地 `.tar.bz2`）。可按需选择麦克风输入设备并点 **开始检测** 检查 6 秒音量，再点 **开始测试** 读出提示短语查看本机转写（最多 12 秒，不上传音频也不执行指令）。另可在 **离线语音包** 中按需下载（支持断点续传）或导入 **高精度离线 · Qwen3-ASR 0.6B + VAD（838 MB · Apache-2.0）**（`auto`、`zh`、`en`、`hi`、`pl` 及拼音热词）或 **多语言离线 · Whisper Base + VAD（198 MB · MIT）**（`bn`、`hi`、`pl`、`pt`、`auto`），两者均采用基于 VAD 分段的离线解码（`streaming: false`）。只想打字可跳过语音设置。
+**内置中英语音与可选语音包：** **v0.6.7** 发行版安装包已直接内置 `134 MB` Apache-2.0 [Sherpa ONNX 中英流式 Zipformer 语音包](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models)，断网即可使用（也支持通过 **导入离线归档** 验证并导入本地 `.tar.bz2`）。另可在 **离线语音包** 中按需下载（支持断点续传）或导入 **高精度离线 · Qwen3-ASR 0.6B + VAD（838 MB · Apache-2.0）**（`auto`、`zh`、`en`、`hi`、`pl` 及拼音热词）或 **多语言离线 · Whisper Base + VAD（198 MB · MIT）**（`bn`、`hi`、`pl`、`pt`、`auto`），两者均采用基于 VAD 分段的离线解码（`streaming: false`）。只想打字可跳过语音设置。
+
+在 v0.7.0 的设置向导中点击 **测试麦克风**，说几句话，观察音量条是否变化。5 秒后，应用会提示是否检测到声音。
 
 - **语音预热：** 安装语音包后，**语音与操作选项 → 待命时预热本地语音** 会在后台预加载识别模型而不打开麦克风（可在此关闭，或启动时设置 `SKYDIVE_SPEECH_WARMUP=0`）。
 - **本机离线语音播报（默认关闭）：** 在 **语音与操作选项** 开启后，会简短播报任务完成、中断和确认请求。外放模式下播报期间暂停收音；戴耳机时可开启 **耳机模式（允许开口打断播报）**，按 **Esc** 或点 **停止播报** 也可立即静音。
