@@ -5,7 +5,7 @@ description: "从源码配置独立 MCP 服务，检查截屏权限，使用裁�
 
 # 接入 Coding Agent（MCP）
 
-**v0.7.0 只提供源码中的独立 MCP 服务。** 安装包和从源码启动的桌面应用（`npm start`）都已移除桌面桥。v0.6.5 至 v0.6.7 的 `--skydive-mcp` 启动参数、`/mcp` 客户端注册和设置中的自动发现开关在 v0.7.0 均不可用。打开桌面应用也不会启动 MCP 服务。
+**从源码运行独立 MCP 服务。** 当前桌面应用没有内置 MCP 桥。
 
 **独立服务可能截取整个屏幕。** 桌面应用的选区和隐私设置无法限制独立服务。只想分享局部时，请先裁剪图片，通过 `image_path` 指定本地文件，或用 `image_url` 传入 Base64 图片数据（data URL）。调用 `skydive_observe` 时，客户端会收到这张图片和可选的本机 OCR 结果。
 
@@ -117,6 +117,4 @@ opencode mcp add open-skydive -- node /path/to/open-skydive/desktop/mcp.mjs
 | `VALEN_API_KEY` | *（无）* | 使用需要鉴权的 Valen 端点时的 Bearer Token。 |
 | `SKYDIVE_OCR_LANG` | `eng` | 默认 Tesseract OCR 语言代码（如 `eng+chi_sim`）。 |
 | `SKYDIVE_MCP_BRIDGE_ONLY` | *（未设置）* | 设为 `1` 可禁止独立截屏。此设置不会启动桌面桥。 |
-| `SKYDIVE_MCP_PORT`、`SKYDIVE_MCP_TOKEN` | *（未设置）* | 仅供独立服务连接另行运行的兼容本地桥（`127.0.0.1`）。设置这两个变量无法在 v0.7.0 桌面应用中启用桥接。 |
-
-参考源码文档：[`docs/mcp.md`](https://github.com/Valen-Team/open-skydive/blob/main/docs/mcp.md) · [`skills/open-skydive/SKILL.md`](https://github.com/Valen-Team/open-skydive/blob/main/skills/open-skydive/SKILL.md)。
+| `SKYDIVE_MCP_PORT`、`SKYDIVE_MCP_TOKEN` | *（未设置）* | 仅供独立服务连接另行运行的兼容本地桥（`127.0.0.1`）。设置这两个变量无法在桌面应用中启用桥接。 |

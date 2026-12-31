@@ -5,7 +5,7 @@ description: "Set up the standalone MCP server from source, check capture permis
 
 # Use Open Skydive from coding agents (MCP)
 
-**In v0.7.0, run the standalone MCP server from source.** The desktop bridge was removed from both the installer and the desktop app launched with `npm start`. The `--skydive-mcp` launcher, `/mcp` client registration and auto-discovery switch in Settings were available in v0.6.5–v0.6.7. Opening the v0.7.0 app does not start an MCP server.
+**Run standalone MCP from a source checkout.** The desktop app has no built-in MCP bridge.
 
 **Standalone tools can capture the entire screen.** The desktop app's selection and privacy settings do not limit this capture. To share only a region, crop the image first and supply a local file via `image_path` or a base64 data URL via `image_url`. The MCP client receives the image and any requested local OCR results from `skydive_observe`.
 
@@ -117,6 +117,4 @@ After either setup method, verify the connection from the same project with `ope
 | `VALEN_API_KEY` | *(none)* | Optional Bearer token when using a keyed Valen endpoint. |
 | `SKYDIVE_OCR_LANG` | `eng` | Default Tesseract language code (for example `eng+chi_sim`). |
 | `SKYDIVE_MCP_BRIDGE_ONLY` | *(unset)* | Set to `1` to block standalone capture. This does not start a bridge. |
-| `SKYDIVE_MCP_PORT`, `SKYDIVE_MCP_TOKEN` | *(unset)* | Used by the CLI only to connect to a separately running compatible loopback bridge (`127.0.0.1`). Setting these variables cannot enable a bridge in the v0.7.0 app. |
-
-Source: [`docs/mcp.md`](https://github.com/Valen-Team/open-skydive/blob/main/docs/mcp.md) · [`skills/open-skydive/SKILL.md`](https://github.com/Valen-Team/open-skydive/blob/main/skills/open-skydive/SKILL.md).
+| `SKYDIVE_MCP_PORT`, `SKYDIVE_MCP_TOKEN` | *(unset)* | Used by the CLI only to connect to a separately running compatible loopback bridge (`127.0.0.1`). Setting these variables cannot enable a bridge in the desktop app. |

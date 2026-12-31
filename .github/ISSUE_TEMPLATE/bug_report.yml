@@ -17,7 +17,7 @@ body:
     id: environment
     attributes:
       label: Version and environment / 版本与环境
-      description: Include the app version or commit, OS or browser and where this happened, such as the practice canvas or real desktop. / 请注明版本或提交、系统或浏览器及使用场景，如练习画布或真实桌面。
+      description: Include the app version or commit, OS or browser and where this happened, such as the browser preview or real desktop. / 请注明版本或提交、系统或浏览器及使用场景，如浏览器预览或真实桌面。
       placeholder: "v0.7.0 · Windows 11 · desktop / 真实桌面"
     validations:
       required: true

@@ -17,8 +17,8 @@ Closes #<!-- issue number / 编号 -->
 
 ## Verification / 验证
 
-<!-- For fixes, include reproduction steps and results before and after. List commands, test results and untested platforms or devices. Mention whether you used the practice canvas or real desktop, if relevant.
-修复故障时请提供复现步骤和修复前后结果。请列出命令、测试结果及未覆盖的平台或设备，适用时注明使用了练习画布还是真实桌面。 -->
+<!-- For fixes, include reproduction steps and results before and after. List commands, test results and untested platforms or devices. For user-visible changes, link the updated English and Chinese guides and name the build you tried.
+修复故障时请提供复现步骤和修复前后结果。请列出命令、测试结果及未覆盖的平台或设备，用户可见的改动请附中英文指南链接及验证过的版本。 -->
 
 ## Permissions and privacy, if relevant / 权限与隐私（如适用）
 
@@ -30,5 +30,4 @@ Closes #<!-- issue number / 编号 -->
 - [ ] I understand the whole change and have verified it, including any generated code / 我理解并验证了全部改动，包括生成的代码
 - [ ] I have at most two PRs awaiting review including this one, or maintainer approval for more / 含本 PR 在内，待审 PR 不超过两个，或已获维护者同意
 - [ ] Relevant tests pass locally / 本地已通过相关测试
-- [ ] English and Chinese docs updated if user-visible behavior changed / 如涉及用户可见变更，已同步更新中英文文档
 - [ ] No credentials, private data, or unintended files included / 未包含凭据、隐私数据或无关文件
