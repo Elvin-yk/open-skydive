@@ -2460,7 +2460,7 @@ if (native) {
       caps =
         op !== 'saveConnection'
           ? await call(op)
-          : await call('saveConnection', { ...draft(), persist: $('persist').checked })
+          : await call('saveConnection', { ...draft(), persist: !$('persistRow').hidden && $('persist').checked })
       syncSavedConnectionMeta(caps)
       $('providerForm').reset()
       $('provider').onchange()

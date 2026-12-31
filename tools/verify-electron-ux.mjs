@@ -253,7 +253,9 @@ export async function assertWizardStepGeometry(page, label, baseline = null) {
       `[${label}] row ${row.sel} vertical center misalignment: delta=${row.delta.toFixed(2)}px (${JSON.stringify(row.items)})`,
     )
     if (row.sel === '.connFooterBar' && row.items.length >= 2) {
-      assert.ok(
+      // The Remember checkbox is hidden without secure storage, which leaves only the right-aligned buttons.
+      const remember = row.items.find((item) => /rememberRow$/i.test(item.id))
+      if (remember) assert.ok(
         row.firstLeft < m.cardCenter,
         `[${label}] .connFooterBar left control not on left side: ${row.firstLeft} >= ${m.cardCenter}`,
       )
