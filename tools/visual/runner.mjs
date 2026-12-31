@@ -23,6 +23,12 @@ function actionProgressed(before, after, batch) {
   return pts.some((a) => changed(before, after, boxAround(a.x, a.y, rx, ry)) >= 0.003)
 }
 
+// The public test page still sends some runs to the arena's original hostname.
+const arenaPaths = new Map([
+  ['https://arena.realtimeagents.org', /^\/run\/[0-9a-f]{16}\/?$/],
+  ['https://arena.3-139-227-116.sslip.io', /^\/arena\/run\/[0-9a-f]{16}\/?$/],
+])
+
 export async function runVisualTask({
   page,
   goal,
@@ -32,11 +38,15 @@ export async function runVisualTask({
   signal,
   controls,
   synchronize,
+  arena = false,
   log = () => {},
 }) {
   const url = page.url(),
     initial = new URL(url)
-  if (initial.protocol !== 'http:' || initial.hostname !== '127.0.0.1' || initial.username || initial.password)
+  if (arena) {
+    if (initial.username || initial.password || initial.search || !arenaPaths.get(initial.origin)?.test(initial.pathname))
+      throw Error('Expected a Realtime-Bench run tab')
+  } else if (initial.protocol !== 'http:' || initial.hostname !== '127.0.0.1' || initial.username || initial.password)
     throw Error('Expected a local simulator')
   const rect = { x: 0, y: 0, ...page.viewportSize() }
   if (!rect.width || !rect.height) throw Error('Expected a fixed viewport')
@@ -53,7 +63,11 @@ export async function runVisualTask({
   const abort = () => {
     navigated = true
   }
-  page.on('framenavigated', abort)
+  // The arena loads each task inside a frame. The parent run must never change.
+  const onNavigation = (frame) => {
+    if (!arena || frame === page.mainFrame()) abort()
+  }
+  page.on('framenavigated', onNavigation)
   page.on('popup', abort)
   const dismiss = (dialog) => {
     abort()
@@ -435,7 +449,7 @@ export async function runVisualTask({
     if (signal.aborted) return end('idle', 'Stopped by controller')
     return end('error', error.message)
   } finally {
-    page.off('framenavigated', abort)
+    page.off('framenavigated', onNavigation)
     page.off('popup', abort)
     page.off('dialog', dismiss)
   }
