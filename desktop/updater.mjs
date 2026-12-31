@@ -24,9 +24,9 @@ import { basename, dirname, join } from 'node:path'
 
 const DEB_HELPER = '/usr/lib/open-skydive/install-update'
 const PKEXEC = '/usr/bin/pkexec'
-const DEFAULT_REPO = 'Valen-Team/valen-skydive'
+const DEFAULT_REPO = 'Valen-Team/Valen-Skydive'
 const DEFAULT_BASE_URL = `https://github.com/${DEFAULT_REPO}/releases`
-const LEGACY_BASE_PREFIX = 'https://github.com/Valen-Team/open-skydive/releases/'
+const LEGACY_BASE_PREFIX = 'https://github.com/valen-team/open-skydive/releases/'
 const VERSION_RE = /^\d+\.\d+\.\d+$/
 const DIGEST_RE = /^[0-9a-f]{64}$/
 const MAX_REDIRECTS = 5
@@ -800,9 +800,11 @@ export function createUpdater({
   }
 
   function trustedPrefix(source, href) {
+    const lower = href.toLowerCase()
+    const baseLower = source.basePrefix.toLowerCase()
     return (
-      href.startsWith(source.basePrefix) ||
-      (source.basePrefix === `${DEFAULT_BASE_URL}/` && href.startsWith(LEGACY_BASE_PREFIX))
+      lower.startsWith(baseLower) ||
+      (baseLower === `${DEFAULT_BASE_URL.toLowerCase()}/` && lower.startsWith(LEGACY_BASE_PREFIX))
     )
   }
 
