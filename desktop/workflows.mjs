@@ -78,14 +78,14 @@ export function createWorkflowStore({
   }
   const filePath = join(directory, fileName)
 
-  function readStore(strict = false) {
+  function readState(strict = false) {
     const dirProbe = lstatSync(directory, { throwIfNoEntry: false })
-    if (!dirProbe) return { version: WORKFLOW_SCHEMA_VERSION, workflows: [] }
+    if (!dirProbe) return { version: WORKFLOW_SCHEMA_VERSION, entries: [] }
     if (dirProbe.isSymbolicLink() || !dirProbe.isDirectory()) {
       throw Error('工作流存储目录无效（已拒绝符号链接）')
     }
     const probe = lstatSync(filePath, { throwIfNoEntry: false })
-    if (!probe) return { version: WORKFLOW_SCHEMA_VERSION, workflows: [] }
+    if (!probe) return { version: WORKFLOW_SCHEMA_VERSION, entries: [] }
     if (probe.isSymbolicLink() || !probe.isFile()) {
       throw Error('工作流文件必须是普通文件（已拒绝符号链接）')
     }
@@ -127,13 +127,71 @@ export function createWorkflowStore({
       throw Error('工作流文件 JSON 已损坏')
     }
     assertSafeObjectTree(parsed)
-    if (strict && !Array.isArray(parsed?.workflows)) throw Error('WORKFLOW_IMPORT_STALE')
-    return validateWorkflowStore(parsed)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw Error('工作流存储文件格式无效')
+    }
+    if (parsed.version != null && parsed.version !== WORKFLOW_SCHEMA_VERSION) {
+      throw Error('不支持的工作流存储版本')
+    }
+    if (strict && !Array.isArray(parsed.workflows)) throw Error('WORKFLOW_IMPORT_STALE')
+    if (parsed.workflows !== undefined && !Array.isArray(parsed.workflows)) {
+      throw Error('工作流存储文件格式无效')
+    }
+    const list = Array.isArray(parsed.workflows) ? parsed.workflows : []
+    if (list.length > MAX_WORKFLOWS) {
+      throw Error(`工作流数量不能超过 ${MAX_WORKFLOWS} 条`)
+    }
+    const seenIds = new Set()
+    const entries = []
+    for (const item of list) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        throw Error('工作流存储文件包含无效条目')
+      }
+      const id = typeof item.id === 'string' ? item.id.trim() : ''
+      if (!id) throw Error('工作流存储文件包含无效条目')
+      if (seenIds.has(id)) throw Error(`存在重复的工作流 id：${id}`)
+      seenIds.add(id)
+      // Validate the whole workflow first. Only structurally valid entries
+      // rejected solely by the newly added sensitive labels are kept as blocked
+      // legacy records; structural errors and legacy-blocked labels still fail.
+      const sensitive = []
+      const workflow = validateWorkflow(item, {
+        generateId: false,
+        onSensitive: (finding) => sensitive.push(finding),
+      })
+      const legacy = sensitive.find((finding) => finding.legacy)
+      if (legacy) throw Error(legacy.message)
+      if (sensitive.length) entries.push({ id, blocked: item })
+      else entries.push({ id: workflow.id, workflow })
+    }
+    return { version: WORKFLOW_SCHEMA_VERSION, entries }
   }
 
-  function writeStore(nextStore) {
-    const validated = validateWorkflowStore(nextStore)
-    const serialized = JSON.stringify(validated, null, 2) + '\n'
+  function publicStore(state) {
+    return {
+      version: WORKFLOW_SCHEMA_VERSION,
+      workflows: state.entries.filter((entry) => entry.workflow).map((entry) => entry.workflow),
+    }
+  }
+
+  function readStore(strict = false) {
+    return publicStore(readState(strict))
+  }
+
+  function writeState(state) {
+    const valid = state.entries.filter((entry) => entry.workflow).map((entry) => entry.workflow)
+    validateWorkflowStore({ version: WORKFLOW_SCHEMA_VERSION, workflows: valid })
+    if (state.entries.length > MAX_WORKFLOWS) {
+      throw Error(`工作流数量不能超过 ${MAX_WORKFLOWS} 条`)
+    }
+    const serialized = JSON.stringify(
+      {
+        version: WORKFLOW_SCHEMA_VERSION,
+        workflows: state.entries.map((entry) => entry.workflow || entry.blocked),
+      },
+      null,
+      2,
+    ) + '\n'
     assertNoSensitivePayload(serialized)
     if (Buffer.byteLength(serialized, 'utf8') > MAX_STORE_BYTES) {
       throw Error('工作流集合超出存储大小上限')
@@ -165,7 +223,7 @@ export function createWorkflowStore({
         renameSync(temp, filePath)
         assertRegularPrivateFile(filePath, { platform, getuid, windowsAcl })
       }
-      return validated
+      return publicStore(state)
     } catch (err) {
       try {
         unlinkSync(temp)
@@ -183,13 +241,14 @@ export function createWorkflowStore({
   }
 
   function save(draft) {
-    const store = readStore()
+    const state = readState()
+    const entries = state.entries.slice()
     const nowIso = new Date().toISOString()
     const existingIndex =
       typeof draft?.id === 'string' && draft.id.trim()
-        ? store.workflows.findIndex((w) => w.id === draft.id.trim())
+        ? entries.findIndex((entry) => entry.id === draft.id.trim())
         : -1
-    const existing = existingIndex >= 0 ? store.workflows[existingIndex] : null
+    const existing = existingIndex >= 0 ? entries[existingIndex].workflow || entries[existingIndex].blocked : null
     const workflow = validateWorkflow(
       {
         ...draft,
@@ -198,25 +257,27 @@ export function createWorkflowStore({
       },
       { generateId: true },
     )
-    const next = store.workflows.slice()
     if (existingIndex >= 0) {
-      next[existingIndex] = workflow
+      entries[existingIndex] = { id: workflow.id, workflow }
     } else {
-      if (next.length >= MAX_WORKFLOWS) {
+      if (entries.length >= MAX_WORKFLOWS) {
         throw Error(`最多保存 ${MAX_WORKFLOWS} 条工作流`)
       }
-      next.unshift(workflow)
+      entries.unshift({ id: workflow.id, workflow })
     }
-    writeStore({ version: WORKFLOW_SCHEMA_VERSION, workflows: next })
+    writeState({ version: WORKFLOW_SCHEMA_VERSION, entries })
     return workflow
   }
 
   function remove(id) {
-    const store = readStore()
-    const next = store.workflows.filter((w) => w.id !== id)
-    if (next.length === store.workflows.length) return { removed: false, workflows: next }
-    writeStore({ version: WORKFLOW_SCHEMA_VERSION, workflows: next })
-    return { removed: true, workflows: next }
+    const state = readState()
+    const entries = state.entries.filter((entry) => entry.id !== id)
+    if (entries.length === state.entries.length) {
+      return { removed: false, workflows: publicStore(state).workflows }
+    }
+    const next = { version: WORKFLOW_SCHEMA_VERSION, entries }
+    writeState(next)
+    return { removed: true, workflows: publicStore(next).workflows }
   }
 
   return {

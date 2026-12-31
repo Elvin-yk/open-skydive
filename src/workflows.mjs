@@ -2,7 +2,7 @@
 // redaction/schema validation, trigger parsing, and semantic control matching.
 import { action, keys, pointInRawRect, rectIntersectsRawRect } from './actions.mjs'
 import { withdrawn } from './local.mjs'
-import { isSensitiveLabel, isSensitiveRole, looksLikeSecretText } from './safety-floor.mjs'
+import { isLegacySensitiveLabel, isSensitiveLabel, isSensitiveRole, looksLikeSecretText } from './safety-floor.mjs'
 
 export const WORKFLOW_SCHEMA_VERSION = 1
 export const MAX_WORKFLOWS = 100
@@ -199,13 +199,23 @@ function cleanStepText(value, maxLen, fieldLabel, { multiline = false, required 
   return normalized
 }
 
-function validateParamName(raw) {
+function reportSensitive(message, legacy, onSensitive) {
+  if (typeof onSensitive === 'function') {
+    onSensitive({ message, legacy: Boolean(legacy) })
+    return
+  }
+  throw Error(message)
+}
+
+function validateParamName(raw, onSensitive) {
   const name = cleanSingleLine(raw, MAX_PARAM_NAME_LEN, '参数名', { required: true, checkSecret: true })
   if (FORBIDDEN_OBJECT_KEYS.has(name)) throw Error('参数名不能为保留关键字')
   if (!/^[\p{L}\p{N}_\u4e00-\u9fff][\p{L}\p{N}_ \-\u4e00-\u9fff]{0,47}$/u.test(name)) {
     throw Error(`参数名无效：${name}`)
   }
-  if (isSensitiveLabel(name)) throw Error(`参数名涉及敏感凭据字段（${name}），已拒绝保存`)
+  if (isSensitiveLabel(name)) {
+    reportSensitive(`参数名涉及敏感凭据字段（${name}），已拒绝保存`, isLegacySensitiveLabel(name), onSensitive)
+  }
   return name
 }
 
@@ -263,7 +273,7 @@ export function makeWorkflowId(seed = '') {
   return `${slug ? slug + '-' : 'wf-'}${ts}-${rand}`.slice(0, 64)
 }
 
-function validateStep(raw, index) {
+function validateStep(raw, index, onSensitive) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw Error(`第 ${index + 1} 步格式无效`)
   }
@@ -283,8 +293,13 @@ function validateStep(raw, index) {
   const expectedEffect = cleanSingleLine(raw.expectedEffect, MAX_FIELD_LEN, `第 ${index + 1} 步预期效果`)
   const note = cleanSingleLine(raw.note, 200, `第 ${index + 1} 步备注`)
 
-  if (isSensitiveRole(role) || isSensitiveLabel(target) || isSensitiveLabel(context) || isSensitiveLabel(note)) {
-    throw Error(`第 ${index + 1} 步涉及密码或敏感控件，禁止保存到工作流`)
+  const labeledSensitive = [target, context, note].filter((text) => isSensitiveLabel(text))
+  if (isSensitiveRole(role) || labeledSensitive.length) {
+    reportSensitive(
+      `第 ${index + 1} 步涉及密码或敏感控件，禁止保存到工作流`,
+      isSensitiveRole(role) || labeledSensitive.some(isLegacySensitiveLabel),
+      onSensitive,
+    )
   }
 
   const relativePos = normalizeRelativePoint(raw.relativePos, `第 ${index + 1} 步相对位置`)
@@ -393,14 +408,20 @@ function validateStep(raw, index) {
       multiline: true,
       required: true,
     })
-    if (isSensitiveLabel(recipient)) throw Error(`第 ${index + 1} 步包含敏感字段，已拒绝保存`)
+    if (isSensitiveLabel(recipient)) {
+      reportSensitive(
+        `第 ${index + 1} 步包含敏感字段，已拒绝保存`,
+        isLegacySensitiveLabel(recipient),
+        onSensitive,
+      )
+    }
     step.messageReview = { recipient, text }
   }
 
   return step
 }
 
-export function validateWorkflow(raw, { generateId = true } = {}) {
+export function validateWorkflow(raw, { generateId = true, onSensitive = null } = {}) {
   assertSafeObjectTree(raw)
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw Error('工作流必须是 JSON 对象')
@@ -424,7 +445,7 @@ export function validateWorkflow(raw, { generateId = true } = {}) {
   if (raw.steps.length > MAX_WORKFLOW_STEPS) {
     throw Error(`工作流步骤不能超过 ${MAX_WORKFLOW_STEPS} 步`)
   }
-  const steps = raw.steps.map((s, i) => validateStep(s, i))
+  const steps = raw.steps.map((s, i) => validateStep(s, i, onSensitive))
 
   const rawParams = Array.isArray(raw.params) ? raw.params : []
   if (rawParams.length > MAX_WORKFLOW_PARAMS) {
@@ -433,7 +454,7 @@ export function validateWorkflow(raw, { generateId = true } = {}) {
   const paramMap = new Map()
   for (const p of rawParams) {
     if (!p || typeof p !== 'object' || Array.isArray(p)) throw Error('参数定义格式无效')
-    const pName = validateParamName(p.name)
+    const pName = validateParamName(p.name, onSensitive)
     const label = cleanSingleLine(p.label, 80, `参数 ${pName} 标签`) || pName
     const defaultValue = cleanStepText(p.defaultValue ?? '', MAX_PARAM_VALUE_LEN, `参数 ${pName} 默认值`)
     paramMap.set(pName, {
@@ -445,7 +466,7 @@ export function validateWorkflow(raw, { generateId = true } = {}) {
   }
   // Ensure every {{placeholder}} referenced by steps is registered in params.
   for (const placeholder of extractPlaceholders({ steps })) {
-    const validName = validateParamName(placeholder)
+    const validName = validateParamName(placeholder, onSensitive)
     if (!paramMap.has(validName)) {
       if (paramMap.size >= MAX_WORKFLOW_PARAMS) {
         throw Error(`工作流参数不能超过 ${MAX_WORKFLOW_PARAMS} 个`)

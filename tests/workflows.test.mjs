@@ -280,6 +280,9 @@ test('workflow schema enforces strict validation, rejects prototype pollution, o
     { name: 'bad-raw-b64', steps: [{ name: 'type', text: 'A'.repeat(140) + '==' }] },
     { name: 'bad-pw-target', steps: [{ name: 'click', target: 'Password', role: 'textbox', relativePos: { x: 100, y: 100 } }] },
     { name: 'bad-pw-role', steps: [{ name: 'click', target: 'Field', role: 'AXSecureTextField', relativePos: { x: 100, y: 100 } }] },
+    { name: 'bad-pt-pw-target', steps: [{ name: 'click', target: 'Senha', role: 'textbox', relativePos: { x: 100, y: 100 } }] },
+    { name: 'bad-es-pw-target', steps: [{ name: 'click', target: 'Contraseña', role: 'textbox', relativePos: { x: 100, y: 100 } }] },
+    { name: 'bad-pt-api-target', steps: [{ name: 'click', target: 'Chave de API', role: 'textbox', relativePos: { x: 100, y: 100 } }] },
     { name: 'bad-raw-frame', steps: [{ name: 'wait', ms: 100, frame: 'raw' }] },
     {
       name: 'bad-default',
@@ -289,6 +292,152 @@ test('workflow schema enforces strict validation, rejects prototype pollution, o
   ]
   for (const bad of forbiddenPayloads) {
     assert.throws(() => validateWorkflow(bad), /敏感|凭据|密码|禁止落盘/, bad.name)
+  }
+})
+
+test('workflow store preserves a mixed legacy store without silently dropping newly sensitive workflows', () => {
+  const dir = makeTempDir()
+  const writeMode = process.platform === 'win32' ? undefined : 0o600
+  try {
+    const now = '2026-01-01T00:00:00.000Z'
+    const notes = {
+      version: 1,
+      id: 'notes-valid',
+      name: 'Open Notes',
+      scope: 'desktop',
+      params: [],
+      steps: [{ name: 'click', target: 'Notes', context: 'PR12 code review', role: 'button', relativePos: { x: 500, y: 500 } }],
+      createdAt: now,
+      updatedAt: now,
+    }
+    const legacySensitive = {
+      version: 1,
+      id: 'senha-legacy',
+      name: 'Fill legacy password',
+      scope: 'desktop',
+      params: [],
+      steps: [{ name: 'click', target: 'Senha', role: 'textbox', relativePos: { x: 400, y: 400 } }],
+      createdAt: now,
+      updatedAt: now,
+    }
+    const file = join(dir, 'workflows.json')
+    writeFileSync(file, JSON.stringify({ version: 1, workflows: [notes, legacySensitive] }, null, 2) + '\n', {
+      mode: writeMode,
+    })
+    const store = createWorkflowStore({ directory: dir })
+    assert.deepEqual(store.list().map((w) => w.id), ['notes-valid'])
+    assert.equal(store.get('notes-valid').name, 'Open Notes')
+    assert.equal(store.get('senha-legacy'), null)
+    assert.throws(() => createWorkflowRunner({ session: {}, store }).trigger('senha-legacy'), /未找到/)
+    assert.equal(
+      store.save({ name: 'Wait', steps: [{ name: 'wait', ms: 100 }] }).name,
+      'Wait',
+    )
+    assert.deepEqual(store.list().map((w) => w.id).sort(), ['notes-valid', store.list().find((w) => w.name === 'Wait').id].sort())
+    const preserved = JSON.parse(readFileSync(file, 'utf8')).workflows.find((w) => w.id === 'senha-legacy')
+    assert.deepEqual(preserved.steps[0].target, 'Senha')
+    assert.equal(store.remove('senha-legacy').removed, true)
+    const afterRemove = JSON.parse(readFileSync(file, 'utf8')).workflows
+    assert.equal(afterRemove.some((w) => w.id === 'senha-legacy'), false)
+    assert.equal(afterRemove.some((w) => w.id === 'notes-valid'), true)
+    assert.throws(
+      () => store.save({ name: 'New sensitive', steps: [{ name: 'click', target: 'Contraseña', relativePos: { x: 500, y: 500 } }] }),
+      /敏感|密码/,
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('workflow store rejects a legacy label that main already blocked instead of treating it as migrated', () => {
+  const dir = makeTempDir()
+  const writeMode = process.platform === 'win32' ? undefined : 0o600
+  try {
+    const now = '2026-01-01T00:00:00.000Z'
+    const file = join(dir, 'workflows.json')
+    const oldSensitive = {
+      version: 1,
+      id: 'old-password',
+      name: 'Old password field',
+      scope: 'desktop',
+      params: [],
+      steps: [{ name: 'click', target: 'Password', role: 'textbox', relativePos: { x: 500, y: 500 } }],
+      createdAt: now,
+      updatedAt: now,
+    }
+    writeFileSync(file, JSON.stringify({ version: 1, workflows: [oldSensitive] }, null, 2) + '\n', {
+      mode: writeMode,
+    })
+    assert.throws(() => createWorkflowStore({ directory: dir }).list(), /密码|敏感/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('workflow store rejects structural errors that follow a newly sensitive legacy step', () => {
+  const dir = makeTempDir()
+  const writeMode = process.platform === 'win32' ? undefined : 0o600
+  try {
+    const now = '2026-01-01T00:00:00.000Z'
+    const file = join(dir, 'workflows.json')
+    const malformedAfterNewSensitive = {
+      version: 1,
+      id: 'broken-after-senha',
+      name: 'Broken legacy',
+      scope: 'desktop',
+      params: [],
+      steps: [
+        { name: 'click', target: 'Senha', role: 'textbox', relativePos: { x: 500, y: 500 } },
+        { name: 'not-an-action' },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    }
+    writeFileSync(file, JSON.stringify({ version: 1, workflows: [malformedAfterNewSensitive] }, null, 2) + '\n', {
+      mode: writeMode,
+    })
+    const before = readFileSync(file, 'utf8')
+    const store = createWorkflowStore({ directory: dir })
+    assert.throws(() => store.list(), /动作类型不受支持/)
+    assert.throws(
+      () => store.save({ name: 'Other', steps: [{ name: 'wait', ms: 100 }] }),
+      /动作类型不受支持/,
+    )
+    assert.equal(readFileSync(file, 'utf8'), before)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('workflow store still rejects malformed files and malformed entries', () => {
+  const dir = makeTempDir()
+  const writeMode = process.platform === 'win32' ? undefined : 0o600
+  try {
+    const file = join(dir, 'workflows.json')
+    writeFileSync(file, '{broken', { mode: writeMode })
+    assert.throws(() => createWorkflowStore({ directory: dir }).list(), /JSON 已损坏/)
+    writeFileSync(
+      file,
+      JSON.stringify({ version: 1, workflows: [{ id: 'bad', name: 'Bad', steps: 'not-an-array' }] }),
+      { mode: writeMode },
+    )
+    assert.throws(() => createWorkflowStore({ directory: dir }).list(), /工作流步骤|至少需要包含/)
+    writeFileSync(
+      file,
+      JSON.stringify({ version: 1, workflows: [{ id: 'dup', name: 'One', steps: [{ name: 'wait', ms: 100 }] }, { id: 'dup', name: 'Two', steps: [{ name: 'wait', ms: 100 }] }] }),
+      { mode: writeMode },
+    )
+    assert.throws(() => createWorkflowStore({ directory: dir }).list(), /重复|id/)
+    writeFileSync(file, JSON.stringify({ version: 1, workflows: 'not-an-array' }), { mode: writeMode })
+    assert.throws(() => createWorkflowStore({ directory: dir }).list(), /格式无效/)
+    writeFileSync(
+      file,
+      JSON.stringify({ version: 1, workflows: [{ id: 'raw', name: 'Raw', steps: [{ name: 'wait', ms: 100, password: 'x' }] }] }),
+      { mode: writeMode },
+    )
+    assert.throws(() => createWorkflowStore({ directory: dir }).list(), /禁止落盘|敏感/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
 })
 
