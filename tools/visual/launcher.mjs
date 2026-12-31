@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
-import { loadConfig, selectModel } from '../../desktop/config.mjs'
+import { loadConfig } from '../../desktop/config.mjs'
+import { GEMINI_ORIGIN } from '../../desktop/gemini-vision.mjs'
 import { runVisualTask } from './runner.mjs'
 
 const viewport = { width: 1440, height: 900 }
@@ -15,11 +16,30 @@ export function gameControls(goal) {
   return new Set(keys.split(', ').map((key) => key.replace(/^(Left|Right|Up|Down) arrow$/, 'Arrow$1')))
 }
 
+export function launcherConfig(profile) {
+  const command = [process.execPath, fileURLToPath(import.meta.url), 'agent', profile, '{prompt_file}']
+  return `command = ${JSON.stringify(command)}
+trajectory = true
+
+[usage_proxy]
+SKYDIVE_GEMINI_PROXY = "${GEMINI_ORIGIN}"
+`
+}
+
+// The launcher includes the proxy name in the path. Keep it when appending the API route.
+export function geminiTransport(proxy) {
+  if (!/^http:\/\/127\.0\.0\.1:\d+\/SKYDIVE_GEMINI_PROXY$/.test(proxy))
+    throw Error('Start the agent through the Realtime-Bench launcher with usage_proxy enabled')
+  return (url, init) => {
+    const { pathname, search } = new URL(url)
+    return fetch(proxy + pathname + search, init)
+  }
+}
+
 // Each official launcher process attaches to this isolated Chrome instance.
 export async function openArena(task, { headless = false, args = [] } = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'valen-arena-'))
   const file = join(profile, 'agent.toml')
-  const command = [process.execPath, fileURLToPath(import.meta.url), 'agent', profile, '{prompt_file}']
   const cleanup = () => rmSync(profile, { recursive: true, force: true, maxRetries: 3 })
   let context
   try {
@@ -31,14 +51,10 @@ export async function openArena(task, { headless = false, args = [] } = {}) {
       acceptDownloads: false,
     })
     const page = context.pages()[0]
-    const url = new URL('https://realtimeagents.org/test/')
+    const url = new URL('https://realtimeagents.org/test/web/')
     if (task) url.searchParams.set('task', task)
     await page.goto(url.href, { waitUntil: 'domcontentloaded' })
-    writeFileSync(
-      file,
-      'command = ' + JSON.stringify(command) + '\nusage_file = "{run_dir}/output.log"\ntrajectory = "local"\n',
-      { mode: 0o600 },
-    )
+    writeFileSync(file, launcherConfig(profile), { mode: 0o600 })
     context.once('close', cleanup)
     return { page, file, context }
   } catch (error) {
@@ -50,7 +66,7 @@ export async function openArena(task, { headless = false, args = [] } = {}) {
 
 async function agent(profile, promptFile) {
   const config = loadConfig(new URL('../../.env', import.meta.url))
-  const { model } = selectModel(config, 'gemini')
+  const send = geminiTransport(process.env.SKYDIVE_GEMINI_PROXY)
   const goal = readFileSync(promptFile, 'utf8')
   const [port, path] = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split(/\r?\n/)
   const stop = new AbortController()
@@ -69,14 +85,7 @@ async function agent(profile, promptFile) {
       signal: stop.signal,
       arena: true,
       controls: gameControls(goal),
-      async send(url, init) {
-        const response = await fetch(url, init)
-        if (response.ok) {
-          const { usageMetadata } = await response.clone().json()
-          if (usageMetadata) console.log(JSON.stringify({ model, usageMetadata }))
-        }
-        return response
-      },
+      send,
       log(event, details) {
         if (event === 'input') console.log('Input', details.id, details.action.name)
         if (event === 'watch') console.log('Wait', details.reason, details.elapsedMs)
@@ -94,6 +103,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (action === 'agent') await agent(arg, file)
   else if (action === 'open') {
     const arena = await openArena(arg)
+    console.log('The launcher uploads model requests, responses and screenshots to Realtime-Bench after each task.')
     console.log(
       'Keep this Chrome window open. In the official launcher command use --agent',
       JSON.stringify(arena.file),

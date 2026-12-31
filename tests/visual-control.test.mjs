@@ -6,7 +6,7 @@ import { decodePlan, extractJsonObject, InvalidPlan, visualPlanner } from '../to
 import { batchBoundary, buildRoiComparison, changed, createWatch, encode, sample } from '../tools/visual/view.mjs'
 import { runVisualTask } from '../tools/visual/runner.mjs'
 
-test('extractJsonObject and decodePlan handle fences, edge pixels, action prefixes and skill+click pairs', () => {
+test('extractJsonObject and decodePlan handle fences, edge pixels, action prefixes and live inputs', () => {
   const fenced = '```json\n{"check":"Premise met, nothing to preserve, button focused.","memory":"step 1","actions":[{"name":"click","x":1152,"y":720},{"name":"type","text":"ok"},{"name":"done","text":"early"}]}\n```'
   const obj = extractJsonObject(fenced)
   assert.equal(obj.actions.length, 3)
@@ -35,20 +35,26 @@ test('extractJsonObject and decodePlan handle fences, edge pixels, action prefix
   const sliced = decodePlan(longWeb)
   assert.equal(sliced.steps.length, 5)
 
-  // Game controls: atomic [skillKey, click] pair is preserved; >10 keys are capped cleanly instead of throwing.
-  const pingusControls = new Set(['ArrowLeft', 'ArrowRight', '1', '2'])
-  const skillClick = decodePlan(
-    JSON.stringify({ actions: [{ name: 'key', key: '2' }, { name: 'click', x: 300, y: 500 }, { name: 'click', x: 400, y: 500 }] }),
-    pingusControls,
+  // End a live batch at the first pointer action, regardless of the preceding keys.
+  const controls = new Set(['ArrowLeft', 'a'])
+  const live = decodePlan(
+    JSON.stringify({ actions: [
+      { name: 'key', key: 'ArrowLeft' },
+      { name: 'key', key: 'a' },
+      { name: 'click', x: 300, y: 500 },
+      { name: 'click', x: 400, y: 500 },
+    ] }),
+    controls,
   )
-  assert.deepEqual(skillClick.steps, [
-    { name: 'type', text: '2' },
+  assert.deepEqual(live.steps, [
+    { name: 'key', key: 'left' },
+    { name: 'type', text: 'a' },
     { name: 'click', x: 300, y: 500 },
   ])
 
   const manyKeys = decodePlan(
     JSON.stringify({ actions: Array.from({ length: 13 }, () => ({ name: 'key', key: 'ArrowLeft' })) }),
-    pingusControls,
+    controls,
   )
   assert.equal(manyKeys.steps.length, 10)
 
@@ -67,7 +73,7 @@ test('extractJsonObject and decodePlan handle fences, edge pixels, action prefix
 
   // Continuous real-time inputConstraints forbid standalone wait so live scenes never stall.
   assert.throws(
-    () => decodePlan(JSON.stringify({ actions: [{ name: 'wait', region: [0, 0, 500, 500], timeoutMs: 2000 }] }), pingusControls),
+    () => decodePlan(JSON.stringify({ actions: [{ name: 'wait', region: [0, 0, 500, 500], timeoutMs: 2000 }] }), controls),
     /wait is unavailable/,
   )
 })

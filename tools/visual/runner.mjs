@@ -18,7 +18,7 @@ function actionProgressed(before, after, batch) {
   const globalDelta = changed(before, after)
   if (!pts.length) return globalDelta >= 0.002
   // When live video/animation is active (>8% screen change), use a tight target window
-  // so adjacent video motion cannot mask a dead click on a static sidebar icon.
+  // so unrelated motion does not count as feedback from the target.
   const [rx, ry] = globalDelta > 0.08 ? [45, 34] : [160, 115]
   return pts.some((a) => changed(before, after, boxAround(a.x, a.y, rx, ry)) >= 0.003)
 }
@@ -92,7 +92,6 @@ export async function runVisualTask({
   const started = performance.now()
   const now = () => Math.round(performance.now() - started)
 
-  const history = []
   const episodeLog = []
   // Strictly Append-Only text-only history turns (never retroactively mutated)
   // with chunk eviction (10 -> 6) so Prefix KV-Cache stays 100% intact across turns.
@@ -244,10 +243,7 @@ export async function runVisualTask({
         if (controls) return end('done', first.text)
         const latest = await capture()
         if (failedDone && failedDone.inputs === inputs && changed(failedDone.frame, latest, failedDone.region) < 0.002) {
-          if (++failedDone.repeats >= 2) {
-            await delay(900, undefined, { signal })
-            return end('done', first.text)
-          }
+          if (++failedDone.repeats >= 2) return end('error', 'Completion remains unverified')
           const summary = `#${id}: done rejected (no new action since previous audit)`
           recordDialogue(result)
           lastOutcome = summary
@@ -256,7 +252,7 @@ export async function runVisualTask({
             reason:
               'You performed no new action since completion was rejected (' +
               failedDone.missing +
-              '). Execute the missing action or emit wait on the pending indicator instead of returning done.',
+              '). Recheck the goal and the current screen before continuing.',
           }
           wake = latest
           continue
@@ -269,7 +265,7 @@ export async function runVisualTask({
             context: { goal, elapsedMs: now(), memory, episodeLog },
             ...evidence,
             reference: watchReference ?? initialReference,
-            referenceLabel: 'Earlier baseline screenshot (start or pre-wait). Verify genuine post-trigger progress.',
+            referenceLabel: 'Earlier screenshot for comparison. The latest screenshot follows.',
             signal,
             checking: true,
           })
@@ -323,7 +319,7 @@ export async function runVisualTask({
         continue
       }
 
-      const prev = history.at(-1)
+      const prev = lastBatch.at(-1)
       const hitsForbidden =
         !controls &&
         first.name === 'click' &&
@@ -366,7 +362,7 @@ export async function runVisualTask({
           forbidSpot(first, 2)
           if (isTwoCycle && prev) forbidSpot(prev, 2)
           log('repeat', { id, ...(isTwoCycle ? { cycle: true } : {}) })
-          const summary = `#${id}: blocked repeat (zero UI change or modal toggle)`
+          const summary = `#${id}: blocked repeated input`
           recordDialogue(result)
           lastOutcome = summary
           const cleanForbidden = forbiddenSpots.slice(-4).map(({ name, x, y }) => ({ name, x, y }))
@@ -374,8 +370,8 @@ export async function runVisualTask({
             repeated: true,
             forbiddenSpots: cleanForbidden,
             reason: isTwoCycle
-              ? 'RECOVERY: Oscillation loop detected (toggling the same popover/modal open and closed). Do NOT click forbiddenSpots—choose a different control, scroll, or wait on a pending status.'
-              : 'RECOVERY: Blocked repeated action because the previous attempt produced zero UI change near the target. Do NOT click forbiddenSpots—click the leftmost playhead gutter column if arming standby focus, scroll inside the pane, open item details, or wait on a pending status.',
+              ? 'The last inputs cycled between two views. Avoid forbiddenSpots and reassess the current view.'
+              : 'The previous input produced no visible change near its target. Avoid forbiddenSpots and reassess the current view.',
           }
           wake = frame
           continue
@@ -404,7 +400,6 @@ export async function runVisualTask({
           lastBatch = dispatched
           inputs++
           staleStreak = 0
-          history.push(action)
           log('input', { id, action })
         },
       })
@@ -431,17 +426,6 @@ export async function runVisualTask({
           ' action(s); remaining steps were held so coordinates stay accurate. Continue from this updated screen.'
         if (!dispatched.length && ++staleStreak > 6) return end('error', 'View kept changing')
         continue
-      }
-      if (
-        controls &&
-        dispatched.length === 1 &&
-        dispatched[0].name === 'click' &&
-        history.length >= 3 &&
-        repeated(dispatched[0], history.at(-2)) &&
-        repeated(dispatched[0], history.at(-3))
-      ) {
-        feedback =
-          'Clicking that fixed coordinate repeatedly had no effect. Never click sidebar/toolbar skill icons with the mouse—press the skill hotkey from allowedKeys and click directly on a moving sprite: [{"name":"type","text":"2"},{"name":"click","x":...,"y":...}].'
       }
       await delay(65, undefined, { signal })
     }

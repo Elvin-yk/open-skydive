@@ -4,6 +4,7 @@
 node_modules/
 dist/
 out/
+desktop-agent-runs/
 .DS_Store
 *.log
 test-results/
