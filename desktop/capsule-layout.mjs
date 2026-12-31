@@ -885,7 +885,7 @@ export function createCapsuleShellController({
       cursorPoint,
       preferDisplayId: followWakeCursor ? null : controlDisplay?.id ?? null,
     })
-    applyLayout(layout)
+    applyLayout(layout, { initial: reason === 'enter-desktop' })
     if (win && !win.isDestroyed?.() && !win.isVisible?.()) {
       win.show?.()
     }

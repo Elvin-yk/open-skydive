@@ -562,10 +562,8 @@ export async function runRealElectronUxVerification() {
     if (mac) {
       await app.evaluate(({ app: electronApp }) => electronApp.emit('activate'))
     } else {
-      await app.evaluate(({ BrowserWindow }) => {
-        const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('index.html'))
-        w?.show()
-      })
+      // win.show() alone leaves the app suspended. Reopening it goes through the real wake path.
+      await app.evaluate(({ app: electronApp }) => electronApp.emit('second-instance', {}, [], ''))
     }
     await page.waitForFunction(() => document.body.classList.contains('desktop') && document.getElementById('launch')?.hidden === true)
     await page.waitForTimeout(160)

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
+import { createCapsuleLayoutManager, createCapsuleShellController } from '../desktop/capsule-layout.mjs'
 import {
   applyPanelBounds,
   applyStudioBounds,
@@ -144,6 +145,48 @@ test('applyPanelBounds and applyStudioBounds preserve setResizable behavior on W
       ['min', 680, 620],
       ['bounds', studioBounds],
     ])
+  }
+})
+
+test('entering the desktop panel drops the wizard minimum size and leaving restores it', () => {
+  const workArea = { x: 0, y: 0, width: 1440, height: 900 }
+  const display = { id: 1, bounds: workArea, workArea, scaleFactor: 1 }
+  const screen = {
+    getAllDisplays: () => [display],
+    getPrimaryDisplay: () => display,
+    getDisplayMatching: () => display,
+    getDisplayNearestPoint: () => display,
+    getCursorScreenPoint: () => ({ x: 0, y: 0 }),
+  }
+  for (const platform of ['win32', 'linux']) {
+    const studio = { x: 340, y: 140, width: 760, height: 620 }
+    let bounds = studio
+    let min = [0, 0]
+    let resizable = true
+    const win = {
+      isDestroyed: () => false,
+      isVisible: () => true,
+      getBounds: () => bounds,
+      setMinimumSize: (...size) => (min = size),
+      setResizable: (value) => (resizable = value),
+      setBounds: (next) =>
+        (bounds = { ...next, width: Math.max(next.width, min[0]), height: Math.max(next.height, min[1]) }),
+    }
+    applyStudioBounds(win, studio, studio, platform)
+    const shell = createCapsuleShellController({
+      layoutManager: createCapsuleLayoutManager({ screen, platform }),
+      getWindow: () => win,
+      getControlDisplay: () => display,
+      platform,
+    })
+    shell.expandToPanel({ reason: 'enter-desktop' })
+    assert.equal(bounds.width, 448)
+    assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= workArea.width)
+    assert.equal(resizable, false)
+
+    applyStudioBounds(win, studio, studio, platform)
+    assert.deepEqual(bounds, studio)
+    assert.equal(resizable, true)
   }
 })
 
