@@ -1,4 +1,4 @@
-# Reviewing contributions to Open Skydive
+# Reviewing contributions to Valen Skydive
 
 Apply the [issue-first policy](CONTRIBUTING.md#issue-first) and its exceptions to new PRs. PRs already open when the policy takes effect follow the previous process. Direct security and privacy reports to the [private reporting channel](SECURITY.md).
 

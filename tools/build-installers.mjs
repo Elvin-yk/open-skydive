@@ -27,13 +27,13 @@ import { root, manifest, sha256, stageApp, verifyElectron } from './stage-app.mj
 
 export function macosInfoPlistStrings(version = manifest.version, id = 'org.valenteam.open-skydive') {
   return {
-    CFBundleName: 'Open Skydive',
-    CFBundleDisplayName: 'Open Skydive',
+    CFBundleName: 'Valen Skydive',
+    CFBundleDisplayName: 'Valen Skydive',
     CFBundleIdentifier: id,
     CFBundleShortVersionString: version,
     CFBundleVersion: version,
     NSMicrophoneUsageDescription: 'Transcribe your spoken instructions when you turn on the microphone.',
-    NSScreenCaptureUsageDescription: 'Open Skydive looks at your screen to help you use your Mac.',
+    NSScreenCaptureUsageDescription: 'Valen Skydive looks at your screen to help you use your Mac.',
   }
 }
 
@@ -328,7 +328,7 @@ async function runCli() {
         'set "ELECTRON_RUN_AS_NODE=1"',
         '"%~dp0Open Skydive.exe" "%~dp0resources\\app\\tools\\voice-install.mjs" %*',
         'if errorlevel 1 (pause & exit /b 1)',
-        'echo Voice model ready. Restart Open Skydive.',
+        'echo Voice model ready. Restart Valen Skydive.',
         'pause',
         '',
       ].join('\r\n'),
@@ -386,7 +386,7 @@ async function runCli() {
         '[Desktop Entry]',
         'Version=1.0',
         'Type=Application',
-        'Name=Open Skydive',
+        'Name=Valen Skydive',
         'Comment=Control your desktop with text and voice',
         'Exec=/usr/bin/open-skydive',
         'Icon=open-skydive',
@@ -405,11 +405,11 @@ async function runCli() {
         'Section: utils',
         'Priority: optional',
         'Maintainer: Valen Team <Valen-Team@users.noreply.github.com>',
-        'Homepage: https://github.com/Valen-Team/open-skydive',
+        'Homepage: https://github.com/Valen-Team/valen-skydive',
         'Depends: python3, ca-certificates, libc6, libgtk-3-0 | libgtk-3-0t64, libnss3, libx11-6, libxtst6, libxss1, libgbm1, libasound2 | libasound2t64, libatk-bridge2.0-0 | libatk-bridge2.0-0t64, libdrm2, libxkbcommon0, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, libdbus-1-3, libnspr4',
         'Recommends: pkexec, tesseract-ocr, tesseract-ocr-eng, bzip2, tar',
         'Description: Desktop control with local voice and optional model assistance',
-        ' Open Skydive supports practice, screen annotation, local speech and',
+        ' Valen Skydive supports practice, screen annotation, local speech and',
         ' reviewed desktop actions. Desktop control on Linux requires X11.',
         '',
       ].join('\n'),

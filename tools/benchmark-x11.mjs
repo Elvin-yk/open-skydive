@@ -15,7 +15,7 @@ if (process.platform !== 'linux' || !/^:\d+$/.test(DISPLAY) || DISPLAY !== SKYDI
 const run = (...args) => execFileSync('xdotool', args.map(String), { timeout: 5000 }).toString().trim()
 if (run('getdisplaygeometry') !== '1440 900') throw Error('Expected a 1440x900 Xvfb screen')
 
-const tmp = await mkdtemp(join(tmpdir(), 'open-skydive-bench-'))
+const tmp = await mkdtemp(join(tmpdir(), 'valen-skydive-bench-'))
 const flags = ['--disable-dev-shm-usage', '--disable-gpu', '--user-data-dir=' + tmp]
 if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
 let app

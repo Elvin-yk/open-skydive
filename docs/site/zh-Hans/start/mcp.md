@@ -11,22 +11,22 @@ description: "从源码配置独立 MCP 服务，检查截屏权限，使用裁�
 
 ## 检查权限并生成客户端配置
 
-准备 **Node.js 22.12+** 和 [Open Skydive 源码](https://github.com/Valen-Team/open-skydive)。将下文的 `/path/to/open-skydive` 替换为源码目录的绝对路径。先查看状态，这一步不会截屏、上传图片或打印密钥。
+准备 **Node.js 22.12+** 和 [Valen Skydive 源码](https://github.com/Valen-Team/valen-skydive)。将下文的 `/path/to/valen-skydive` 替换为源码目录的绝对路径。先查看状态，这一步不会截屏、上传图片或打印密钥。
 
 ```sh
-node /path/to/open-skydive/desktop/mcp.mjs --status
+node /path/to/valen-skydive/desktop/mcp.mjs --status
 ```
 
 - 默认情况下，`bridge.source` 为 `none`，`bridge.online` 为 `false`，这是正常状态。`permissions.observe` 为 `standalone-full-screen` 表示工具可以截取整个屏幕。
 - 如需禁止独立截屏，请在客户端启动 MCP 服务时为该进程设置 `SKYDIVE_MCP_BRIDGE_ONLY=1`，并在相同环境下运行 `--status`。没有外部桥时，`permissions.observe` 应为 `blocked-bridge-unavailable`。此时仍可用 `skydive_observe` 读取指定图片。
 
-选择对应客户端的命令预览配置。生成的配置默认允许独立截屏，不会自动带上上述环境变量。也可参考 [Agent 配置指南](https://github.com/Valen-Team/open-skydive/blob/main/skills/open-skydive/SKILL.md)。
+选择对应客户端的命令预览配置。生成的配置默认允许独立截屏，不会自动带上上述环境变量。也可参考 [Agent 配置指南](https://github.com/Valen-Team/valen-skydive/blob/main/skills/valen-skydive/SKILL.md)。
 
 ```sh
-node /path/to/open-skydive/desktop/mcp.mjs --print-config claude
-node /path/to/open-skydive/desktop/mcp.mjs --print-config codex
-node /path/to/open-skydive/desktop/mcp.mjs --print-config cursor
-node /path/to/open-skydive/desktop/mcp.mjs --print-config opencode
+node /path/to/valen-skydive/desktop/mcp.mjs --print-config claude
+node /path/to/valen-skydive/desktop/mcp.mjs --print-config codex
+node /path/to/valen-skydive/desktop/mcp.mjs --print-config cursor
+node /path/to/valen-skydive/desktop/mcp.mjs --print-config opencode
 ```
 
 Linux 独立截屏需要 X11 和 ImageMagick 的 `import` 或 `scrot`。本机 OCR 需要安装 Tesseract 和对应的语言包。
@@ -34,15 +34,15 @@ Linux 独立截屏需要 X11 和 ImageMagick 的 `import` 或 `scrot`。本机 O
 ### Claude Code
 
 ```sh
-claude mcp add open-skydive -- node /path/to/open-skydive/desktop/mcp.mjs
+claude mcp add valen-skydive -- node /path/to/valen-skydive/desktop/mcp.mjs
 ```
 
 ### Codex（`~/.codex/config.toml`）
 
 ```toml
-[mcp_servers.open-skydive]
+[mcp_servers.valen-skydive]
 command = "node"
-args = ["/path/to/open-skydive/desktop/mcp.mjs"]
+args = ["/path/to/valen-skydive/desktop/mcp.mjs"]
 ```
 
 ### Cursor（`.cursor/mcp.json`）
@@ -50,9 +50,9 @@ args = ["/path/to/open-skydive/desktop/mcp.mjs"]
 ```json
 {
   "mcpServers": {
-    "open-skydive": {
+    "valen-skydive": {
       "command": "node",
-      "args": ["/path/to/open-skydive/desktop/mcp.mjs"]
+      "args": ["/path/to/valen-skydive/desktop/mcp.mjs"]
     }
   }
 }
@@ -65,10 +65,10 @@ args = ["/path/to/open-skydive/desktop/mcp.mjs"]
 - **OpenCode 2** 默认把 MCP 服务写入当前项目配置；如需全局启用，在 `--` 前加上 `--global`。
 - **OpenCode 1.19.6** 默认写入用户全局配置；如仅限单个项目使用，请采用下方手动配置。
 
-在目标项目目录下运行以下命令（将 `/path/to/open-skydive` 替换为源码仓库的绝对路径）：
+在目标项目目录下运行以下命令（将 `/path/to/valen-skydive` 替换为源码仓库的绝对路径）：
 
 ```sh
-opencode mcp add open-skydive -- node /path/to/open-skydive/desktop/mcp.mjs
+opencode mcp add valen-skydive -- node /path/to/valen-skydive/desktop/mcp.mjs
 ```
 
 如需手动配置单项目作用域，将以下内容合并到项目的 `opencode.json` 或 `opencode.jsonc`：
@@ -78,16 +78,16 @@ opencode mcp add open-skydive -- node /path/to/open-skydive/desktop/mcp.mjs
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
     "servers": {
-      "open-skydive": {
+      "valen-skydive": {
         "type": "local",
-        "command": ["node", "/path/to/open-skydive/desktop/mcp.mjs"]
+        "command": ["node", "/path/to/valen-skydive/desktop/mcp.mjs"]
       }
     }
   }
 }
 ```
 
-配置完成后，在同一项目目录运行 `opencode mcp list`，确认 `open-skydive` 状态为 `connected`（若 OpenCode 2 首次运行提示 `No MCP servers configured`，稍等片刻再次执行即可）。
+配置完成后，在同一项目目录运行 `opencode mcp list`，确认 `valen-skydive` 状态为 `connected`（若 OpenCode 2 首次运行提示 `No MCP servers configured`，稍等片刻再次执行即可）。
 
 ## 7 个 MCP 工具
 
@@ -105,7 +105,7 @@ opencode mcp add open-skydive -- node /path/to/open-skydive/desktop/mcp.mjs
 
 ### 用测试图片验证连接
 
-1. 让客户端调用 `skydive_observe`，传入 `{"image_path": "/path/to/open-skydive/tests/note.jpg"}`。确认返回的 `captureScope` 是 `supplied-image`。
+1. 让客户端调用 `skydive_observe`，传入 `{"image_path": "/path/to/valen-skydive/tests/note.jpg"}`。确认返回的 `captureScope` 是 `supplied-image`。
 2. 调用 `skydive_act`，传入 `{"command":"scroll down","live":false}`。确认返回 `"mode": "dry-run"`，桌面不会滚动。
 
 ## 环境变量

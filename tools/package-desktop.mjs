@@ -76,7 +76,7 @@ export function renderDesktopEntry(version = manifest.version) {
     '[Desktop Entry]',
     'Version=1.0',
     'Type=Application',
-    'Name=Open Skydive',
+    'Name=Valen Skydive',
     'Comment=Control your desktop with text and voice',
     'Exec=open-skydive %U',
     'Icon=open-skydive',
@@ -181,7 +181,7 @@ export function verifyAppDir(
     const file = checkFile(desktopRel)
     if (file) {
       const text = readFileSync(file, 'utf8')
-      for (const line of ['[Desktop Entry]', 'Type=Application', 'Name=Open Skydive', 'Icon=open-skydive', `X-AppImage-Version=${version}`]) {
+      for (const line of ['[Desktop Entry]', 'Type=Application', 'Name=Valen Skydive', 'Icon=open-skydive', `X-AppImage-Version=${version}`]) {
         if (!text.includes(line)) issues.push(`${desktopRel} missing "${line}"`)
       }
     }

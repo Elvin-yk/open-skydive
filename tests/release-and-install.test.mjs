@@ -215,12 +215,12 @@ test('installers.yml isolates final release artifacts from unsigned Windows inte
 })
 
 test('in-repo Homebrew Cask matches canonical template structure', () => {
-  const caskFile = join(root, 'Casks', 'open-skydive.rb')
+  const caskFile = join(root, 'Casks', 'valen-skydive.rb')
   const actual = readFileSync(caskFile, 'utf8').replaceAll('\r\n', '\n')
   const verMatch = /version "(\d+\.\d+\.\d+)"/.exec(actual)
   const shaMatch = /sha256 "([0-9a-f]{64})"/.exec(actual)
-  assert.ok(verMatch, 'Missing version in Casks/open-skydive.rb')
-  assert.ok(shaMatch, 'Missing sha256 in Casks/open-skydive.rb')
+  assert.ok(verMatch, 'Missing version in Casks/valen-skydive.rb')
+  assert.ok(shaMatch, 'Missing sha256 in Casks/valen-skydive.rb')
   assert.equal(actual, renderHomebrewCask({ version: verMatch[1], sha256: shaMatch[1] }))
 })
 

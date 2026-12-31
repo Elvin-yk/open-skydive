@@ -27,7 +27,7 @@ export const CODEX_RELEASE_TAG = 'rust-v0.179.0'
 const CODEX_RELEASE_BASE = `${CODEX_RELEASE_SOURCE}/download/${CODEX_RELEASE_TAG}/`
 const MAX_REDIRECTS = 5
 const IDLE_TIMEOUT_MS = 30000
-const USER_AGENT = 'open-skydive-codex-bootstrap'
+const USER_AGENT = 'valen-skydive-codex-bootstrap'
 
 export const CODEX_MIRROR_PREFIXES = Object.freeze([
   'https://gh-proxy.org/',

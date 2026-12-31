@@ -1,4 +1,4 @@
-# Contributing to Open Skydive
+# Contributing to Valen Skydive
 
 [简体中文](#简体中文)
 
@@ -7,9 +7,9 @@ A short reproduction, a translation fix or a test for a platform you use can all
 ## Where to start
 
 - **Possible security or privacy vulnerability?** [Report it privately](SECURITY.md). This includes an action taken without approval or content captured outside the shared area.
-- **Bug or accessibility barrier?** [Search existing issues](https://github.com/Valen-Team/open-skydive/issues) and [open a report](https://github.com/Valen-Team/open-skydive/issues/new/choose) if needed. Tell us whether you used the browser preview or the real desktop, what you tried and what happened. A short example with fictional data is enough.
-- **Feature idea or unverified concern?** [Propose a change](https://github.com/Valen-Team/open-skydive/issues/new?template=feature_request.yml). Describe the task, the obstacle and how to check the result. If you only suspect a problem from reading code, link the relevant lines and ask for help reproducing it.
-- **New platform, standalone client or major architectural change?** Open Skydive focuses on desktop apps. Describe the scope and design in the issue. Discuss changes to permissions, storage or desktop control before implementation.
+- **Bug or accessibility barrier?** [Search existing issues](https://github.com/Valen-Team/valen-skydive/issues) and [open a report](https://github.com/Valen-Team/valen-skydive/issues/new/choose) if needed. Tell us whether you used the browser preview or the real desktop, what you tried and what happened. A short example with fictional data is enough.
+- **Feature idea or unverified concern?** [Propose a change](https://github.com/Valen-Team/valen-skydive/issues/new?template=feature_request.yml). Describe the task, the obstacle and how to check the result. If you only suspect a problem from reading code, link the relevant lines and ask for help reproducing it.
+- **New platform, standalone client or major architectural change?** Valen Skydive focuses on desktop apps. Describe the scope and design in the issue. Discuss changes to permissions, storage or desktop control before implementation.
 
 You can write in English or Chinese. Remove keys, tokens, personal details and private window contents before posting logs or screenshots.
 
@@ -30,7 +30,7 @@ AI tools are welcome. You are responsible for every line you submit. Understand 
 
 ## Sending a change
 
-1. Fork the repository and create a branch from the latest `main`. Look for [related pull requests](https://github.com/Valen-Team/open-skydive/pulls) to avoid duplicating work.
+1. Fork the repository and create a branch from the latest `main`. Look for [related pull requests](https://github.com/Valen-Team/valen-skydive/pulls) to avoid duplicating work.
 2. Follow the [source setup](README.md#build) with Node.js 22.12+ and npm. Use the browser preview or a disposable document for examples.
 3. Keep the change focused. For a bug fix, add a regression case when practical.
 4. Run the checks that exercise your change. For a grid change, try `node --test tests/grid.test.mjs`. For a UI change, see [browser and desktop checks](docs/testing.md). For documentation, check the links and rendered text.
@@ -43,9 +43,9 @@ AI tools are welcome. You are responsible for every line you submit. Understand 
 ### 从哪里开始
 
 - **可能涉及安全或隐私漏洞**，例如未经批准执行操作、截取共享区域外的内容，请[私下报告](SECURITY.md)。
-- **遇到故障或无障碍使用困难**，请先[查找已有 Issue](https://github.com/Valen-Team/open-skydive/issues)。如果还没有人报告，可以[新建 Issue](https://github.com/Valen-Team/open-skydive/issues/new/choose)，说明使用的是浏览器预览还是真实桌面、操作步骤和实际结果。用虚构数据举一个简短的例子即可。
-- **想提新功能或讨论待验证的问题**，请[提出改动建议](https://github.com/Valen-Team/open-skydive/issues/new?template=feature_request.yml)，说明任务、遇到的困难和验收方式。如果只从代码推测存在问题，请附上相关代码链接，邀请大家协助复现。
-- **想支持新平台、开发独立客户端或大幅调整架构**，请在 Issue 中说明改动范围和设计方案。Open Skydive 目前聚焦桌面应用。涉及权限、存储或桌面控制的改动，请在实现前讨论设计。
+- **遇到故障或无障碍使用困难**，请先[查找已有 Issue](https://github.com/Valen-Team/valen-skydive/issues)。如果还没有人报告，可以[新建 Issue](https://github.com/Valen-Team/valen-skydive/issues/new/choose)，说明使用的是浏览器预览还是真实桌面、操作步骤和实际结果。用虚构数据举一个简短的例子即可。
+- **想提新功能或讨论待验证的问题**，请[提出改动建议](https://github.com/Valen-Team/valen-skydive/issues/new?template=feature_request.yml)，说明任务、遇到的困难和验收方式。如果只从代码推测存在问题，请附上相关代码链接，邀请大家协助复现。
+- **想支持新平台、开发独立客户端或大幅调整架构**，请在 Issue 中说明改动范围和设计方案。Valen Skydive 目前聚焦桌面应用。涉及权限、存储或桌面控制的改动，请在实现前讨论设计。
 
 中英文都可以。公开日志或截图前，请移除密钥、令牌、个人信息和其他窗口的私密内容。
 
@@ -66,7 +66,7 @@ Dependabot 更新自动豁免。修正错别字、修复失效链接或处理维
 
 ### 提交改动
 
-1. Fork 仓库，从最新的 `main` 创建分支。先看一下[相关 PR](https://github.com/Valen-Team/open-skydive/pulls)，避免重复开发。
+1. Fork 仓库，从最新的 `main` 创建分支。先看一下[相关 PR](https://github.com/Valen-Team/valen-skydive/pulls)，避免重复开发。
 2. 准备 Node.js 22.12 或更新版本及 npm，按[源码运行说明](README.zh-CN.md#build)启动项目。示例请使用浏览器预览或临时文档。
 3. 每个 PR 聚焦一个问题。修复故障时尽量补充回归用例。
 4. 按改动选择检查。网格相关改动可运行 `node --test tests/grid.test.mjs`。界面改动可参考[浏览器和桌面测试](docs/testing.md)。文档改动请检查链接和渲染效果。

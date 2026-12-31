@@ -484,7 +484,7 @@ class WaylandPortalHelper:
       self._bus.signal_subscribe(PORTAL_BUS, SHORTCUT_IFACE, name, PORTAL_PATH, None,
                                  flags, self._shortcut_signal)
     shortcut = ('skydive-stop', {
-      'description': variant('s', 'Stop Open Skydive desktop control'),
+      'description': variant('s', 'Stop Valen Skydive desktop control'),
       'preferred_trigger': variant('s', 'CTRL+ALT+SHIFT+x'),
     })
     code, result = self._call_portal_request(

@@ -27,7 +27,7 @@ Enabling `SKYDIVE_TEST_MODEL=1` for that test additionally sends the **entire vi
 
 ## Sharing a device report
 
-A report from a real device helps most in the issue that already tracks that platform or language, such as [Windows 10 and 11](https://github.com/Valen-Team/open-skydive/issues/144), [Bengali and Hindi](https://github.com/Valen-Team/open-skydive/issues/145), [packaged Linux on X11](https://github.com/Valen-Team/open-skydive/issues/195), [native Wayland](https://github.com/Valen-Team/open-skydive/issues/196) or [live interruptions](https://github.com/Valen-Team/open-skydive/issues/226). Copy the template below into a comment there and fill in what applies. A [Chinese template](device-report.zh-CN.md) is also available.
+A report from a real device helps most in the issue that already tracks that platform or language, such as [Windows 10 and 11](https://github.com/Valen-Team/valen-skydive/issues/144), [Bengali and Hindi](https://github.com/Valen-Team/valen-skydive/issues/145), [packaged Linux on X11](https://github.com/Valen-Team/valen-skydive/issues/195), [native Wayland](https://github.com/Valen-Team/valen-skydive/issues/196) or [live interruptions](https://github.com/Valen-Team/valen-skydive/issues/226). Copy the template below into a comment there and fill in what applies. A [Chinese template](device-report.zh-CN.md) is also available.
 
 Write one report per test mode. A real device, simulated input and a mock transport measure different things, so keep their results in separate reports. Before posting, remove private screen content, names, API keys and microphone recordings. Describe what the screen showed in words instead.
 
@@ -95,4 +95,4 @@ node tools/benchmark-deepseek-input.mjs --env .env --image out/slots.jpg --round
 <a id="voice-control-of-a-separate-chromium-browser"></a>
 <a id="streaming-navigation-disturbances-and-spoken-corrections"></a>
 
-Use the [v0.6.7 test instructions](https://github.com/Valen-Team/open-skydive/blob/v0.6.7/docs/testing.md) with the corresponding checkout for historical voice and browser replays.
+Use the [v0.6.7 test instructions](https://github.com/Valen-Team/valen-skydive/blob/v0.6.7/docs/testing.md) with the corresponding checkout for historical voice and browser replays.

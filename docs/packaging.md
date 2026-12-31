@@ -1,11 +1,11 @@
 # Building desktop packages
 
-<a id="install-open-skydive-070"></a>
+<a id="install-valen-skydive-070"></a>
 <a id="macos-first-launch"></a>
 <a id="portable-linux"></a>
 <a id="code-signing-policy"></a>
 
-[Download and install](https://valen-team.github.io/open-skydive/start/packaging/) · [macOS permissions](https://valen-team.github.io/open-skydive/start/packaging/#macos-first-launch) · [Portable Linux](https://valen-team.github.io/open-skydive/start/packaging/#portable-linux) · [Code signing policy](https://valen-team.github.io/open-skydive/start/packaging/#code-signing-policy) · [中文安装指南](https://valen-team.github.io/zh-Hans/open-skydive/start/packaging/)
+[Download and install](https://valen-team.github.io/valen-skydive/start/packaging/) · [macOS permissions](https://valen-team.github.io/valen-skydive/start/packaging/#macos-first-launch) · [Portable Linux](https://valen-team.github.io/valen-skydive/start/packaging/#portable-linux) · [Code signing policy](https://valen-team.github.io/valen-skydive/start/packaging/#code-signing-policy) · [中文安装指南](https://valen-team.github.io/zh-Hans/valen-skydive/start/packaging/)
 
 <a id="optional-speech-pack"></a>
 
@@ -30,12 +30,12 @@ If GitHub is slow, set one of these environment variables before launching the a
 - `SKYDIVE_GITHUB_MIRRORS` also accepts a comma-separated list of trusted HTTPS prefixes instead of the built-in list.
 - `SKYDIVE_VOICE_URL` sets a single HTTPS archive URL for the `134 MB` Mandarin & English pack and takes precedence over mirror selection. `SKYDIVE_MULTILINGUAL_VOICE_URL` does the same for the optional `198 MB` multilingual pack, and `SKYDIVE_QWEN3_VOICE_URL` does the same for the optional `838 MB` Qwen3-ASR 0.6B pack.
 
-You can also use a launcher under the same account that runs Open Skydive. Restart the app after installing from a launcher.
+You can also use a launcher under the same account that runs Valen Skydive. Restart the app after installing from a launcher.
 
 | System | Command or shortcut |
 | --- | --- |
 | macOS | In Terminal, run `"/Applications/Open Skydive.app/Contents/Resources/install-voice.command"` |
-| Windows | **Start → Open Skydive → Install offline speech** or run `"%LOCALAPPDATA%\Programs\Open Skydive\install-voice.cmd"` in Command Prompt |
+| Windows | **Start → Valen Skydive → Install offline speech** or run `"%LOCALAPPDATA%\Programs\Valen Skydive\install-voice.cmd"` in Command Prompt |
 | Debian package | `/opt/open-skydive/install-voice` |
 | Portable Linux | `./install-voice` inside the extracted directory |
 
@@ -67,7 +67,7 @@ npm run package:mac:signed
 To distribute the installers, create a local Keychain profile once. Substitute your Apple Account and Team ID, then enter an [app-specific password](https://support.apple.com/102654) at the hidden prompt.
 
 ```sh
-xcrun notarytool store-credentials open-skydive --apple-id 'you@example.com' --team-id 'YOURTEAMID'
+xcrun notarytool store-credentials valen-skydive --apple-id 'you@example.com' --team-id 'YOURTEAMID'
 npm run notarize:mac
 ```
 
@@ -87,7 +87,7 @@ Store these five secrets in the environment. Keep the private keys and passwords
 | `APPLE_TEAM_ID` | Team that issued both certificates |
 | `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password for the notary service |
 
-The runner signs both installers, submits them to Apple and checks the stapled tickets and Gatekeeper before publishing. If either submission fails or times out, the release job stays blocked. Check each submission ID from the job log with `xcrun notarytool info <id> --keychain-profile open-skydive` on a configured Mac.
+The runner signs both installers, submits them to Apple and checks the stapled tickets and Gatekeeper before publishing. If either submission fails or times out, the release job stays blocked. Check each submission ID from the job log with `xcrun notarytool info <id> --keychain-profile valen-skydive` on a configured Mac.
 
 ### Windows x64 from Linux
 

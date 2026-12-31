@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/wordmark-dark.svg">
-    <img src="docs/media/wordmark.svg" width="288" alt="Open Skydive">
+    <img src="docs/media/wordmark.svg" width="288" alt="Valen Skydive">
   </picture>
 </p>
 
@@ -12,11 +12,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Valen-Team/open-skydive/releases/latest"><img src="https://img.shields.io/github/v/release/Valen-Team/open-skydive?color=3964FE" alt="Latest release"></a>
+  <a href="https://github.com/Valen-Team/valen-skydive/releases/latest"><img src="https://img.shields.io/github/v/release/Valen-Team/valen-skydive?color=3964FE" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/macOS-Apple%20Silicon%20%C2%B7%20Notarized-34C759?logo=apple&amp;logoColor=white" alt="macOS Apple Silicon Notarized">
   <img src="https://img.shields.io/badge/Windows-x64-0078D4" alt="Windows x64">
   <img src="https://img.shields.io/badge/Linux-X11%20%7C%20Wayland-E95420?logo=linux&amp;logoColor=white" alt="Linux X11 | Wayland">
-  <a href="https://github.com/Valen-Team/open-skydive/actions/workflows/ci.yml"><img src="https://github.com/Valen-Team/open-skydive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/Valen-Team/valen-skydive/actions/workflows/ci.yml"><img src="https://github.com/Valen-Team/valen-skydive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-555555" alt="Apache 2.0"></a>
 </p>
 
@@ -25,10 +25,10 @@
 
 <p align="center">
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="https://valen-team.github.io/open-skydive/start/packaging/"><strong>Download</strong></a> ·
-  <a href="https://valen-team.github.io/open-skydive/start/quickstart/">Quick start</a> ·
-  <a href="https://valen-team.github.io/open-skydive/demo/?lang=en">Browser preview</a> ·
-  <a href="https://valen-team.github.io/open-skydive/">Docs</a>
+  <a href="https://valen-team.github.io/valen-skydive/start/packaging/"><strong>Download</strong></a> ·
+  <a href="https://valen-team.github.io/valen-skydive/start/quickstart/">Quick start</a> ·
+  <a href="https://valen-team.github.io/valen-skydive/demo/?lang=en">Browser preview</a> ·
+  <a href="https://valen-team.github.io/valen-skydive/">Docs</a>
 </p>
 
 <a id="product-demo"></a>
@@ -36,7 +36,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-070-en-dark.gif">
-    <img src="docs/media/hero-070-en-light.gif" width="100%" alt="Open Skydive in action: comparing supplier quotes in Chrome, drafting an email in Mail with the blue virtual pointer, intercepting Send via Esc, and redirecting to Save Draft.">
+    <img src="docs/media/hero-070-en-light.gif" width="100%" alt="Valen Skydive in action: comparing supplier quotes in Chrome, drafting an email in Mail with the blue virtual pointer, intercepting Send via Esc, and redirecting to Save Draft.">
   </picture>
 </p>
 
@@ -44,7 +44,7 @@
 
 The desktop app needs a vision model. Use a signed-in CLI, connect an API or run a model locally with Ollama or LM Studio. Built-in Mandarin and English speech recognition runs locally. You can skip microphone access and type.
 
-Start by [finding the reload button](https://valen-team.github.io/open-skydive/start/quickstart/#first-task). Then try a task in your own apps.
+Start by [finding the reload button](https://valen-team.github.io/valen-skydive/start/quickstart/#first-task). Then try a task in your own apps.
 
 | Goal | Try saying |
 | --- | --- |
@@ -55,44 +55,44 @@ Start by [finding the reload button](https://valen-team.github.io/open-skydive/s
 <a id="connections"></a>
 <a id="privacy"></a>
 
-**Check the mode and shared area before sending a task.** Fresh installs start in Auto-run. Cloud providers can receive screenshots even in Guide Only. [Models, permissions and privacy](https://valen-team.github.io/open-skydive/start/models-and-privacy/) · [All downloads and checksums](https://github.com/Valen-Team/open-skydive/releases/latest)
+**Check the mode and shared area before sending a task.** Fresh installs start in Auto-run. Cloud providers can receive screenshots even in Guide Only. [Models, permissions and privacy](https://valen-team.github.io/valen-skydive/start/models-and-privacy/) · [All downloads and checksums](https://github.com/Valen-Team/valen-skydive/releases/latest)
 
 <a id="build"></a>
 
 ## For developers
 
-[Run from source](https://valen-team.github.io/open-skydive/reference/testing/) · [Test a build](docs/testing.md) · [Build installers](docs/packaging.md#build-from-source) · [Performance archive](docs/performance.md)
+[Run from source](https://valen-team.github.io/valen-skydive/reference/testing/) · [Test a build](docs/testing.md) · [Build installers](docs/packaging.md#build-from-source) · [Performance archive](docs/performance.md)
 
 <a id="mcp"></a>
 
-**[Standalone MCP](https://valen-team.github.io/open-skydive/start/mcp/)** runs from source and can capture your entire screen independently of the desktop app's workspace selection. To share a region, crop the image first and pass it as `image_path`. [Agent setup](skills/open-skydive/SKILL.md)
+**[Standalone MCP](https://valen-team.github.io/valen-skydive/start/mcp/)** runs from source and can capture your entire screen independently of the desktop app's workspace selection. To share a region, crop the image first and pass it as `image_path`. [Agent setup](skills/valen-skydive/SKILL.md)
 
 <a id="more-from-valen-team"></a>
 
-[Valen-Decision](https://github.com/Valen-Team/Valen) · [Roller](https://github.com/Valen-Team/Roller) · [Hugging Face Space](https://huggingface.co/spaces/Valen-Team/Open-Skydive)
+[Valen-Decision](https://github.com/Valen-Team/Valen) · [Roller](https://github.com/Valen-Team/Roller) · [Hugging Face Space](https://huggingface.co/spaces/Valen-Team/Valen-Skydive)
 
 ## Community & Contributions
 
-**What desktop task would you hand over next?** [Report a bug or suggest a feature](https://github.com/Valen-Team/open-skydive/issues/new/choose) (please use sample data and redact private details from screenshots).
+**What desktop task would you hand over next?** [Report a bug or suggest a feature](https://github.com/Valen-Team/valen-skydive/issues/new/choose) (please use sample data and redact private details from screenshots).
 
 **[Start with an issue](CONTRIBUTING.md#issue-first).** Wait for a maintainer to mark it `ready for PR`, then comment to claim the work and wait for assignment. Keep at most two PRs awaiting review. The guide lists exceptions.
 
-[Contributing guide](CONTRIBUTING.md) · [Pull requests](https://github.com/Valen-Team/open-skydive/pulls) · [Code of conduct](CODE_OF_CONDUCT.md) · [Report a vulnerability](SECURITY.md) · [Discord](https://discord.gg/TcVX8ks7bw) · [WeChat Group](https://valen-team.github.io/community/)
+[Contributing guide](CONTRIBUTING.md) · [Pull requests](https://github.com/Valen-Team/valen-skydive/pulls) · [Code of conduct](CODE_OF_CONDUCT.md) · [Report a vulnerability](SECURITY.md) · [Discord](https://discord.gg/TcVX8ks7bw) · [WeChat Group](https://valen-team.github.io/community/)
 
-Open Skydive is an independent, open-source alternative to [OpenAI Skydive](https://openai.com/index/meet-skydive/) by [Valen Team](https://github.com/Valen-Team), with no affiliation with OpenAI. [Technical observations](docs/observations.md) · [Apache 2.0 license](LICENSE)
+Valen Skydive is an independent, open-source alternative to [OpenAI Skydive](https://openai.com/index/meet-skydive/) by [Valen Team](https://github.com/Valen-Team), with no affiliation with OpenAI. [Technical observations](docs/observations.md) · [Apache 2.0 license](LICENSE)
 
 <a id="contributors"></a>
-<a href="https://github.com/Valen-Team/open-skydive/graphs/contributors">
+<a href="https://github.com/Valen-Team/valen-skydive/graphs/contributors">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Valen-Team/open-skydive/contributor-cards/contributors-en-dark.svg">
-    <img src="https://raw.githubusercontent.com/Valen-Team/open-skydive/contributor-cards/contributors-en-light.svg" width="1080" alt="Open Skydive contributors">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Valen-Team/valen-skydive/contributor-cards/contributors-en-dark.svg">
+    <img src="https://raw.githubusercontent.com/Valen-Team/valen-skydive/contributor-cards/contributors-en-light.svg" width="1080" alt="Valen Skydive contributors">
   </picture>
 </a>
 
 <details>
 <summary>Contributor profiles</summary>
 
-[View the latest list of contributor profiles](https://github.com/Valen-Team/open-skydive/tree/contributor-cards)
+[View the latest list of contributor profiles](https://github.com/Valen-Team/valen-skydive/tree/contributor-cards)
 
 <!-- profiles:start -->
 

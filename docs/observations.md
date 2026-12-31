@@ -28,4 +28,4 @@ The Apple graph command takes a JSON object with an `inventory_evidence` array a
 
 ## Reimplemented behavior
 
-The [original design notes](https://github.com/Valen-Team/open-skydive/blob/v0.6.7/docs/observations.md#reimplemented-behavior) describe the implementation at that time. See the [user guide](site/en/start/models-and-privacy.md) for current behavior. The inspection did not establish the original model, internal network protocol, safety classifiers or exact timings.
+The [original design notes](https://github.com/Valen-Team/valen-skydive/blob/v0.6.7/docs/observations.md#reimplemented-behavior) describe the implementation at that time. See the [user guide](site/en/start/models-and-privacy.md) for current behavior. The inspection did not establish the original model, internal network protocol, safety classifiers or exact timings.

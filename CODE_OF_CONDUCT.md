@@ -1,8 +1,8 @@
-# Open Skydive Code of Conduct
+# Valen Skydive Code of Conduct
 
 [简体中文](#简体中文)
 
-Everyone participating in Open Skydive issues, pull requests, discussions, reviews, and community chats follows these guidelines, including maintainers.
+Everyone participating in Valen Skydive issues, pull requests, discussions, reviews, and community chats follows these guidelines, including maintainers.
 
 ## Working together
 
@@ -24,7 +24,7 @@ For software vulnerabilities, use the [Security Policy](SECURITY.md) instead of 
 
 ## 简体中文
 
-本准则适用于 Open Skydive 的 Issue、PR、讨论区、代码审查与社区交流群，维护者同样须遵守。
+本准则适用于 Valen Skydive 的 Issue、PR、讨论区、代码审查与社区交流群，维护者同样须遵守。
 
 ### 一起协作
 

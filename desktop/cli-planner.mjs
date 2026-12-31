@@ -73,7 +73,7 @@ const CLI_MESSAGES = Object.freeze({
   cliUnauthenticated: '本机 CLI 尚未登录，请先完成账号登录。',
   cliTerminalLogin: '请在终端运行登录命令完成绑定后点击刷新状态。',
   cliToolBlocked: 'CLI 规划会话尝试调用本机工具，已立即拦截并中止。',
-  cliIncompatible: '当前 CLI 版本与 Open Skydive 的协议不兼容。请将两者更新到最新版本后重试。',
+  cliIncompatible: '当前 CLI 版本与 Valen Skydive 的协议不兼容。请将两者更新到最新版本后重试。',
   unavailableModel: '所选 CLI 模型不可用，请检查模型名称。',
   quota: 'CLI 账号已达到当前用量或频率限制，请稍后再试。',
   timeout: 'CLI 规划超时，请稍后重试。',

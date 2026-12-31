@@ -7,7 +7,7 @@ import { lstat, open, readFile, rename, rm, writeFile } from 'node:fs/promises'
 const MAX_BYTES = 256 * 1024 * 1024
 const MAX_REDIRECTS = 5
 const IDLE_TIMEOUT_MS = 30000
-const USER_AGENT = 'open-skydive-voice-install'
+const USER_AGENT = 'valen-skydive-voice-install'
 
 export function voiceArchiveUrl(modelName) {
   return `https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/${modelName}.tar.bz2`

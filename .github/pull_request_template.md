@@ -1,8 +1,8 @@
 <!-- English or Chinese is welcome. Remove API keys and private data before posting.
 中英文均可。提交前请移除 API 密钥与隐私信息。
-Report security or privacy vulnerabilities privately / 安全或隐私漏洞请私下报告 https://github.com/Valen-Team/open-skydive/security/advisories/new -->
+Report security or privacy vulnerabilities privately / 安全或隐私漏洞请私下报告 https://github.com/Valen-Team/valen-skydive/security/advisories/new -->
 
-## [Approved issue](https://github.com/Valen-Team/open-skydive/blob/main/CONTRIBUTING.md#issue-first) / [已获批准的 Issue](https://github.com/Valen-Team/open-skydive/blob/main/CONTRIBUTING.md#先提-issue)
+## [Approved issue](https://github.com/Valen-Team/valen-skydive/blob/main/CONTRIBUTING.md#issue-first) / [已获批准的 Issue](https://github.com/Valen-Team/valen-skydive/blob/main/CONTRIBUTING.md#先提-issue)
 
 <!-- Link an open issue marked ready for PR and assigned to you. Use Refs #123 for an agreed partial fix.
 Otherwise the bot comments and closes this PR. For an exception, ask a maintainer to add issue-exempt before reopening.

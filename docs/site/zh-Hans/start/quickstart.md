@@ -1,6 +1,6 @@
 ---
 title: 快速上手
-description: 第一次使用，先让 Open Skydive 在浏览器里圈出刷新按钮。你来点，它只负责指路。
+description: 第一次使用，先让 Valen Skydive 在浏览器里圈出刷新按钮。你来点，它只负责指路。
 mdx:
   format: mdx
 ---
@@ -9,7 +9,7 @@ mdx:
 
 [下载并安装桌面版](packaging.md)。准备一个能看图的模型，打字就能完成这次练习。**如果已经看到悬浮输入栏**，直接跳到[圈出刷新按钮](#first-task)。
 
-还没安装？可以先在[浏览器预览](pathname:///open-skydive/demo/?lang=zh)里点「自动执行」，试着切到「仅做指引」。实际操作桌面需要安装应用。
+还没安装？可以先在[浏览器预览](pathname:///valen-skydive/demo/?lang=zh)里点「自动执行」，试着切到「仅做指引」。实际操作桌面需要安装应用。
 
 ## 跟着启动向导设置
 
@@ -33,7 +33,7 @@ mdx:
 
 「测试连接」会发送示例图片和预设问题，不会截取桌面。如果本机模型验证失败，确认它能看图，并检查本机服务是否已启动。
 
-<ThemedImage alt="连接模型时，可在 API 密钥与本机推理、CLI 账号之间切换" sources={{light: '/img/open-skydive/upstream/connect-zh.png', dark: '/img/open-skydive/upstream/connect-zh-dark.png'}} />
+<ThemedImage alt="连接模型时，可在 API 密钥与本机推理、CLI 账号之间切换" sources={{light: '/img/valen-skydive/upstream/connect-zh.png', dark: '/img/valen-skydive/upstream/connect-zh-dark.png'}} />
 
 ### 快捷键与语音
 

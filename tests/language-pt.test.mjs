@@ -166,7 +166,7 @@ test('the practice demo still runs all three steps in pt-BR', async () => {
 test('tray menu uses 4-row Portuguese labels instead of falling back to Chinese', () => {
   const labels = buildTrayMenuTemplate({ en: 'pt' }).map((item) => item.label)
   assert.deepEqual(labels, [
-    'Mostrar / Ocultar Open Skydive',
+    'Mostrar / Ocultar Valen Skydive',
     'Selecionar área…',
     'Configurações…',
     'Sair',

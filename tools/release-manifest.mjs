@@ -22,19 +22,19 @@ export function releaseAssetNames(version) {
   }
 }
 
-export function renderHomebrewCask({ version, sha256: digest, repo = 'Valen-Team/open-skydive' }) {
+export function renderHomebrewCask({ version, sha256: digest, repo = 'Valen-Team/valen-skydive' }) {
   if (!VERSION_RE.test(version)) throw Error('Invalid cask version: ' + version)
   if (typeof digest !== 'string' || !DIGEST_RE.test(digest.toLowerCase()))
     throw Error('Invalid cask SHA-256: ' + digest)
   if (!REPO_RE.test(repo)) throw Error('Invalid repository: ' + repo)
   const sum = digest.toLowerCase()
   return [
-    'cask "open-skydive" do',
+    'cask "valen-skydive" do',
     `  version "${version}"`,
     `  sha256 "${sum}"`,
     '',
     `  url "https://github.com/${repo}/releases/download/v#{version}/Open-Skydive-#{version}-mac-arm64.dmg"`,
-    '  name "Open Skydive"',
+    '  name "Valen Skydive"',
     '  desc "Steer a desktop with speech, text and live annotations"',
     `  homepage "https://github.com/${repo}"`,
     '',
@@ -73,7 +73,8 @@ export async function buildReleaseManifest({
   if (!REPO_RE.test(repo)) throw Error('Invalid repository: ' + repo)
   const targetDir = resolve(dir)
   const tag = 'v' + version
-  const downloadBase = `https://github.com/${repo}/releases/download/${tag}`
+  const downloadRepo = repo === 'Valen-Team/valen-skydive' ? 'Valen-Team/open-skydive' : repo
+  const downloadBase = `https://github.com/${downloadRepo}/releases/download/${tag}`
   const required = releaseAssetNames(version)
   const normalizedExpected = {}
   for (const [key, rawDigest] of Object.entries(expectedSha256 || {})) {
@@ -138,8 +139,9 @@ export async function buildReleaseManifest({
   const latestDigest = await sha256(latestFile)
   writeFileSync(latestFile + '.sha256', `${latestDigest}  latest.json\n`)
 
-  const cask = renderHomebrewCask({ version, sha256: assets['darwin-arm64-dmg'].sha256, repo })
-  writeFileSync(join(targetDir, 'open-skydive.rb'), cask)
+  const caskRepo = repo === 'Valen-Team/open-skydive' ? 'Valen-Team/valen-skydive' : repo
+  const cask = renderHomebrewCask({ version, sha256: assets['darwin-arm64-dmg'].sha256, repo: caskRepo })
+  writeFileSync(join(targetDir, 'valen-skydive.rb'), cask)
   if (caskPath) {
     const resolvedCask = resolve(caskPath)
     mkdirSync(dirname(resolvedCask), { recursive: true })

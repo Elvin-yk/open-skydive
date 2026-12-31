@@ -2,7 +2,7 @@
 
 这组实验用 0.7 之前的桌面架构测试浏览器导航。浏览器到达目标后，应用还要核验结果。两项分别统计，保留失败与复跑记录。
 
-[完整实验方法与失败分析](https://github.com/Valen-Team/open-skydive/blob/v0.6.7/docs/streaming-planner.zh-CN.md) · [逐次记录](benchmarks/streaming-navigation.json)
+[完整实验方法与失败分析](https://github.com/Valen-Team/valen-skydive/blob/v0.6.7/docs/streaming-planner.zh-CN.md) · [逐次记录](benchmarks/streaming-navigation.json)
 
 ## 最后一组实验
 

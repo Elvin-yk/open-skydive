@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 
-const userData = await mkdtemp(join(tmpdir(), 'open-skydive-test-'))
+const userData = await mkdtemp(join(tmpdir(), 'valen-skydive-test-'))
 const flags = [
   '--user-data-dir=' + userData,
   '--disable-gpu',

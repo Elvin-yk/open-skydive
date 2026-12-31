@@ -23,7 +23,7 @@ const themes = {
 }
 const languages = {
   en: { title: 'Contributors', sub: 'Thank you for the code, documentation, and desktop testing.', count: 'ON GITHUB' },
-  zh: { title: '贡献者', sub: '感谢每一位为 Open Skydive 编写代码、完善文档和测试桌面操作的朋友。', count: '位贡献者' },
+  zh: { title: '贡献者', sub: '感谢每一位为 Valen Skydive 编写代码、完善文档和测试桌面操作的朋友。', count: '位贡献者' },
 }
 const sans = "system-ui,-apple-system,'Segoe UI',Arial,'PingFang SC','Microsoft YaHei',sans-serif"
 const mono = "ui-monospace,'SFMono-Regular',Consolas,'Liberation Mono',monospace"
@@ -72,7 +72,7 @@ export async function renderCards(people, avatars, output) {
 </g>`
     }
     return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="title desc">
-<title id="title">Open Skydive · ${copy.title} (${people.length})</title>
+<title id="title">Valen Skydive · ${copy.title} (${people.length})</title>
 <desc id="desc">${copy.sub} ${people.join(', ')}.</desc>
 <defs>
   <radialGradient id="wash" cx=".82" cy="0" r=".82" gradientTransform="matrix(1 0 0 .83 0 0)">

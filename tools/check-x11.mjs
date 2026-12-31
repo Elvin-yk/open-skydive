@@ -13,7 +13,7 @@ if (!/^:\d+$/.test(process.env.DISPLAY) || process.env.DISPLAY !== process.env.S
   throw Error('Only run on a private Xvfb instance. Set SKYDIVE_PRIVATE_XVFB to its DISPLAY.')
 }
 const run = (...args) => execFileSync('xdotool', args.map(String)).toString().trim()
-const tmp = await mkdtemp(join(tmpdir(), 'open-skydive-x11-'))
+const tmp = await mkdtemp(join(tmpdir(), 'valen-skydive-x11-'))
 const flags = ['--disable-dev-shm-usage', '--disable-gpu', '--user-data-dir=' + tmp]
 if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
 const app = await _electron.launch({

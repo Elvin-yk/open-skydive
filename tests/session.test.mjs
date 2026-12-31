@@ -2706,7 +2706,7 @@ test('streamed leading click waits for its batched type before deciding initial 
 })
 
 test('smart askPolicy runs evidenced navigation and draft input without prompts while keeping unlabeled clicks, send, enter, risky AX, terminal, and protected clicks manual', async () => {
-  const messageReview = { recipient: 'OpenSkydive-Test', text: 'Hi' }
+  const messageReview = { recipient: 'ValenSkydive-Test', text: 'Hi' }
   const openSearch = { name: 'click', x: 145, y: 33, [observedLabel]: 'Search' }
   const typeQuery = { name: 'type', text: 'Hi' }
   const closeSearch = { name: 'key', key: 'escape' }

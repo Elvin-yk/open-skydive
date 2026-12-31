@@ -30,7 +30,7 @@ test('render every profile in both themes and languages, centering the last row'
   for (const [lang, title] of [['en', 'Contributors'], ['zh', '贡献者']]) {
     for (const theme of ['light', 'dark']) {
       const svg = await readFile(join(dir, `contributors-${lang}-${theme}.svg`), 'utf8')
-      assert.ok(svg.includes(`Open Skydive · ${title} (13)`))
+      assert.ok(svg.includes(`Valen Skydive · ${title} (13)`))
       assert.equal(svg.match(/xlink:href="data:image/g).length, people.length)
       assert.match(svg, /translate\(540 319\)"><title>person-12<\/title>/)
     }

@@ -126,8 +126,8 @@ jobs:
       actions: read
     env: &windows-env
       BUNDLE_VOICE: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.with_voice) }}
-      # v0.6.4 through v0.7.0 ship unsigned while the Windows release certificate is pending.
-      SIGN_POLICY: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref != 'refs/tags/v0.6.4' && github.ref != 'refs/tags/v0.6.5' && github.ref != 'refs/tags/v0.6.6' && github.ref != 'refs/tags/v0.6.7' && github.ref != 'refs/tags/v0.7.0' && 'release-signing' || (github.event_name == 'workflow_dispatch' && inputs.sign_windows && 'test-signing') || '' }}
+      # v0.6.4 through v0.7.1 ship unsigned while the Windows release certificate is pending.
+      SIGN_POLICY: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref != 'refs/tags/v0.6.4' && github.ref != 'refs/tags/v0.6.5' && github.ref != 'refs/tags/v0.6.6' && github.ref != 'refs/tags/v0.6.7' && github.ref != 'refs/tags/v0.7.0' && github.ref != 'refs/tags/v0.7.1' && 'release-signing' || (github.event_name == 'workflow_dispatch' && inputs.sign_windows && 'test-signing') || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -456,7 +456,7 @@ jobs:
             gh release create "$GITHUB_REF_NAME" out/* \
               --repo "$GITHUB_REPOSITORY" \
               --verify-tag \
-              --title "Open Skydive ${GITHUB_REF_NAME#v}" \
+              --title "Valen Skydive ${GITHUB_REF_NAME#v}" \
               --generate-notes "${extra[@]}"
           fi
       - name: Sync Homebrew tap when configured
@@ -465,19 +465,19 @@ jobs:
           TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO || format('{0}/homebrew-tap', github.repository_owner) }}
         run: |
           if [ -z "$HOMEBREW_TAP_TOKEN" ]; then
-            echo "HOMEBREW_TAP_TOKEN not set; skipping external tap push (in-repo Casks/open-skydive.rb remains available)."
+            echo "HOMEBREW_TAP_TOKEN not set; skipping external tap push (in-repo Casks/valen-skydive.rb remains available)."
             exit 0
           fi
           tap_dir="$RUNNER_TEMP/homebrew-tap"
           GH_TOKEN="$HOMEBREW_TAP_TOKEN" gh repo clone "$TAP_REPO" "$tap_dir" -- --depth=1
           mkdir -p "$tap_dir/Casks"
-          cp out/open-skydive.rb "$tap_dir/Casks/open-skydive.rb"
+          cp out/valen-skydive.rb "$tap_dir/Casks/valen-skydive.rb"
           cd "$tap_dir"
-          git add Casks/open-skydive.rb
-          if git diff --cached --quiet -- Casks/open-skydive.rb; then
+          git add Casks/valen-skydive.rb
+          if git diff --cached --quiet -- Casks/valen-skydive.rb; then
             exit 0
           fi
           git config user.name "Ziyu Liu"
           git config user.email "113190597+Liuziyu77@users.noreply.github.com"
-          git commit -m "open-skydive ${GITHUB_REF_NAME#v}"
+          git commit -m "valen-skydive ${GITHUB_REF_NAME#v}"
           GH_TOKEN="$HOMEBREW_TAP_TOKEN" git -c credential.helper= -c "credential.https://github.com.helper=!/usr/bin/env gh auth git-credential" push origin HEAD

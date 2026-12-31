@@ -1,6 +1,6 @@
 # 双脑实测存档
 
-这组实验使用 0.7 之前的桌面架构。数据与操作方法见[原始报告](https://github.com/Valen-Team/open-skydive/blob/v0.6.7/docs/dual-decision.zh-CN.md)和 [40 次逐条结果](benchmarks/dual-decision.json)。
+这组实验使用 0.7 之前的桌面架构。数据与操作方法见[原始报告](https://github.com/Valen-Team/valen-skydive/blob/v0.6.7/docs/dual-decision.zh-CN.md)和 [40 次逐条结果](benchmarks/dual-decision.json)。
 
 ## 实际任务
 

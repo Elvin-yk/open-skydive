@@ -430,7 +430,7 @@ else
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=Open Skydive
+Name=Valen Skydive
 Comment=Control your desktop with text and voice
 Exec=$DESKTOP_EXEC
 Icon=$DESKTOP_ICON

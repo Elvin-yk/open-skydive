@@ -103,37 +103,37 @@ export function menuLabels(language) {
   const lang = normalizeLanguage(language)
   if (lang === 'es') {
     return {
-      toggleVisible: 'Mostrar / Ocultar Open Skydive',
+      toggleVisible: 'Mostrar / Ocultar Valen Skydive',
       selectWorkspace: 'Seleccionar área…',
       openSettings: 'Ajustes…',
       quit: 'Salir',
-      tooltip: 'Open Skydive',
+      tooltip: 'Valen Skydive',
     }
   }
   if (lang === 'pt') {
     return {
-      toggleVisible: 'Mostrar / Ocultar Open Skydive',
+      toggleVisible: 'Mostrar / Ocultar Valen Skydive',
       selectWorkspace: 'Selecionar área…',
       openSettings: 'Configurações…',
       quit: 'Sair',
-      tooltip: 'Open Skydive',
+      tooltip: 'Valen Skydive',
     }
   }
   if (lang === 'en') {
     return {
-      toggleVisible: 'Show / Hide Open Skydive',
+      toggleVisible: 'Show / Hide Valen Skydive',
       selectWorkspace: 'Select Workspace…',
       openSettings: 'Settings…',
       quit: 'Quit',
-      tooltip: 'Open Skydive',
+      tooltip: 'Valen Skydive',
     }
   }
   return {
-    toggleVisible: '唤出 / 收起 Open Skydive',
+    toggleVisible: '唤出 / 收起 Valen Skydive',
     selectWorkspace: '框选工作区…',
     openSettings: '设置…',
     quit: '退出',
-    tooltip: 'Open Skydive',
+    tooltip: 'Valen Skydive',
   }
 }
 

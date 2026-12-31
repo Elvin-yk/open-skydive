@@ -602,8 +602,8 @@ export function createLaunch({ call, connected, getCfg }) {
       if (notice) {
         notice.hidden = false
         notice.textContent = pick(
-          'Could not request access. Open System Settings → Privacy & Security to enable Open Skydive.',
-          '暂时无法调起授权弹窗，请在「系统设置 → 隐私与安全性」中开启 Open Skydive。',
+          'Could not request access. Open System Settings → Privacy & Security to enable Valen Skydive.',
+          '暂时无法调起授权弹窗，请在「系统设置 → 隐私与安全性」中开启 Valen Skydive。',
           'No se pudo solicitar el permiso. Abre Ajustes del Sistema → Privacidad y seguridad.',
         )
       }
@@ -709,9 +709,9 @@ export function createLaunch({ call, connected, getCfg }) {
       $('wizPermNotice').hidden = !needsRestartHint
       $('wizPermNotice').textContent = needsRestartHint
         ? pick(
-            'Turn on Open Skydive in System Settings. Restart the app if prompted.',
-            '请在系统设置中开启 Open Skydive 开关；若系统提示重启，请选择「退出并重新打开」。',
-            'Activa Open Skydive en Ajustes del Sistema. Reinicia la app si se solicita.',
+            'Turn on Valen Skydive in System Settings. Restart the app if prompted.',
+            '请在系统设置中开启 Valen Skydive 开关；若系统提示重启，请选择「退出并重新打开」。',
+            'Activa Valen Skydive en Ajustes del Sistema. Reinicia la app si se solicita.',
           )
         : ''
     }

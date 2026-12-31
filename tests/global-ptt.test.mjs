@@ -876,7 +876,7 @@ test('normalizeShortcutConfig resolves conflicts across all platforms for toggle
 })
 
 test('createShortcutManager repairs conflicting persisted shortcuts.json and registers both toggle and globalPtt', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'open-skydive-shortcuts-cascade-'))
+  const dir = mkdtempSync(join(tmpdir(), 'valen-skydive-shortcuts-cascade-'))
   try {
     const active = new Map()
     const globalShortcut = {
@@ -929,7 +929,7 @@ test('createShortcutManager repairs conflicting persisted shortcuts.json and reg
 })
 
 test('saving shortcuts repairs active conflicts when globalPtt is enabled and preserves dormant bindings when disabled', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'open-skydive-slot-save-'))
+  const dir = mkdtempSync(join(tmpdir(), 'valen-skydive-slot-save-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const platform = 'darwin'
   const defaults = defaultShortcuts(platform)

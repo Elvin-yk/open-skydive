@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        This proposal is public. Use fictional examples and remove private data. [Report security or privacy vulnerabilities privately](https://github.com/Valen-Team/open-skydive/security/advisories/new).
-        这里的内容会公开。请使用虚构示例并移除隐私信息。[安全或隐私漏洞请私下报告](https://github.com/Valen-Team/open-skydive/security/advisories/new)。
+        This proposal is public. Use fictional examples and remove private data. [Report security or privacy vulnerabilities privately](https://github.com/Valen-Team/valen-skydive/security/advisories/new).
+        这里的内容会公开。请使用虚构示例并移除隐私信息。[安全或隐私漏洞请私下报告](https://github.com/Valen-Team/valen-skydive/security/advisories/new)。
 
         Search existing issues first. To contribute, wait for a maintainer to approve the scope and add `ready for PR`, then comment to claim the work and wait for assignment.
         请先搜索已有 Issue。如想提交改动，请等维护者同意改动范围并标记 `ready for PR` 后留言认领，获分配后再提 PR。

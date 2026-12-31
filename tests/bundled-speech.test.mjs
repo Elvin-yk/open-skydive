@@ -295,7 +295,7 @@ test('CLI flags and release manifest stay consistent with canonical filenames fo
     for (const name of Object.values(names)) {
       assert.ok(sums.includes(`${latest.assets[Object.keys(names).find((k) => names[k] === name)].sha256}  ${name}`))
     }
-    const cask = readFileSync(join(dir, 'open-skydive.rb'), 'utf8')
+    const cask = readFileSync(join(dir, 'valen-skydive.rb'), 'utf8')
     assert.match(cask, /version "0\.6\.3"/)
     assert.match(cask, new RegExp(`sha256 "${latest.assets['darwin-arm64-dmg'].sha256}"`))
   } finally {

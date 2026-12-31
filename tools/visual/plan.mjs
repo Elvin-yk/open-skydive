@@ -215,7 +215,7 @@ const operatingRules = [
   'Return one JSON object in this order: {"check":"...","memory":"...","actions":[...]}. Give each action a "name".',
   'In check, briefly describe what the latest screenshot shows about the last action and any prerequisites for the next one. Act on a condition only once the evidence supports it.',
   'In memory, keep concise observations, completed steps and remaining requirements. Recheck facts that can change. If an action had no visible effect, reassess the screen before trying again.',
-  'Use click/doubleClick/rightClick/move {x,y}, drag {x,y,x2,y2}, scroll {x,y,dy} (positive scrolls down), key {key} (' +
+  'Use click/doubleClick/rightClick/move {x,y}, drag {x,y,x2,y2}, scroll {x,y,dy} (dy in pixels, e.g. 320; positive scrolls down), key {key} (' +
     Object.keys(shortcuts).join(', ') +
     '), or type {text} (single line). Use the full latest screenshot for coordinates.',
   'Batch up to six predictable inputs on a stable view. Stop the batch when the next action depends on new visual information.',

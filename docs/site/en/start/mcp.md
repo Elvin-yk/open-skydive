@@ -3,7 +3,7 @@ title: "MCP for coding agents"
 description: "Set up the standalone MCP server from source, check capture permissions and use cropped images with local OCR."
 ---
 
-# Use Open Skydive from coding agents (MCP)
+# Use Valen Skydive from coding agents (MCP)
 
 **Run standalone MCP from a source checkout.** The desktop app has no built-in MCP bridge.
 
@@ -11,22 +11,22 @@ description: "Set up the standalone MCP server from source, check capture permis
 
 ## Check permissions and generate client config
 
-Use **Node.js 22.12+** and a [source checkout](https://github.com/Valen-Team/open-skydive). Replace `/path/to/open-skydive` with the absolute path to your checkout. Check status first. This command does not capture the screen, upload images or print credentials.
+Use **Node.js 22.12+** and a [source checkout](https://github.com/Valen-Team/valen-skydive). Replace `/path/to/valen-skydive` with the absolute path to your checkout. Check status first. This command does not capture the screen, upload images or print credentials.
 
 ```sh
-node /path/to/open-skydive/desktop/mcp.mjs --status
+node /path/to/valen-skydive/desktop/mcp.mjs --status
 ```
 
 - Expect `bridge.source` to be `none` and `bridge.online` to be `false` by default. A `permissions.observe` value of `standalone-full-screen` means tools can capture the full screen.
 - To block standalone capture, set `SKYDIVE_MCP_BRIDGE_ONLY=1` in the MCP server process launched by your client. Run `--status` in the same environment. Without an external bridge, expect `permissions.observe` to be `blocked-bridge-unavailable`. You can still supply an image to `skydive_observe`.
 
-Preview the configuration for your client. The generated examples allow standalone capture by default and omit the environment setting above. See the [agent setup guide](https://github.com/Valen-Team/open-skydive/blob/main/skills/open-skydive/SKILL.md) for guided configuration.
+Preview the configuration for your client. The generated examples allow standalone capture by default and omit the environment setting above. See the [agent setup guide](https://github.com/Valen-Team/valen-skydive/blob/main/skills/valen-skydive/SKILL.md) for guided configuration.
 
 ```sh
-node /path/to/open-skydive/desktop/mcp.mjs --print-config claude
-node /path/to/open-skydive/desktop/mcp.mjs --print-config codex
-node /path/to/open-skydive/desktop/mcp.mjs --print-config cursor
-node /path/to/open-skydive/desktop/mcp.mjs --print-config opencode
+node /path/to/valen-skydive/desktop/mcp.mjs --print-config claude
+node /path/to/valen-skydive/desktop/mcp.mjs --print-config codex
+node /path/to/valen-skydive/desktop/mcp.mjs --print-config cursor
+node /path/to/valen-skydive/desktop/mcp.mjs --print-config opencode
 ```
 
 On Linux, standalone capture uses X11 with ImageMagick's `import` or `scrot`. For local OCR, install Tesseract and the language data you need.
@@ -34,15 +34,15 @@ On Linux, standalone capture uses X11 with ImageMagick's `import` or `scrot`. Fo
 ### Claude Code
 
 ```sh
-claude mcp add open-skydive -- node /path/to/open-skydive/desktop/mcp.mjs
+claude mcp add valen-skydive -- node /path/to/valen-skydive/desktop/mcp.mjs
 ```
 
 ### Codex (`~/.codex/config.toml`)
 
 ```toml
-[mcp_servers.open-skydive]
+[mcp_servers.valen-skydive]
 command = "node"
-args = ["/path/to/open-skydive/desktop/mcp.mjs"]
+args = ["/path/to/valen-skydive/desktop/mcp.mjs"]
 ```
 
 ### Cursor (`.cursor/mcp.json`)
@@ -50,9 +50,9 @@ args = ["/path/to/open-skydive/desktop/mcp.mjs"]
 ```json
 {
   "mcpServers": {
-    "open-skydive": {
+    "valen-skydive": {
       "command": "node",
-      "args": ["/path/to/open-skydive/desktop/mcp.mjs"]
+      "args": ["/path/to/valen-skydive/desktop/mcp.mjs"]
     }
   }
 }
@@ -62,13 +62,13 @@ args = ["/path/to/open-skydive/desktop/mcp.mjs"]
 
 Check your version with `opencode --version` before choosing a setup method:
 
-- **OpenCode 2** saves the server in the current project by default. To enable Open Skydive across all projects, insert `--global` before `--`.
+- **OpenCode 2** saves the server in the current project by default. To enable Valen Skydive across all projects, insert `--global` before `--`.
 - **OpenCode 1.19.6** writes to your user configuration. To limit access to one project, use the manual JSON setup below.
 
-Run the command from the project where you want to use Open Skydive (replacing `/path/to/open-skydive` with the absolute path to your checkout):
+Run the command from the project where you want to use Valen Skydive (replacing `/path/to/valen-skydive` with the absolute path to your checkout):
 
 ```sh
-opencode mcp add open-skydive -- node /path/to/open-skydive/desktop/mcp.mjs
+opencode mcp add valen-skydive -- node /path/to/valen-skydive/desktop/mcp.mjs
 ```
 
 For manual project-scoped setup, merge this entry into `opencode.json` or `opencode.jsonc`:
@@ -78,16 +78,16 @@ For manual project-scoped setup, merge this entry into `opencode.json` or `openc
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
     "servers": {
-      "open-skydive": {
+      "valen-skydive": {
         "type": "local",
-        "command": ["node", "/path/to/open-skydive/desktop/mcp.mjs"]
+        "command": ["node", "/path/to/valen-skydive/desktop/mcp.mjs"]
       }
     }
   }
 }
 ```
 
-After either setup method, verify the connection from the same project with `opencode mcp list` and look for `open-skydive` marked `connected` (if OpenCode 2 initially reports `No MCP servers configured`, wait a moment and run it again).
+After either setup method, verify the connection from the same project with `opencode mcp list` and look for `valen-skydive` marked `connected` (if OpenCode 2 initially reports `No MCP servers configured`, wait a moment and run it again).
 
 ## Tools
 
@@ -105,7 +105,7 @@ After either setup method, verify the connection from the same project with `ope
 
 ### Check the connection with a test image
 
-1. Ask the client to call `skydive_observe` with `{"image_path": "/path/to/open-skydive/tests/note.jpg"}`. Check that `captureScope` is `supplied-image`.
+1. Ask the client to call `skydive_observe` with `{"image_path": "/path/to/valen-skydive/tests/note.jpg"}`. Check that `captureScope` is `supplied-image`.
 2. Call `skydive_act` with `{"command":"scroll down","live":false}`. Expect `"mode": "dry-run"` and no scrolling on the desktop.
 
 ## Environment variables

@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        This report is public. Use fictional data and remove secrets and private window contents. [Report security or privacy vulnerabilities privately](https://github.com/Valen-Team/open-skydive/security/advisories/new).
-        这里的内容会公开。请使用虚构数据，移除密钥和其他窗口的隐私信息。[安全或隐私漏洞请私下报告](https://github.com/Valen-Team/open-skydive/security/advisories/new)。
+        This report is public. Use fictional data and remove secrets and private window contents. [Report security or privacy vulnerabilities privately](https://github.com/Valen-Team/valen-skydive/security/advisories/new).
+        这里的内容会公开。请使用虚构数据，移除密钥和其他窗口的隐私信息。[安全或隐私漏洞请私下报告](https://github.com/Valen-Team/valen-skydive/security/advisories/new)。
 
         Search existing issues first. If you only suspect a bug from reading code, use the change proposal form.
         A `confirmed` bug still needs agreement on the fix. To contribute, wait for a maintainer to add `ready for PR`, then comment to claim the work and wait for assignment.

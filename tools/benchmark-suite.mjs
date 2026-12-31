@@ -2566,7 +2566,7 @@ export function compareWithBaseline(report, rawBaseline) {
 
 export function renderMarkdownReport(report) {
   const lines = []
-  lines.push('# Open Skydive 30-Task Public Benchmark Report')
+  lines.push('# Valen Skydive 30-Task Public Benchmark Report')
   lines.push('')
   lines.push(
     `> **Strict provenance notice:** \`controlled_fixture\` and \`simulated_protocol\` results are NOT real third-party desktop app success rates. Every count and timing below is tagged with its exact evidence source.`,

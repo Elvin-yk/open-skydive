@@ -2,13 +2,14 @@
   "name": "open-skydive",
   "productName": "Open Skydive",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.7.1",
   "license": "Apache-2.0",
   "description": "Steer a desktop with speech, text and live annotations.",
   "type": "module",
   "main": "desktop/start.mjs",
   "bin": {
-    "open-skydive-mcp": "./desktop/mcp.mjs"
+    "open-skydive-mcp": "./desktop/mcp.mjs",
+    "valen-skydive-mcp": "./desktop/mcp.mjs"
   },
   "engines": {
     "node": ">=22.12.0"

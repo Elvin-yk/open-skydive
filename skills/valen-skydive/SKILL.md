@@ -1,9 +1,9 @@
 ---
-name: open-skydive
-description: Set up and inspect Open Skydive's standalone MCP server for image analysis, local OCR, visual verification and action previews.
+name: valen-skydive
+description: Set up and inspect Valen Skydive's standalone MCP server for image analysis, local OCR, visual verification and action previews.
 ---
 
-# Open Skydive MCP Skill
+# Valen Skydive MCP Skill
 
 Use this guide to connect Claude Code, Codex, Cursor or OpenCode to the standalone stdio server in a source checkout. Run `desktop/mcp.mjs` with **Node.js 22.12+**.
 
@@ -14,7 +14,7 @@ Use this guide to connect Claude Code, Codex, Cursor or OpenCode to the standalo
 Before modifying any client config or capturing the screen, inspect the environment:
 
 ```sh
-node /path/to/open-skydive/desktop/mcp.mjs --status
+node /path/to/valen-skydive/desktop/mcp.mjs --status
 ```
 
 `--status` does not capture the screen, upload images or print credentials. Expect `bridge.source` to be `none` and `bridge.online` to be `false` in a default setup. If the source is `env`, a separate bridge was configured with environment variables. Confirm its ownership and permissions with the user before proceeding.
@@ -24,10 +24,10 @@ node /path/to/open-skydive/desktop/mcp.mjs --status
 Generate the exact client snippet or command for the user's client:
 
 ```sh
-node /path/to/open-skydive/desktop/mcp.mjs --print-config claude
-node /path/to/open-skydive/desktop/mcp.mjs --print-config codex
-node /path/to/open-skydive/desktop/mcp.mjs --print-config cursor
-node /path/to/open-skydive/desktop/mcp.mjs --print-config opencode
+node /path/to/valen-skydive/desktop/mcp.mjs --print-config claude
+node /path/to/valen-skydive/desktop/mcp.mjs --print-config codex
+node /path/to/valen-skydive/desktop/mcp.mjs --print-config cursor
+node /path/to/valen-skydive/desktop/mcp.mjs --print-config opencode
 ```
 
 **Do not edit client config files or run `mcp add` until the user has reviewed and chosen.** Show the target file or command and confirm the client, capture scope and endpoint.
@@ -41,7 +41,7 @@ node /path/to/open-skydive/desktop/mcp.mjs --print-config opencode
 
 After configuration, verify connectivity **without capturing the live desktop or sending OS input**:
 
-1. Run `node /path/to/open-skydive/desktop/mcp.mjs --status` and confirm the reported `permissions` and `bridge` fields match the user's choice.
+1. Run `node /path/to/valen-skydive/desktop/mcp.mjs --status` and confirm the reported `permissions` and `bridge` fields match the user's choice.
 2. Call `skydive_observe` with a synthetic local image (`image_path` pointing to a test fixture or a tiny base64 PNG `image_url`) to confirm image handling (`source: "input"`, `captureScope: "supplied-image"`).
 3. Call `skydive_act` in dry-run mode:
    ```json

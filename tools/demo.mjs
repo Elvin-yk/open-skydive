@@ -46,6 +46,6 @@ export function start(port = 4173) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const server = start(Number(process.env.PORT || 4173))
   server.once('listening', () =>
-    console.log('Open Skydive · http://127.0.0.1:' + server.address().port + '/ui/index.html'),
+    console.log('Valen Skydive · http://127.0.0.1:' + server.address().port + '/ui/index.html'),
   )
 }

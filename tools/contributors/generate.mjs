@@ -8,7 +8,7 @@ const credits = new URL('./people.json', import.meta.url)
 const output = new URL('out/contributor-cards/', root)
 const cacheFile = new URL('avatars.json', output)
 const query = `query($endCursor: String) {
-  repository(owner: "Valen-Team", name: "open-skydive") {
+  repository(owner: "Valen-Team", name: "valen-skydive") {
     pullRequests(first: 100, states: MERGED, baseRefName: "main", after: $endCursor) {
       nodes { mergedAt author { __typename login } }
       pageInfo { hasNextPage endCursor }
@@ -34,7 +34,7 @@ const avatars = await avatarsFor(people, cache, process.argv.includes('--refresh
 await renderCards(people, avatars, output)
 await writeFile(cacheFile, JSON.stringify(avatars, null, 2) + '\n')
 await writeFile(new URL('README.md', output),
-  `# [Open Skydive](https://github.com/Valen-Team/open-skydive) · Contributors / 贡献者 (${people.length})\n\n${links}\n`)
+  `# [Valen Skydive](https://github.com/Valen-Team/valen-skydive) · Contributors / 贡献者 (${people.length})\n\n${links}\n`)
 
 // Refresh the checked-in shortcuts only when preparing a documentation PR.
 if (process.argv.includes('--sync')) {

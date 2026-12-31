@@ -257,7 +257,7 @@ test('X11 sample scales pointer coordinates and reports Esc, buttons and typing'
 test('X11 type preserves pure text clipboard, refuses rich clipboard and aborts on focus change', async () => {
   const { env, driver } = fixture()
   const progress = []
-  await driver.type('你好 Open Skydive', new AbortController().signal, undefined, (report) => progress.push(report))
+  await driver.type('你好 Valen Skydive', new AbortController().signal, undefined, (report) => progress.push(report))
   assert.deepEqual(progress, [{ dispatched: 0, uncertain: true }])
   assert.equal(env.clipboardText, 'prior')
   assert.deepEqual(env.events, [

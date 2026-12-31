@@ -125,6 +125,9 @@ import { createWorkflowRunner, createWorkflowStore } from './workflows.mjs'
 import { createGlobalPttController, createShortcutManager, detectGlobalPttCapability } from './global-ptt.mjs'
 
 const { app, BrowserWindow, Menu, dialog, globalShortcut, ipcMain, screen, shell, systemPreferences } = electron
+if (!app.commandLine.hasSwitch('user-data-dir')) {
+  app.setPath('userData', join(app.getPath('appData'), 'Open Skydive'))
+}
 const screenshotSize = (frame) => electron.nativeImage.createFromDataURL(frame).getSize()
 const modelPool = createModelConnectionPool()
 const nativePlanner = (slot, provider) => createNativePlanner(slot, provider, screenshotSize, modelPool.send)
@@ -2634,7 +2637,7 @@ function tasksControls() {
           })
           check()
           const body = { success: '选区出现成功文字', failure: '选区出现失败文字', timeout: '选区提醒已超时' }[result]
-          if (electron.Notification.isSupported()) new electron.Notification({ title: 'Open Skydive', body }).show()
+          if (electron.Notification.isSupported()) new electron.Notification({ title: 'Valen Skydive', body }).show()
           return body
         })
       }
@@ -3069,7 +3072,7 @@ else
     syncConfig(setup.config)
     Menu.setApplicationMenu(
       process.platform === 'darwin'
-        ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }])
+        ? Menu.buildFromTemplate([{ label: 'Valen Skydive', role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }])
         : null,
     )
     win = new BrowserWindow({

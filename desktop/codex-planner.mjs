@@ -202,7 +202,7 @@ export function setCodexUserDataDir(dir) {
 }
 
 const CODE_MESSAGES = Object.freeze({
-  codexMissing: '无法运行 Codex CLI。若已安装，请用终端的 PATH 重新启动 Open Skydive。',
+  codexMissing: '无法运行 Codex CLI。若已安装，请用终端的 PATH 重新启动 Valen Skydive。',
   codexUnauthenticated: 'Codex 账号尚未登录，请先在设置中点击登录',
   codexAccountUnavailable: '当前 Codex 账号或套餐不可用，请检查账号状态',
   codexQuota: 'Codex 账号已达到用量或频率限制，请稍后重试',
@@ -464,7 +464,7 @@ export async function detectCodexCli({
 }
 
 function createIsolatedDir() {
-  const dir = mkdtempSync(join(tmpdir(), 'open-skydive-codex-'))
+  const dir = mkdtempSync(join(tmpdir(), 'valen-skydive-codex-'))
   if (process.platform !== 'win32') chmodSync(dir, 0o500)
   return dir
 }
@@ -782,7 +782,7 @@ async function openIsolatedServer({ userDataDir, login, ...options }) {
 
 async function openCodexServer({ binary, project, checkAccount = true, spawn = spawnChild, env = process.env, platform, signal, timeoutMs = 12000 } = {}) {
   const initParams = {
-    clientInfo: { name: 'open-skydive', title: 'Open Skydive', version: manifest.version },
+    clientInfo: { name: 'valen-skydive', title: 'Valen Skydive', version: manifest.version },
     capabilities: { experimentalApi: false },
   }
 

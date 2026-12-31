@@ -238,7 +238,7 @@ test('read-only and missing-asset offers only open a trusted release page', asyn
     const state = await updater.check({ notifyOnly: true })
     assert.equal(state.canDownload, false)
     assert.deepEqual(await updater.apply(), {
-      action: 'openExternal', url: 'https://github.com/Valen-Team/open-skydive/releases/tag/v0.7.0',
+      action: 'openExternal', url: 'https://github.com/Valen-Team/valen-skydive/releases/tag/v0.7.0',
     })
     assert.deepEqual(calls, ['manifest'])
   }

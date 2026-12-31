@@ -91,7 +91,7 @@ try {
    header{display:flex;align-items:center;justify-content:space-between;padding:46px 44px}
    strong{display:block;color:white;font-size:27px;letter-spacing:-.7px;margin-bottom:9px}
    aside{text-align:right}
-   </style><header><div><strong>Open Skydive</strong>${chinese ? '本地指令 · 无需 API' : 'Local commands · No API'}</div>
+   </style><header><div><strong>Valen Skydive</strong>${chinese ? '本地指令 · 无需 API' : 'Local commands · No API'}</div>
    <aside><strong>Chromium</strong>${chinese ? '本地网页 · 脚本代为确认' : 'Local page · Scripted approvals'}</aside></header>`
     await wallpaper.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(bg))
     wallpaper.showInactive()

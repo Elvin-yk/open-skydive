@@ -2,16 +2,16 @@
 
 [中文指南](windows-input-verifier.zh-CN.md)
 
-When you approve a single desktop text entry, you can also allow Open Skydive to verify that field locally if typing is interrupted. The checkbox starts unchecked for every request. The original approval still permits typing if the field cannot be verified. Verification is unavailable for grouped approvals, sensitive drafts, guided or simulated input, live sessions, external actions and workflow replay.
+When you approve a single desktop text entry, you can also allow Valen Skydive to verify that field locally if typing is interrupted. The checkbox starts unchecked for every request. The original approval still permits typing if the field cannot be verified. Verification is unavailable for grouped approvals, sensitive drafts, guided or simulated input, live sessions, external actions and workflow replay.
 
 ## What Resume does
 
-Select **Resume** after a takeover. Open Skydive waits for the original dispatch to settle before it can verify anything. If it is still pending, check the screen and try Resume again.
+Select **Resume** after a takeover. Valen Skydive waits for the original dispatch to settle before it can verify anything. If it is still pending, check the screen and try Resume again.
 
 | Observed state in the original field | Result |
 | --- | --- |
 | All approved text is present, with the caret at the end | The session records the completed input without typing again. |
-| A non-empty exact prefix is present, with the caret at the end | Review the missing suffix. After approval, Open Skydive rechecks the prefix, types only the suffix and checks the result. |
+| A non-empty exact prefix is present, with the caret at the end | Review the missing suffix. After approval, Valen Skydive rechecks the prefix, types only the suffix and checks the result. |
 | Empty, edited, selected, obscured or unverified text, or an unexpected window or field | The task stays paused. Check the screen and stop the task before issuing a new instruction. |
 
 No click, keypress or send action is replayed by the verifier. Stale local follow-up actions are discarded. A model-driven task can plan again after verification. Another voice interruption during recovery pauses the operation.

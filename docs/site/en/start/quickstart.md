@@ -1,6 +1,6 @@
 ---
 title: Quick start
-description: Ask Open Skydive to circle the reload button in your browser. You decide whether to click it.
+description: Ask Valen Skydive to circle the reload button in your browser. You decide whether to click it.
 mdx:
   format: mdx
 ---
@@ -9,7 +9,7 @@ mdx:
 
 [Install the desktop app](packaging.md) and have a vision model ready. You can type throughout this exercise. **Already see the floating input bar?** Skip to [Find the reload button](#first-task).
 
-Want to try the controls first? Open the [browser preview](pathname:///open-skydive/demo/?lang=en), click **Auto** and switch to **Guide Only**. Desktop actions require the installed app.
+Want to try the controls first? Open the [browser preview](pathname:///valen-skydive/demo/?lang=en), click **Auto** and switch to **Guide Only**. Desktop actions require the installed app.
 
 ## Follow the setup wizard
 
@@ -33,7 +33,7 @@ Choose one option below. If you see a lock, select **Unlock saved connection**. 
 
 **Test connection** sends a sample image and a preset question without capturing your desktop. If local verification fails, check that the server is running and the model accepts images.
 
-<ThemedImage alt="The connection screen offers API, local model and CLI sign-in options" sources={{light: '/img/open-skydive/upstream/connect-en.png', dark: '/img/open-skydive/upstream/connect-en-dark.png'}} />
+<ThemedImage alt="The connection screen offers API, local model and CLI sign-in options" sources={{light: '/img/valen-skydive/upstream/connect-en.png', dark: '/img/valen-skydive/upstream/connect-en-dark.png'}} />
 
 ### Shortcuts & Voice
 

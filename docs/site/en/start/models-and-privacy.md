@@ -1,6 +1,6 @@
 ---
 title: Models and privacy
-description: Choose who can see your screen, which area to share and when Open Skydive should wait for approval.
+description: Choose who can see your screen, which area to share and when Valen Skydive should wait for approval.
 ---
 
 # Models and privacy
@@ -41,8 +41,8 @@ For payments, deletions or messages, use **Confirm Each Step** and check each ta
 <a id="gemini-live"></a>
 <a id="qwen-live"></a>
 
-For old live voice settings and data flows, see the [0.6 archive](https://github.com/Valen-Team/open-skydive/blob/v0.6.7/docs/getting-started.md#qwen-live).
+For old live voice settings and data flows, see the [0.6 archive](https://github.com/Valen-Team/valen-skydive/blob/v0.6.7/docs/getting-started.md#qwen-live).
 
 <a id="run-from-source"></a>
 
-[Run from source](../reference/testing.md) · [Environment variables](https://github.com/Valen-Team/open-skydive/blob/main/.env.example)
+[Run from source](../reference/testing.md) · [Environment variables](https://github.com/Valen-Team/valen-skydive/blob/main/.env.example)

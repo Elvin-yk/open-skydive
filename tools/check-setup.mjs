@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 
-const profile = await mkdtemp(join(tmpdir(), 'open-skydive-connect-'))
+const profile = await mkdtemp(join(tmpdir(), 'valen-skydive-connect-'))
 const exe = process.env.SKYDIVE_TEST_EXECUTABLE
 const flags = [
   '--user-data-dir=' + profile,

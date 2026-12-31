@@ -340,7 +340,7 @@ export const TOOLS = [
           minItems: 1,
           maxItems: 8,
           items: { type: 'object' },
-          description: 'Open Skydive visual actions: mark, arrow, draw, or clear.',
+          description: 'Valen Skydive visual actions: mark, arrow, draw, or clear.',
         },
       },
     },

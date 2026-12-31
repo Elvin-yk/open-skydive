@@ -19,7 +19,7 @@ Bundled runtime contents:
   Only inference-required model artifacts (tokens.txt, encoder.int8.onnx,
   decoder.onnx, joiner.int8.onnx, and bpe.model) together with this attribution
   notice and the Apache License 2.0 text (LICENSE-x-asr-model.txt) are bundled
-  in Open Skydive installers. Upstream test scripts (test_onnx.py) and sample
+  in Valen Skydive installers. Upstream test scripts (test_onnx.py) and sample
   audio (test_wavs/) are omitted.
 
 You may obtain a copy of the Apache License, Version 2.0 at:

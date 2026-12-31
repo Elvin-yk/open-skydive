@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/wordmark-dark.svg">
-    <img src="docs/media/wordmark.svg" width="288" alt="Open Skydive">
+    <img src="docs/media/wordmark.svg" width="288" alt="Valen Skydive">
   </picture>
 </p>
 
@@ -12,11 +12,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Valen-Team/open-skydive/releases/latest"><img src="https://img.shields.io/github/v/release/Valen-Team/open-skydive?color=3964FE" alt="最新版本"></a>
+  <a href="https://github.com/Valen-Team/valen-skydive/releases/latest"><img src="https://img.shields.io/github/v/release/Valen-Team/valen-skydive?color=3964FE" alt="最新版本"></a>
   <img src="https://img.shields.io/badge/macOS-Apple%20%E8%8A%AF%E7%89%87%20%C2%B7%20Apple%20%E5%85%AC%E8%AF%81-34C759?logo=apple&amp;logoColor=white" alt="macOS Apple 芯片已公证">
   <img src="https://img.shields.io/badge/Windows-x64-0078D4" alt="Windows x64">
   <img src="https://img.shields.io/badge/Linux-X11%20%7C%20Wayland-E95420?logo=linux&amp;logoColor=white" alt="Linux X11 | Wayland">
-  <a href="https://github.com/Valen-Team/open-skydive/actions/workflows/ci.yml"><img src="https://github.com/Valen-Team/open-skydive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/Valen-Team/valen-skydive/actions/workflows/ci.yml"><img src="https://github.com/Valen-Team/valen-skydive/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-555555" alt="Apache 2.0"></a>
 </p>
 
@@ -25,10 +25,10 @@
 
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong> ·
-  <a href="https://valen-team.github.io/zh-Hans/open-skydive/start/packaging/"><strong>下载安装</strong></a> ·
-  <a href="https://valen-team.github.io/zh-Hans/open-skydive/start/quickstart/">快速上手</a> ·
-  <a href="https://valen-team.github.io/open-skydive/demo/?lang=zh">浏览器预览</a> ·
-  <a href="https://valen-team.github.io/zh-Hans/open-skydive/">文档</a>
+  <a href="https://valen-team.github.io/zh-Hans/valen-skydive/start/packaging/"><strong>下载安装</strong></a> ·
+  <a href="https://valen-team.github.io/zh-Hans/valen-skydive/start/quickstart/">快速上手</a> ·
+  <a href="https://valen-team.github.io/valen-skydive/demo/?lang=zh">浏览器预览</a> ·
+  <a href="https://valen-team.github.io/zh-Hans/valen-skydive/">文档</a>
 </p>
 
 <a id="product-demo"></a>
@@ -36,7 +36,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-070-zh-dark.gif">
-    <img src="docs/media/hero-070-zh-light.gif" width="100%" alt="Open Skydive 跨应用实操演示：左侧对比供应商报价、蓝色虚拟指针在右侧自动填写邮件、按 Esc 拦截直接发送并一句话改存为草稿。">
+    <img src="docs/media/hero-070-zh-light.gif" width="100%" alt="Valen Skydive 跨应用实操演示：左侧对比供应商报价、蓝色虚拟指针在右侧自动填写邮件、按 Esc 拦截直接发送并一句话改存为草稿。">
   </picture>
 </p>
 
@@ -44,7 +44,7 @@
 
 桌面版需要一个能看图的模型。可以复用已登录的 CLI，接入云端 API，或在本机运行 Ollama / LM Studio。内置中英文语音识别在本机运行，打字可跳过麦克风授权。
 
-建议从[圈出浏览器的刷新按钮](https://valen-team.github.io/zh-Hans/open-skydive/start/quickstart/#first-task)开始。再试试日常任务。
+建议从[圈出浏览器的刷新按钮](https://valen-team.github.io/zh-Hans/valen-skydive/start/quickstart/#first-task)开始。再试试日常任务。
 
 | 你想做什么 | 可以这样说 |
 | --- | --- |
@@ -55,44 +55,44 @@
 <a id="connections"></a>
 <a id="privacy"></a>
 
-**提交前检查权限档位和共享范围。** 新安装默认为「自动执行」。使用云端模型时，即使选「仅做指引」，截图也可能发给服务商。[模型、权限与隐私](https://valen-team.github.io/zh-Hans/open-skydive/start/models-and-privacy/) · [所有发行包与校验和](https://github.com/Valen-Team/open-skydive/releases/latest)
+**提交前检查权限档位和共享范围。** 新安装默认为「自动执行」。使用云端模型时，即使选「仅做指引」，截图也可能发给服务商。[模型、权限与隐私](https://valen-team.github.io/zh-Hans/valen-skydive/start/models-and-privacy/) · [所有发行包与校验和](https://github.com/Valen-Team/valen-skydive/releases/latest)
 
 <a id="build"></a>
 
 ## 开发者
 
-[从源码运行](https://valen-team.github.io/zh-Hans/open-skydive/reference/testing/) · [测试指南](docs/testing.md) · [构建安装包](docs/packaging.md#build-from-source) · [历史性能数据](docs/performance.md)
+[从源码运行](https://valen-team.github.io/zh-Hans/valen-skydive/reference/testing/) · [测试指南](docs/testing.md) · [构建安装包](docs/packaging.md#build-from-source) · [历史性能数据](docs/performance.md)
 
 <a id="mcp"></a>
 
-**[独立 MCP 服务](https://valen-team.github.io/zh-Hans/open-skydive/start/mcp/)** 需要从源码运行，可截取整个屏幕。桌面应用的工作区选框对它无效。只需局部时，请先裁剪图片，再通过 `image_path` 传入。[编程助手配置](skills/open-skydive/SKILL.md)
+**[独立 MCP 服务](https://valen-team.github.io/zh-Hans/valen-skydive/start/mcp/)** 需要从源码运行，可截取整个屏幕。桌面应用的工作区选框对它无效。只需局部时，请先裁剪图片，再通过 `image_path` 传入。[编程助手配置](skills/valen-skydive/SKILL.md)
 
 <a id="more-from-valen-team"></a>
 
-[Valen-Decision](https://github.com/Valen-Team/Valen) · [Roller](https://github.com/Valen-Team/Roller) · [Hugging Face Space](https://huggingface.co/spaces/Valen-Team/Open-Skydive)
+[Valen-Decision](https://github.com/Valen-Team/Valen) · [Roller](https://github.com/Valen-Team/Roller) · [Hugging Face Space](https://huggingface.co/spaces/Valen-Team/Valen-Skydive)
 
 ## 社区与贡献
 
-**你最想交给它哪件事？** 欢迎[反馈问题或提出功能建议](https://github.com/Valen-Team/open-skydive/issues/new/choose)（请使用示例数据，并遮挡截图中的隐私信息）。
+**你最想交给它哪件事？** 欢迎[反馈问题或提出功能建议](https://github.com/Valen-Team/valen-skydive/issues/new/choose)（请使用示例数据，并遮挡截图中的隐私信息）。
 
 **[先提 Issue](CONTRIBUTING.md#先提-issue)。** 请等维护者标记 `ready for PR` 后留言认领，获分配后再提 PR。每人同时待审的 PR 最多两个，例外情况见贡献指南。
 
-[贡献指南](CONTRIBUTING.md#简体中文) · [Pull Request](https://github.com/Valen-Team/open-skydive/pulls) · [行为准则](CODE_OF_CONDUCT.md#简体中文) · [私下报告安全漏洞](SECURITY.md#私下报告安全漏洞) · [Discord](https://discord.gg/TcVX8ks7bw) · [微信交流群](https://valen-team.github.io/zh-Hans/community/)
+[贡献指南](CONTRIBUTING.md#简体中文) · [Pull Request](https://github.com/Valen-Team/valen-skydive/pulls) · [行为准则](CODE_OF_CONDUCT.md#简体中文) · [私下报告安全漏洞](SECURITY.md#私下报告安全漏洞) · [Discord](https://discord.gg/TcVX8ks7bw) · [微信交流群](https://valen-team.github.io/zh-Hans/community/)
 
-Open Skydive 是 [Valen Team](https://github.com/Valen-Team) 独立开发的 [OpenAI Skydive](https://openai.com/index/meet-skydive/) 开源替代方案，与 OpenAI 无隶属关系。[技术观察与局限](docs/observations.md) · [Apache 2.0 许可证](LICENSE)
+Valen Skydive 是 [Valen Team](https://github.com/Valen-Team) 独立开发的 [OpenAI Skydive](https://openai.com/index/meet-skydive/) 开源替代方案，与 OpenAI 无隶属关系。[技术观察与局限](docs/observations.md) · [Apache 2.0 许可证](LICENSE)
 
 <a id="贡献者"></a>
-<a href="https://github.com/Valen-Team/open-skydive/graphs/contributors">
+<a href="https://github.com/Valen-Team/valen-skydive/graphs/contributors">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Valen-Team/open-skydive/contributor-cards/contributors-zh-dark.svg">
-    <img src="https://raw.githubusercontent.com/Valen-Team/open-skydive/contributor-cards/contributors-zh-light.svg" width="1080" alt="Open Skydive 贡献者">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Valen-Team/valen-skydive/contributor-cards/contributors-zh-dark.svg">
+    <img src="https://raw.githubusercontent.com/Valen-Team/valen-skydive/contributor-cards/contributors-zh-light.svg" width="1080" alt="Valen Skydive 贡献者">
   </picture>
 </a>
 
 <details>
 <summary>贡献者主页</summary>
 
-[查看实时更新的完整名单](https://github.com/Valen-Team/open-skydive/tree/contributor-cards)
+[查看实时更新的完整名单](https://github.com/Valen-Team/valen-skydive/tree/contributor-cards)
 
 <!-- profiles:start -->
 

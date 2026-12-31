@@ -2,7 +2,7 @@ Unicode true
 !include "MUI2.nsh"
 !include "x64.nsh"
 
-Name "Open Skydive"
+Name "Valen Skydive"
 OutFile "Open-Skydive-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\Open Skydive"
 RequestExecutionLevel user
@@ -26,16 +26,16 @@ ShowUninstDetails show
 
 VIProductVersion "${VERSION}.0"
 VIFileVersion "${VERSION}.0"
-VIAddVersionKey /LANG=${LANG_ENGLISH} "ProductName" "Open Skydive"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "ProductName" "Valen Skydive"
 VIAddVersionKey /LANG=${LANG_ENGLISH} "ProductVersion" "${VERSION}"
-VIAddVersionKey /LANG=${LANG_ENGLISH} "FileDescription" "Open Skydive Installer"
+VIAddVersionKey /LANG=${LANG_ENGLISH} "FileDescription" "Valen Skydive Installer"
 VIAddVersionKey /LANG=${LANG_ENGLISH} "FileVersion" "${VERSION}"
 VIAddVersionKey /LANG=${LANG_ENGLISH} "CompanyName" "Valen Team"
 VIAddVersionKey /LANG=${LANG_ENGLISH} "LegalCopyright" "Apache-2.0"
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "Open Skydive needs 64-bit Windows."
+    MessageBox MB_ICONSTOP "Valen Skydive needs 64-bit Windows."
     Abort
   ${EndIf}
 FunctionEnd
@@ -50,7 +50,7 @@ Section "Open Skydive"
   CreateShortCut "$SMPROGRAMS\Open Skydive\Open Skydive.lnk" "$INSTDIR\Open Skydive.exe" "" "$INSTDIR\icon.ico"
   CreateShortCut "$SMPROGRAMS\Open Skydive\Install offline speech.lnk" "$INSTDIR\install-voice.cmd" "" "$INSTDIR\icon.ico"
   CreateShortCut "$SMPROGRAMS\Open Skydive\Uninstall.lnk" "$INSTDIR\Uninstall.exe"
-  WriteRegStr HKCU "${UNKEY}" "DisplayName" "Open Skydive"
+  WriteRegStr HKCU "${UNKEY}" "DisplayName" "Valen Skydive"
   WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\icon.ico"

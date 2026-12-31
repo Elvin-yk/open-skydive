@@ -25,7 +25,7 @@ import { requestText } from '../desktop/vision.mjs'
 import { createWorkflowRunner, createWorkflowStore } from '../desktop/workflows.mjs'
 
 function makeTempDir() {
-  return mkdtempSync(join(tmpdir(), 'open-skydive-wf-test-'))
+  return mkdtempSync(join(tmpdir(), 'valen-skydive-wf-test-'))
 }
 
 function makeAxObservation({

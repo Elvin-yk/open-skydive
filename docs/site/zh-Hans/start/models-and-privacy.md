@@ -41,8 +41,8 @@ description: 连接视觉模型前，先决定谁能看到画面、共享多大�
 <a id="gemini-live"></a>
 <a id="qwen-live"></a>
 
-旧版实时语音的配置和数据范围见 [0.6 系列存档](https://github.com/Valen-Team/open-skydive/blob/v0.6.7/docs/getting-started.zh-CN.md#qwen-live)。
+旧版实时语音的配置和数据范围见 [0.6 系列存档](https://github.com/Valen-Team/valen-skydive/blob/v0.6.7/docs/getting-started.zh-CN.md#qwen-live)。
 
 <a id="run-from-source"></a>
 
-[从源码运行](https://valen-team.github.io/zh-Hans/open-skydive/reference/testing/) · [环境变量示例](https://github.com/Valen-Team/open-skydive/blob/main/.env.example)
+[从源码运行](https://valen-team.github.io/zh-Hans/valen-skydive/reference/testing/) · [环境变量示例](https://github.com/Valen-Team/valen-skydive/blob/main/.env.example)
