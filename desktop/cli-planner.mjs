@@ -800,21 +800,34 @@ export async function readCliStatus(
       loggedIn = false
     }
   } else if (cliProvider === 'opencode-cli') {
-    let authChecked = false
-    try {
-      const { stdout, stderr } = await execFile(cli.binary, [...prefixArgs, 'auth', 'list'], {
+    const authList = (...flags) =>
+      execFile(cli.binary, [...prefixArgs, 'auth', 'list', ...flags], {
         env: runEnv,
         timeout: 6000,
         windowsHide: true,
       })
-      const out = stripAnsi(`${stdout || ''}\n${stderr || ''}`).trim()
-      authChecked = true
-      loggedIn =
-        out.length > 0 &&
-        !/\b0 credentials\b|no credentials|not logged in|empty/i.test(out) &&
-        (/[●•✓]|anthropic|openai|google|github|copilot|api|oauth/i.test(out))
+    let authChecked = false
+    let integrations
+    try {
+      integrations = JSON.parse((await authList('--format', 'json')).stdout)
     } catch {
-      authChecked = false
+      // Older versions only print text.
+    }
+    if (Array.isArray(integrations)) {
+      authChecked = true
+      loggedIn = integrations.some((item) => Array.isArray(item?.connections) && item.connections.length > 0)
+    } else {
+      try {
+        const { stdout, stderr } = await authList()
+        const out = stripAnsi(`${stdout || ''}\n${stderr || ''}`).trim()
+        authChecked = true
+        loggedIn =
+          out.length > 0 &&
+          !/\b0 credentials\b|no credentials|not logged in|empty/i.test(out) &&
+          (/[●•✓]|anthropic|openai|google|github|copilot|api|oauth/i.test(out))
+      } catch {
+        authChecked = false
+      }
     }
     if (!authChecked) {
       try {

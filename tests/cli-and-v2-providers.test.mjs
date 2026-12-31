@@ -730,3 +730,27 @@ test('v2 Model Connection UI renders 11 provider cards, inline proxy protocols, 
   }
 })
 
+test('OpenCode sign-in status reads auth list JSON and falls back to text on older versions', async () => {
+  const account = { id: 'opencode', name: 'OpenCode', connections: [{ type: 'credential', id: 'cred-1', label: 'Personal', method: 'oauth' }] }
+  const envKey = { id: 'openai', name: 'OpenAI', connections: [{ type: 'env', name: 'OPENAI_API_KEY' }] }
+  const loggedIn = async ({ json, text }) => {
+    const { loggedIn } = await readCliStatus('opencode-cli', {
+      binary: '/fake/opencode',
+      execFile: async (_binary, args) => {
+        if (args.includes('--version')) return { stdout: 'opencode v2.7.0' }
+        if (!args.includes('--format')) return { stdout: text }
+        if (!json) throw Error('Unknown argument: format')
+        return { stdout: JSON.stringify(json) }
+      },
+    })
+    return loggedIn
+  }
+
+  assert.equal(await loggedIn({ json: [account], text: 'OpenCode  Personal                    stored' }), true)
+  assert.equal(await loggedIn({ json: [envKey], text: 'OpenAI  OPENAI_API_KEY              environment' }), true)
+  assert.equal(await loggedIn({ json: [], text: 'No authenticated integrations' }), false)
+  assert.equal(await loggedIn({ json: [{ ...envKey, connections: [] }], text: 'OpenAI' }), false)
+  assert.equal(await loggedIn({ json: [{ connections: 'oops' }], text: '' }), false)
+  assert.equal(await loggedIn({ text: '● Anthropic OAuth\n● OpenAI API' }), true)
+  assert.equal(await loggedIn({ text: '0 credentials' }), false)
+})
