@@ -1028,6 +1028,7 @@ export const ptBR = {
   "Local CLI is not signed in. Click Sign in or authenticate in your terminal, then click Refresh.": "A CLI local não está autenticada. Clique em Entrar ou faça login no terminal e atualize.",
   "Run 'opencode auth login' in your terminal to link a provider, then click Refresh.": "Execute 'opencode auth login' no terminal para vincular uma conta e depois clique em Atualizar.",
   "Blocked an attempt by the CLI planning session to call a local tool.": "Uma tentativa da sessão CLI de chamar uma ferramenta local foi bloqueada.",
+  "This CLI version is not compatible with Open Skydive. Update both to the latest version, then try again.": "Esta versão da CLI não é compatível com o Open Skydive. Atualize ambos para a versão mais recente e tente novamente.",
   "Startup wizard steps": "Etapas do assistente inicial",
   "System Permissions": "Permissões do sistema",
   "Shortcuts & Voice": "Atalhos e voz",

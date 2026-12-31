@@ -56,6 +56,18 @@ test('model compatibility messages explain what to do in the selected language',
   }
 })
 
+test('an incompatible CLI is not reported as a network problem in any language', async () => {
+  for (const [locale, next] of [
+    ['zh-CN', '更新'],
+    ['en', 'Update both'],
+    ['es-419', 'Actualiza ambos'],
+    ['pt-BR', 'Atualize ambos'],
+  ]) {
+    const { probeMessage } = await loadLanguage(locale)
+    assert.ok(probeMessage('cliIncompatible', 'opencode-cli').includes(next), locale)
+  }
+})
+
 test('numbered control feedback and the last hit-test failure keep the UI language and reason', async () => {
   const feedback = '已标出 2 个控件编号，请说“点击编号 1”或“圈出编号 1”'
   const blocked = '目标实时复检未通过 (context_mismatch)'

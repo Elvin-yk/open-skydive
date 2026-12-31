@@ -819,6 +819,7 @@ const translations = {
   "本机 CLI 尚未登录。请点击登录账号或在终端完成登录后刷新状态。": "Local CLI is not signed in. Click Sign in or authenticate in your terminal, then click Refresh.",
   "请在终端运行 opencode auth login 完成账号绑定，然后点击刷新状态。": "Run 'opencode auth login' in your terminal to link a provider, then click Refresh.",
   "CLI 规划会话尝试调用本机工具，已立即拦截。": "Blocked an attempt by the CLI planning session to call a local tool.",
+  "当前 CLI 版本与 Open Skydive 的协议不兼容。请将两者更新到最新版本后重试。": "This CLI version is not compatible with Open Skydive. Update both to the latest version, then try again.",
   "启动向导步骤": "Startup wizard steps",
   "系统权限": "System Permissions",
   "快捷键与语音": "Shortcuts & Voice",
@@ -1746,6 +1747,7 @@ const spanishTranslations = {
   "Local CLI is not signed in. Click Sign in or authenticate in your terminal, then click Refresh.": "La CLI local no ha iniciado sesión. Haz clic en Iniciar sesión o autentícate en la terminal y actualiza.",
   "Run 'opencode auth login' in your terminal to link a provider, then click Refresh.": "Ejecuta 'opencode auth login' en tu terminal para vincular una cuenta y luego pulsa Actualizar.",
   "Blocked an attempt by the CLI planning session to call a local tool.": "Se bloqueó un intento de la sesión CLI de llamar a una herramienta local.",
+  "This CLI version is not compatible with Open Skydive. Update both to the latest version, then try again.": "Esta versión de la CLI no es compatible con Open Skydive. Actualiza ambos a la última versión e inténtalo de nuevo.",
   "Startup wizard steps": "Pasos del asistente de inicio",
   "System Permissions": "Permisos del sistema",
   "Shortcuts & Voice": "Atajos y voz",
@@ -1949,6 +1951,7 @@ const probeMessages = {
   cliUnauthenticated: '本机 CLI 尚未登录。请点击登录账号或在终端完成登录后刷新状态。',
   cliTerminalLogin: '请在终端运行 opencode auth login 完成账号绑定，然后点击刷新状态。',
   cliToolBlocked: 'CLI 规划会话尝试调用本机工具，已立即拦截。',
+  cliIncompatible: '当前 CLI 版本与 Open Skydive 的协议不兼容。请将两者更新到最新版本后重试。',
 }
 
 export function probeMessage(code, provider, protocol) {
