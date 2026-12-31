@@ -45,6 +45,16 @@ test('pt-BR is selected from the URL, the saved choice and the system language',
   await withLanguage({ saved: 'en', navigator: 'pt-BR' }, ({ lang }) => assert.equal(lang, 'en'))
 })
 
+test('pt-BR covers the English keys for desktop status and prompt text', async () => {
+  await withLanguage({ search: '?lang=en', navigator: 'pt-BR' }, ({ t }) => {
+    for (const zh of ['系统权限已变更，请重新授权辅助功能与屏幕录制', '观察与规划', '执行', '输入新指令，或点右侧继续…']) {
+      const english = t(zh)
+      assert.notEqual(english, zh)
+      assert.equal(typeof ptBR[english], 'string', english)
+    }
+  })
+})
+
 test('pt-BR translates copy from t(), pick() and connection messages', async () => {
   await withLanguage({ search: '?lang=pt-BR' }, ({ t, pick, connectionMessage, probeMessage }) => {
     assert.equal(t('正在聆听…'), 'Ouvindo…')

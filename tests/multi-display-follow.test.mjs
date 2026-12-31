@@ -26,8 +26,6 @@ import { openX11 } from '../desktop/x11.mjs'
 import { createTrayController } from '../desktop/tray.mjs'
 import { windowLayout } from '../desktop/window-layout.mjs'
 import { Session } from '../src/session.mjs'
-import { t } from '../ui/language.mjs'
-import { ptBR } from '../ui/pt-br.mjs'
 
 const DISPLAY_1 = Object.freeze({
   id: 1,
@@ -445,7 +443,7 @@ test('3c. new vision task first-frame capture auto-switches when foreground wind
   control.close()
 })
 
-test('4. driver display rebind, crossDisplay mixed-DPI windowBounds, openMac bundleId, silent-login guard, and i18n parity', async () => {
+test('4. driver display rebind, crossDisplay mixed-DPI windowBounds, openMac bundleId, and silent-login guard', async () => {
   const d1 = { id: 1, bounds: { x: 0, y: 0, width: 1536, height: 864 }, scaleFactor: 1.25 }
   const d2 = { id: 2, bounds: { x: 1536, y: 0, width: 1920, height: 1080 }, scaleFactor: 2 }
   const mixedScreen = {
@@ -554,13 +552,6 @@ test('4. driver display rebind, crossDisplay mixed-DPI windowBounds, openMac bun
   })
   silentTray.setPreferences({ openAtLogin: true })
   assert.equal(silentTray.shouldStartHidden(), true)
-
-  // i18n parity for added strings
-  for (const zh of ['系统权限已变更，请重新授权辅助功能与屏幕录制', '观察与规划', '执行', '输入新指令，或点右侧继续…']) {
-    const enStr = t(zh)
-    assert.notEqual(enStr, zh)
-    assert.equal(typeof ptBR[enStr], 'string')
-  }
 })
 
 test('5. polluted v2 capsule preferences reset to top-center, main.mjs has no first-frame display jump, fast aliases open Chrome/Bilibili, and paused Enter supersedes task', async () => {
