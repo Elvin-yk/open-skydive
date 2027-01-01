@@ -8,6 +8,7 @@
 <h3 align="center">随时可接管的开源桌面 AI 助手 · macOS、Windows 与 Linux</h3>
 
 <p align="center">
+  受 <a href="https://openai.com/index/meet-skydive/">OpenAI Skydive</a> 启发的独立开源桌面助手。<br>
   在悬浮栏里说出或键入任务。让助手标出位置、逐步操作，或按 <kbd>Esc</kbd> 随时接管。
 </p>
 
@@ -28,7 +29,8 @@
   <a href="https://valen-team.github.io/zh-Hans/skydive/docs/start/packaging/"><strong>下载安装</strong></a> ·
   <a href="https://valen-team.github.io/zh-Hans/skydive/docs/start/quickstart/">快速上手</a> ·
   <a href="https://valen-team.github.io/zh-Hans/skydive/demo/">浏览器预览</a> ·
-  <a href="https://valen-team.github.io/zh-Hans/skydive/docs/">文档</a>
+  <a href="https://valen-team.github.io/zh-Hans/skydive/docs/">文档</a> ·
+  <a href="https://github.com/Valen-Team/valen-skydive/discussions">讨论区</a>
 </p>
 
 <a id="product-demo"></a>
@@ -39,6 +41,18 @@
     <img src="docs/media/hero-070-zh-light.gif" width="100%" alt="Valen Skydive 跨应用实操演示：左侧对比供应商报价、蓝色虚拟指针在右侧自动填写邮件、按 Esc 拦截直接发送并一句话改存为草稿。">
   </picture>
 </p>
+
+## 为什么选择 Valen Skydive
+
+| | 核心特性 |
+| --- | --- |
+| **全平台桌面端** | 提供 macOS（Apple 芯片，已 Apple 公证）、Windows x64 与 Linux 安装包（X11 支持完整键鼠控制；Wayland 默认只做标注，指针控制需额外授权，键盘输入需要 X11）。 |
+| **接入自己的视觉模型** | 支持 Ollama / LM Studio 完全本地运行，也可复用已登录 CLI 或接入自己的云端 API。 |
+| **本地语音 + 打字** | 内置本地中英文语音识别；不授权麦克风也可直接打字使用。 |
+| **随时可接管** | 支持「仅做指引」圈出位置、逐步确认，或自动执行时按 <kbd>Esc</kbd> 随时打断改向。 |
+| **开源可扩展** | Apache 2.0 协议开源，并提供面向编程助手的[独立 MCP 服务](https://valen-team.github.io/zh-Hans/skydive/docs/start/mcp/)。 |
+
+**下载安装：** [macOS](https://valen-team.github.io/zh-Hans/skydive/docs/start/packaging/#macos-first-launch) · [Windows](https://valen-team.github.io/zh-Hans/skydive/docs/start/packaging/#windows) · [Linux](https://valen-team.github.io/zh-Hans/skydive/docs/start/packaging/#linux) · [终端与 Homebrew 安装](https://valen-team.github.io/zh-Hans/skydive/docs/start/packaging/#one-line-install) · [所有发行包与校验和](https://github.com/Valen-Team/valen-skydive/releases/latest)
 
 ## 第一次使用
 
@@ -73,11 +87,11 @@
 
 ## 社区与贡献
 
-**[快速反馈](https://github.com/Valen-Team/valen-skydive/issues/new?template=feedback.yml)** 你试了什么桌面任务？结果如何？请使用虚构示例。中英文均可，几句话就够了。
+**[Show & Tell](https://github.com/Valen-Team/valen-skydive/discussions/600)** 欢迎分享你用 Skydive 自动化的桌面任务，或提交**[快速反馈](https://github.com/Valen-Team/valen-skydive/issues/new?template=feedback.yml)**（中英文均可，几句话就够了，请使用虚构示例）。
 
 **想参与开发？** [查看可认领任务](https://github.com/Valen-Team/valen-skydive/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+label%3A%22ready+for+PR%22)，或[提出改动建议](https://github.com/Valen-Team/valen-skydive/issues/new?template=feature_request.yml)。请按[贡献指南](CONTRIBUTING.md#先提-issue)认领标有 `ready for PR` 的 Issue，等维护者分配给你后再提 PR。
 
-[报告故障](https://github.com/Valen-Team/valen-skydive/issues/new?template=bug_report.yml) · [Pull Request](https://github.com/Valen-Team/valen-skydive/pulls) · [行为准则](CODE_OF_CONDUCT.md#简体中文) · [私下报告安全漏洞](SECURITY.md#私下报告安全漏洞) · [Discord](https://discord.gg/TcVX8ks7bw) · [微信交流群](https://valen-team.github.io/zh-Hans/community/)
+[讨论区](https://github.com/Valen-Team/valen-skydive/discussions) · [报告故障](https://github.com/Valen-Team/valen-skydive/issues/new?template=bug_report.yml) · [Pull Request](https://github.com/Valen-Team/valen-skydive/pulls) · [行为准则](CODE_OF_CONDUCT.md#简体中文) · [私下报告安全漏洞](SECURITY.md#私下报告安全漏洞) · [Discord](https://discord.gg/TcVX8ks7bw) · [微信交流群](https://valen-team.github.io/zh-Hans/community/)
 
 Valen Skydive 是 [Valen Team](https://github.com/Valen-Team) 独立开发的 [OpenAI Skydive](https://openai.com/index/meet-skydive/) 开源替代方案，与 OpenAI 无隶属关系。[技术观察与局限](docs/observations.md) · [Apache 2.0 许可证](LICENSE)
 
