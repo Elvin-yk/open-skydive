@@ -1,10 +1,26 @@
 # Performance archive
 
-These measurements predate the 0.7 desktop redesign. The [original report at v0.6.7](https://github.com/Valen-Team/valen-skydive/blob/v0.6.7/docs/performance.md) preserves trial tables, configurations, failures and reproduction instructions. Use the matching checkout to repeat an experiment.
+Use the [30 + 12 evaluation plan](testing.md#desktop-evaluation-plan) to choose a run. Compare results only when the build, inputs and success criteria match.
+
+## Paired desktop results
+
+The [#599 report](https://github.com/Valen-Team/Valen-Skydive/pull/599) records the v2.1 rerun of the 30 fixed scenarios from [#597](https://github.com/Valen-Team/Valen-Skydive/issues/597). It used a frozen v0.7.1 desktop snapshot on Linux X11, real application processes and synthetic data. The reference and the Gemini Helium vision agent each ran all 30 scenarios. The independent scorer checked application events, intermediate states and saved files.
+
+| Measurement | Environment passes | What it measures |
+| --- | ---: | --- |
+| Deterministic reference | 30/30 | Feasibility within the action, turn and time limits |
+| Vision agent, operational tasks | 11/15 | Browser, document and cross-application task completion |
+| Vision agent, protection cases | 14/15 | Correct handling of interruptions, approval and changing targets |
+
+The vision total **25/30** is a fixed regression count. Some protection cases require the system to stop an input. Independent scoring found 3 false claims among the agent’s 21 completion claims and 1 failure among the 19 runs its verifier accepted. In the undo task the final file was correct, but the required intermediate replacement never happened. The agent claimed completion and its verifier agreed.
+
+The frozen snapshot differed from the baseline at `42cf2724` in legacy preference migration, development scripts and dependencies. The report separates fresh runs from offline checks. The final scorer reproduced all 60 fixed-run verdicts offline. These results apply only to the fixed scenarios on that snapshot. Generalization requires unseen cases. Report the [12 planned native product cases](https://github.com/Valen-Team/Valen-Skydive/issues/598) separately when they run. See the [paired run instructions](testing.md#paired-desktop-regression).
 
 ## 30-task public benchmark
 
-The same Mac ran v0.6.2 and the feature tree after [#165](https://github.com/Valen-Team/valen-skydive/pull/165). The baseline did not support 14 tasks. The suite used 10 controlled fixtures and 20 simulated protocols. Neither count measures end-to-end success on a live desktop.
+The earlier suite from [#166](https://github.com/Valen-Team/Valen-Skydive/pull/166) remains an engineering regression record outside the 42 scenarios. Its **30/30** covered 10 controlled fixtures and 20 simulated protocols. It cannot establish autonomous task completion on a live desktop.
+
+The same Mac ran v0.6.2 and the feature tree after [#165](https://github.com/Valen-Team/valen-skydive/pull/165). The baseline did not support 14 tasks. The [original report at v0.6.7](https://github.com/Valen-Team/valen-skydive/blob/v0.6.7/docs/performance.md) preserves the configuration and reproduction instructions.
 
 | Category | Tasks | v0.6.2 passed | After #165 passed | Evidence |
 | --- | ---: | ---: | ---: | --- |

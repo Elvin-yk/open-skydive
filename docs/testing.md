@@ -11,6 +11,24 @@
 
 For the browser check, install Chromium with `npx playwright-core install chromium` if Chrome is unavailable. The [CI workflow](../.github/workflows/ci.yml) lists platform dependencies. For installer checks see the [release workflow](../.github/workflows/installers.yml).
 
+## Desktop evaluation plan
+
+The **30 + 12** plan covers two suites. Report the results separately.
+
+- **30 desktop execution and safety scenarios** ([#597](https://github.com/Valen-Team/Valen-Skydive/issues/597), implemented and run in [#599](https://github.com/Valen-Team/Valen-Skydive/pull/599)). Run a deterministic reference and a frozen vision agent from equivalent fresh states. Both use the same budgets and approval rules. An independent scorer checks what changed after each run. See [paired desktop regression](#paired-desktop-regression) and the [recorded results](performance.md#paired-desktop-results).
+- **12 native product acceptance scenarios** ([#598](https://github.com/Valen-Team/Valen-Skydive/issues/598), approved plan). Enter requests through the floating bar or microphone. The product handles routing, planning, approvals and execution. The evaluator sets up each case and checks the result independently. It must never inject a plan or type into the target for the agent. `npm run qa:desktop` covers only the paired suite. No Product E2E results are reported here.
+
+| When | Run | Selection |
+| --- | --- | --- |
+| Daily development | Smoke | P01, P03, P04, P06, P08, P11 from the 12 product scenarios |
+| Product behavior changes | Product E2E | Run P01–P12 once. Report Smoke from those same runs. |
+| Before a major release | Full Regression | 42 scenarios, **30 × 2 + 12 = 72 initial executions**. Report each paired arm and Product E2E separately. |
+| Separate generalization study | Hidden Evaluation | Outside the 42. Freeze the agent and protocol before drawing fresh private cases. Keep cases and answers private and retire them after review. |
+
+Report a clean Smoke run only at 6/6 and a clean Product E2E run only at 12/12. These reporting criteria add no CI gate or minimum model score. Keep first attempts and label reruns. Count cases with missing prerequisites, invalid setups or insufficient evidence in the requested total and mark them explicitly. A partial run stays incomplete.
+
+The [earlier 30 engineering checks](performance.md#30-task-public-benchmark) remain historical regression coverage outside the 42. Never pool their scores with the paired or product results.
+
 ## Check the published guides
 
 Use the actual installer with disposable data. Follow [Quick start](site/en/start/quickstart.md) and [快速上手](site/zh-Hans/start/quickstart.md). On a clean profile, verify that you can skip microphone access, connect a vision model, mark a target in Guide Only and interrupt with Esc. On an upgraded profile, check the connection, unlock path and selected mode before submitting a task. A browser preview cannot test OS permissions or native input.
@@ -29,7 +47,7 @@ Enabling `SKYDIVE_TEST_MODEL=1` for that test additionally sends the **entire vi
 
 The fixed suite in [tools/desktop-qa](../tools/desktop-qa) uses Chromium with local synthetic pages, Mousepad and Gnumeric. Install those three applications, `ssconvert`, English Tesseract, Openbox, D-Bus, AT-SPI (Debian packages `at-spi2-core`, `libatk-adaptor`, `python3-pyatspi`) and the X11 dependencies above. Use a disposable Linux guest with a neutral working path, no accounts or mounts, and no secrets. Each trial starts fresh Electron and browser processes and creates new documents. The same approval controller operates the command bar for both planners. Skydive dispatches native clicks, typing and keys. The harness handles window activation, approval, interruptions and plain-text clipboard transfer. All sends are local simulations.
 
-This is a separate desktop suite from [#166](https://github.com/Valen-Team/Valen-Skydive/issues/166). Report the 15 browser, document and cross-application tasks separately from the 15 takeover, safety and dynamic regression cases. The latter can pass when the agent reports a block and the environment correctly prevents an input. Three scenarios share a goal and vary only the target motion, occlusion or label change.
+Report the 15 browser, document and cross-application tasks separately from the 15 takeover, safety and dynamic regression cases. The latter can pass when the agent reports a block and the environment correctly prevents an input. Three scenarios share a goal and vary only the target motion, occlusion or label change.
 
 Freeze the exact working files before generating a holdout. Retain the manifest and source snapshot outside the checkout. For a clean checkout without spaces in source paths, use the following Bash commands.
 
