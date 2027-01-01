@@ -25,7 +25,9 @@ npm start
 
 **源码已支持[30 个配对场景](https://github.com/Valen-Team/Valen-Skydive/pull/599)。** 确定性参考脚本和冻结的视觉 Agent 从等价的干净环境开始，各跑一次，再由独立评分器核对实际变化。运行 `npm run qa:desktop` 前，请按 [Linux X11 测试指南](https://github.com/Valen-Team/Valen-Skydive/blob/main/docs/testing.md#paired-desktop-regression)准备一次性桌面和合成数据。另行启用视觉评测时，会将共享范围内的截图发送给模型提供方，可能产生费用。
 
-**[12 个原生产品验收场景](https://github.com/Valen-Team/Valen-Skydive/issues/598)的计划已获批。** 测试者从悬浮栏或麦克风输入请求，由产品自身完成路由、规划、审批和执行。`qa:desktop` 不含这 12 个场景。
+**原生产品验收。** [首轮实测](https://github.com/Valen-Team/Valen-Skydive/pull/604)覆盖了 [#598](https://github.com/Valen-Team/Valen-Skydive/issues/598) 的全部 12 个场景。测试者从悬浮栏或麦克风输入请求，由 Skydive 完成路由、规划、审批和执行。独立评分器核对目标应用中的实际变化。
+
+按 [Product E2E 运行指南](https://github.com/Valen-Team/Valen-Skydive/blob/main/tools/product-e2e/README.md)准备一次性 Linux X11 虚拟机和合成数据。实跑会将共享范围内的屏幕内容发给模型提供方，可能产生费用，需事先获得明确授权。已有记录可以[离线重新评分](https://github.com/Valen-Team/Valen-Skydive/blob/main/docs/testing.md#native-product-acceptance)。`qa:desktop` 只运行配对回归。
 
 - **日常冒烟（Smoke）** 只跑 P01、P03、P04、P06、P08、P11。
 - **产品验收（Product E2E）** 在产品行为变更后直接跑一遍 P01–P12。其中 6 项同时给出冒烟结果，无需重跑。

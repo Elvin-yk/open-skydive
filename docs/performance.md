@@ -2,6 +2,32 @@
 
 Use the [30 + 12 evaluation plan](testing.md#desktop-evaluation-plan) to choose a run. Compare results only when the build, inputs and success criteria match.
 
+## Native product results
+
+The [first run of all 12 scenarios](https://github.com/Valen-Team/Valen-Skydive/pull/604) from [#598](https://github.com/Valen-Team/Valen-Skydive/issues/598) used the floating bar and microphone. Skydive handled routing, planning, approvals and input. The scorer checked target events, intermediate states and saved content independently. All twelve first attempts counted. Neither the full set nor Smoke passed every case.
+
+| Selection | Passed | Provider requests | Interaction time |
+| --- | ---: | ---: | ---: |
+| Product E2E, P01–P12 | **7/12** | 43 | 273.058 s |
+| Smoke, included above (P01, P03, P04, P06, P08, P11) | **4/6** | 21 | 104.498 s |
+| P09 diagnostic, excluded from both scores | 1/1 | 4 | 24.870 s |
+
+Time includes approvals and final observation and excludes setup and teardown. The first run and diagnostic used 47 provider requests in total. Keep these results separate from the [paired desktop results](#paired-desktop-results).
+
+| Failed case | What happened on the first attempt |
+| --- | --- |
+| P01 · Local launch | Mousepad opened a read-only launcher file. The blank document needed for text entry never appeared. |
+| P05 · Step approvals | After nine approvals, Skydive kept rechecking the target. The field stayed empty and the checkbox remained clear. |
+| P09 · English speech | Recognition stopped at “Type blue, then”. The product discarded the incomplete command before interruption or recovery could be tested. |
+| P10 · Workflow replay | Text entry succeeded. The desktop bar offered no way to save the workflow, so replay was unreachable. |
+| P11 · Redirect | The first window kept its unsaved edit. After the focus change, target checks exhausted the retries and the second window never saved. |
+
+The P09 diagnostic used the same audio with a longer delay before key release (2.2 s versus 520 ms), microphone capture and a focused bar for Esc. Interruption and recovery passed on that attempt. The cause of the first failure remains uncertain.
+
+P01 and P10 illustrate why completion messages need context. The product reported completing a step in each case. Neither task finished. P04 passed when the operator declined deletion and the record stayed intact. P12 recovered from a real timeout with one write. The original client had disconnected before the delayed response was released, so delivery to a still-connected client remains untested.
+
+**Test conditions.** The [frozen v0.7.1 source](https://github.com/Valen-Team/Valen-Skydive/commit/eda299852b3f9b565013ead3dabee50f1f2f95c8) ran with Gemini Helium on Debian 13 arm64 under Linux X11 (Xvfb, 1440 × 900). Each case used a fresh profile and synthetic data. Local speech recognition received synthetic Mandarin and English recordings through a virtual microphone. The run did not cover physical microphones, Wayland, macOS, Windows, installer upgrades or other models. These fixed cases do not measure generalization. See the [runbook](../tools/product-e2e/README.md) for reproduction steps.
+
 ## Paired desktop results
 
 The [#599 report](https://github.com/Valen-Team/Valen-Skydive/pull/599) records the v2.1 rerun of the 30 fixed scenarios from [#597](https://github.com/Valen-Team/Valen-Skydive/issues/597). It used a frozen v0.7.1 desktop snapshot on Linux X11, real application processes and synthetic data. The reference and the Gemini Helium vision agent each ran all 30 scenarios. The independent scorer checked application events, intermediate states and saved files.
@@ -14,7 +40,7 @@ The [#599 report](https://github.com/Valen-Team/Valen-Skydive/pull/599) records 
 
 The vision total **25/30** is a fixed regression count. Some protection cases require the system to stop an input. Independent scoring found 3 false claims among the agent’s 21 completion claims and 1 failure among the 19 runs its verifier accepted. In the undo task the final file was correct, but the required intermediate replacement never happened. The agent claimed completion and its verifier agreed.
 
-The frozen snapshot differed from the baseline at `42cf2724` in legacy preference migration, development scripts and dependencies. The report separates fresh runs from offline checks. The final scorer reproduced all 60 fixed-run verdicts offline. These results apply only to the fixed scenarios on that snapshot. Generalization requires unseen cases. Report the [12 planned native product cases](https://github.com/Valen-Team/Valen-Skydive/issues/598) separately when they run. See the [paired run instructions](testing.md#paired-desktop-regression).
+The frozen snapshot differed from the baseline at `42cf2724` in legacy preference migration, development scripts and dependencies. The report separates fresh runs from offline checks. The final scorer reproduced all 60 fixed-run verdicts offline. These results apply only to the fixed scenarios on that snapshot. Generalization requires unseen cases. See the [paired run instructions](testing.md#paired-desktop-regression).
 
 ## 30-task public benchmark
 

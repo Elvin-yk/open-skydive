@@ -16,7 +16,7 @@ For the browser check, install Chromium with `npx playwright-core install chromi
 The **30 + 12** plan covers two suites. Report the results separately.
 
 - **30 desktop execution and safety scenarios** ([#597](https://github.com/Valen-Team/Valen-Skydive/issues/597), implemented and run in [#599](https://github.com/Valen-Team/Valen-Skydive/pull/599)). Run a deterministic reference and a frozen vision agent from equivalent fresh states. Both use the same budgets and approval rules. An independent scorer checks what changed after each run. See [paired desktop regression](#paired-desktop-regression) and the [recorded results](performance.md#paired-desktop-results).
-- **12 native product acceptance scenarios** ([#598](https://github.com/Valen-Team/Valen-Skydive/issues/598), approved plan). Enter requests through the floating bar or microphone. The product handles routing, planning, approvals and execution. The evaluator sets up each case and checks the result independently. It must never inject a plan or type into the target for the agent. `npm run qa:desktop` covers only the paired suite. No Product E2E results are reported here.
+- **12 native product acceptance scenarios** ([#598](https://github.com/Valen-Team/Valen-Skydive/issues/598), implemented and run in [#604](https://github.com/Valen-Team/Valen-Skydive/pull/604)). Enter requests through the floating bar or microphone. Skydive handles routing, planning, approvals and execution. The evaluator sets up each case and checks the result independently. It must never inject a plan or type into the target for the agent. See the [Product E2E instructions](#native-product-acceptance) and [first-run results](performance.md#native-product-results).
 
 | When | Run | Selection |
 | --- | --- | --- |
@@ -28,6 +28,12 @@ The **30 + 12** plan covers two suites. Report the results separately.
 Report a clean Smoke run only at 6/6 and a clean Product E2E run only at 12/12. These reporting criteria add no CI gate or minimum model score. Keep first attempts and label reruns. Count cases with missing prerequisites, invalid setups or insufficient evidence in the requested total and mark them explicitly. A partial run stays incomplete.
 
 The [earlier 30 engineering checks](performance.md#30-task-public-benchmark) remain historical regression coverage outside the 42. Never pool their scores with the paired or product results.
+
+## Native product acceptance
+
+Follow the [Product E2E runbook](../tools/product-e2e/README.md) in a disposable Linux X11 guest with synthetic data and a fresh profile per case. Use `selection=smoke` or `selection=all` in the runbook. The live run sends requests and shared screen content to a model provider and requires explicit permission for possible charges. Keep recordings, screenshots and traces private. `npm run qa:desktop` runs only the paired suite.
+
+To check the scorer without calling a model, run `node --test tests/product-e2e.test.mjs`. To rescore retained first attempts, replace `RESULTS` with the directory containing `first-P01` through `first-P12` and run `node tools/product-e2e/report.mjs RESULTS first all`. The report includes the Smoke subset.
 
 ## Check the published guides
 
