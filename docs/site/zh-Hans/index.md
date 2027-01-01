@@ -8,7 +8,7 @@ mdx:
 
 # Valen Skydive
 
-[下载安装](https://valen-team.github.io/zh-Hans/valen-skydive/start/packaging/) · [第一次使用](https://valen-team.github.io/zh-Hans/valen-skydive/start/quickstart/) · [模型与隐私](https://valen-team.github.io/zh-Hans/valen-skydive/start/models-and-privacy/)
+[下载安装](https://valen-team.github.io/zh-Hans/skydive/docs/start/packaging/) · [第一次使用](https://valen-team.github.io/zh-Hans/skydive/docs/start/quickstart/) · [模型与隐私](https://valen-team.github.io/zh-Hans/skydive/docs/start/models-and-privacy/)
 
 <ThemedImage alt="在两个窗口间比价、起草邮件，按 Esc 中断后改存草稿" sources={{light: '/img/valen-skydive/upstream/hero-zh.gif', dark: '/img/valen-skydive/upstream/hero-zh-dark.gif'}} />
 
@@ -16,10 +16,10 @@ mdx:
 
 | 目标 | 从这里开始 |
 | --- | --- |
-| 先试一个不会代点的任务 | [在浏览器里圈出刷新按钮](https://valen-team.github.io/zh-Hans/valen-skydive/start/quickstart/#first-task) |
-| 用自己的账号或本机模型 | [选择连接方式](https://valen-team.github.io/zh-Hans/valen-skydive/start/models-and-privacy/#model-setup) |
-| 限制共享范围，决定何时需要确认 | [权限档位与截图范围](https://valen-team.github.io/zh-Hans/valen-skydive/start/models-and-privacy/#approval) |
-| 让编程助手读取一张截图 | [配置独立 MCP 服务](https://valen-team.github.io/zh-Hans/valen-skydive/start/mcp/) |
+| 先试一个不会代点的任务 | [在浏览器里圈出刷新按钮](https://valen-team.github.io/zh-Hans/skydive/docs/start/quickstart/#first-task) |
+| 用自己的账号或本机模型 | [选择连接方式](https://valen-team.github.io/zh-Hans/skydive/docs/start/models-and-privacy/#model-setup) |
+| 限制共享范围，决定何时需要确认 | [权限档位与截图范围](https://valen-team.github.io/zh-Hans/skydive/docs/start/models-and-privacy/#approval) |
+| 让编程助手读取一张截图 | [配置独立 MCP 服务](https://valen-team.github.io/zh-Hans/skydive/docs/start/mcp/) |
 
 ## 最新发布
 

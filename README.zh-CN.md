@@ -25,10 +25,10 @@
 
 <p align="center">
   <a href="README.md">English</a> · <strong>简体中文</strong> ·
-  <a href="https://valen-team.github.io/zh-Hans/valen-skydive/start/packaging/"><strong>下载安装</strong></a> ·
-  <a href="https://valen-team.github.io/zh-Hans/valen-skydive/start/quickstart/">快速上手</a> ·
-  <a href="https://valen-team.github.io/valen-skydive/demo/?lang=zh">浏览器预览</a> ·
-  <a href="https://valen-team.github.io/zh-Hans/valen-skydive/">文档</a>
+  <a href="https://valen-team.github.io/zh-Hans/skydive/docs/start/packaging/"><strong>下载安装</strong></a> ·
+  <a href="https://valen-team.github.io/zh-Hans/skydive/docs/start/quickstart/">快速上手</a> ·
+  <a href="https://valen-team.github.io/zh-Hans/skydive/demo/">浏览器预览</a> ·
+  <a href="https://valen-team.github.io/zh-Hans/skydive/docs/">文档</a>
 </p>
 
 <a id="product-demo"></a>
@@ -44,7 +44,7 @@
 
 桌面版需要一个能看图的模型。可以复用已登录的 CLI，接入云端 API，或在本机运行 Ollama / LM Studio。内置中英文语音识别在本机运行，打字可跳过麦克风授权。
 
-建议从[圈出浏览器的刷新按钮](https://valen-team.github.io/zh-Hans/valen-skydive/start/quickstart/#first-task)开始。再试试日常任务。
+建议从[圈出浏览器的刷新按钮](https://valen-team.github.io/zh-Hans/skydive/docs/start/quickstart/#first-task)开始。再试试日常任务。
 
 | 你想做什么 | 可以这样说 |
 | --- | --- |
@@ -55,17 +55,17 @@
 <a id="connections"></a>
 <a id="privacy"></a>
 
-**提交前检查权限档位和共享范围。** 新安装默认为「自动执行」。使用云端模型时，即使选「仅做指引」，截图也可能发给服务商。[模型、权限与隐私](https://valen-team.github.io/zh-Hans/valen-skydive/start/models-and-privacy/) · [所有发行包与校验和](https://github.com/Valen-Team/valen-skydive/releases/latest)
+**提交前检查权限档位和共享范围。** 新安装默认为「自动执行」。使用云端模型时，即使选「仅做指引」，截图也可能发给服务商。[模型、权限与隐私](https://valen-team.github.io/zh-Hans/skydive/docs/start/models-and-privacy/) · [所有发行包与校验和](https://github.com/Valen-Team/valen-skydive/releases/latest)
 
 <a id="build"></a>
 
 ## 开发者
 
-[从源码运行](https://valen-team.github.io/zh-Hans/valen-skydive/reference/testing/) · [测试指南](docs/testing.md) · [构建安装包](docs/packaging.md#build-from-source) · [历史性能数据](docs/performance.md)
+[从源码运行](https://valen-team.github.io/zh-Hans/skydive/docs/reference/testing/) · [测试指南](docs/testing.md) · [构建安装包](docs/packaging.md#build-from-source) · [历史性能数据](docs/performance.md)
 
 <a id="mcp"></a>
 
-**[独立 MCP 服务](https://valen-team.github.io/zh-Hans/valen-skydive/start/mcp/)** 需要从源码运行，可截取整个屏幕。桌面应用的工作区选框对它无效。只需局部时，请先裁剪图片，再通过 `image_path` 传入。[编程助手配置](skills/valen-skydive/SKILL.md)
+**[独立 MCP 服务](https://valen-team.github.io/zh-Hans/skydive/docs/start/mcp/)** 需要从源码运行，可截取整个屏幕。桌面应用的工作区选框对它无效。只需局部时，请先裁剪图片，再通过 `image_path` 传入。[编程助手配置](skills/valen-skydive/SKILL.md)
 
 <a id="more-from-valen-team"></a>
 

@@ -25,10 +25,10 @@
 
 <p align="center">
   <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="https://valen-team.github.io/valen-skydive/start/packaging/"><strong>Download</strong></a> ·
-  <a href="https://valen-team.github.io/valen-skydive/start/quickstart/">Quick start</a> ·
-  <a href="https://valen-team.github.io/valen-skydive/demo/?lang=en">Browser preview</a> ·
-  <a href="https://valen-team.github.io/valen-skydive/">Docs</a>
+  <a href="https://valen-team.github.io/skydive/docs/start/packaging/"><strong>Download</strong></a> ·
+  <a href="https://valen-team.github.io/skydive/docs/start/quickstart/">Quick start</a> ·
+  <a href="https://valen-team.github.io/skydive/demo/">Browser preview</a> ·
+  <a href="https://valen-team.github.io/skydive/docs/">Docs</a>
 </p>
 
 <a id="product-demo"></a>
@@ -44,7 +44,7 @@
 
 The desktop app needs a vision model. Use a signed-in CLI, connect an API or run a model locally with Ollama or LM Studio. Built-in Mandarin and English speech recognition runs locally. You can skip microphone access and type.
 
-Start by [finding the reload button](https://valen-team.github.io/valen-skydive/start/quickstart/#first-task). Then try a task in your own apps.
+Start by [finding the reload button](https://valen-team.github.io/skydive/docs/start/quickstart/#first-task). Then try a task in your own apps.
 
 | Goal | Try saying |
 | --- | --- |
@@ -55,17 +55,17 @@ Start by [finding the reload button](https://valen-team.github.io/valen-skydive/
 <a id="connections"></a>
 <a id="privacy"></a>
 
-**Check the mode and shared area before sending a task.** Fresh installs start in Auto-run. Cloud providers can receive screenshots even in Guide Only. [Models, permissions and privacy](https://valen-team.github.io/valen-skydive/start/models-and-privacy/) · [All downloads and checksums](https://github.com/Valen-Team/valen-skydive/releases/latest)
+**Check the mode and shared area before sending a task.** Fresh installs start in Auto-run. Cloud providers can receive screenshots even in Guide Only. [Models, permissions and privacy](https://valen-team.github.io/skydive/docs/start/models-and-privacy/) · [All downloads and checksums](https://github.com/Valen-Team/valen-skydive/releases/latest)
 
 <a id="build"></a>
 
 ## For developers
 
-[Run from source](https://valen-team.github.io/valen-skydive/reference/testing/) · [Test a build](docs/testing.md) · [Build installers](docs/packaging.md#build-from-source) · [Performance archive](docs/performance.md)
+[Run from source](https://valen-team.github.io/skydive/docs/reference/testing/) · [Test a build](docs/testing.md) · [Build installers](docs/packaging.md#build-from-source) · [Performance archive](docs/performance.md)
 
 <a id="mcp"></a>
 
-**[Standalone MCP](https://valen-team.github.io/valen-skydive/start/mcp/)** runs from source and can capture your entire screen independently of the desktop app's workspace selection. To share a region, crop the image first and pass it as `image_path`. [Agent setup](skills/valen-skydive/SKILL.md)
+**[Standalone MCP](https://valen-team.github.io/skydive/docs/start/mcp/)** runs from source and can capture your entire screen independently of the desktop app's workspace selection. To share a region, crop the image first and pass it as `image_path`. [Agent setup](skills/valen-skydive/SKILL.md)
 
 <a id="more-from-valen-team"></a>
 

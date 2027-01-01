@@ -190,7 +190,7 @@ ARCH="$(uname -m)"
 case "$OS" in
   Darwin)
     if [ "$ARCH" != "arm64" ]; then
-      echo "Open Skydive macOS packages require Apple silicon (arm64). Try https://valen-team.github.io/open-skydive/demo/ or run from source." >&2
+      echo "Open Skydive macOS packages require Apple silicon (arm64). Try https://valen-team.github.io/skydive/demo/ or run from source." >&2
       exit 1
     fi
     ASSET_KEY="darwin-arm64-dmg"

@@ -5,7 +5,7 @@
 <a id="portable-linux"></a>
 <a id="code-signing-policy"></a>
 
-[Download and install](https://valen-team.github.io/valen-skydive/start/packaging/) · [macOS permissions](https://valen-team.github.io/valen-skydive/start/packaging/#macos-first-launch) · [Portable Linux](https://valen-team.github.io/valen-skydive/start/packaging/#portable-linux) · [Code signing policy](https://valen-team.github.io/valen-skydive/start/packaging/#code-signing-policy) · [中文安装指南](https://valen-team.github.io/zh-Hans/valen-skydive/start/packaging/)
+[Download and install](https://valen-team.github.io/skydive/docs/start/packaging/) · [macOS permissions](https://valen-team.github.io/skydive/docs/start/packaging/#macos-first-launch) · [Portable Linux](https://valen-team.github.io/skydive/docs/start/packaging/#portable-linux) · [Code signing policy](https://valen-team.github.io/skydive/docs/start/packaging/#code-signing-policy) · [中文安装指南](https://valen-team.github.io/zh-Hans/skydive/docs/start/packaging/)
 
 <a id="optional-speech-pack"></a>
 
