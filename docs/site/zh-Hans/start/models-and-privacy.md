@@ -45,4 +45,4 @@ description: 连接视觉模型前，先决定谁能看到画面、共享多大�
 
 <a id="run-from-source"></a>
 
-[从源码运行](https://valen-team.github.io/zh-Hans/valen-skydive/reference/testing/) · [环境变量示例](https://github.com/Valen-Team/valen-skydive/blob/main/.env.example)
+[从源码运行](../reference/testing.md) · [环境变量示例](https://github.com/Valen-Team/valen-skydive/blob/main/.env.example)

@@ -75,4 +75,4 @@ Windows 免费代码签名由 [SignPath.io](https://about.signpath.io/) 提供�
 
 ## 从源码打包 {#build-from-source}
 
-[构建与签名指南](https://github.com/Valen-Team/valen-skydive/blob/main/docs/packaging.md#build-from-source) · [测试方法](https://valen-team.github.io/zh-Hans/valen-skydive/reference/testing/)
+[构建与签名指南](https://github.com/Valen-Team/valen-skydive/blob/main/docs/packaging.md#build-from-source) · [测试方法](../reference/testing.md)
