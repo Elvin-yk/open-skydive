@@ -1,0 +1,18 @@
+name: Quick feedback / 快速反馈
+description: A few words about your experience or idea. / 几句话说说使用感受或想法。
+labels: ["needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. Use fictional examples. Omit keys and private window contents. [Report security or privacy concerns privately](https://github.com/Valen-Team/valen-skydive/security/advisories/new).
+
+        内容将公开。请使用虚构示例，移除密钥和窗口中的隐私内容。[安全或隐私问题请私下报告](https://github.com/Valen-Team/valen-skydive/security/advisories/new)。
+  - type: textarea
+    id: feedback
+    attributes:
+      label: What desktop task did you try or want to try? / 你试过或想尝试什么桌面任务？
+      description: English or Chinese is welcome. No logs or code needed. / 中英文均可，无需日志或代码。
+      placeholder: "I wanted to highlight a button but couldn't find Guide Only. / 我想圈出一个按钮，但没找到「仅做指引」。"
+    validations:
+      required: true

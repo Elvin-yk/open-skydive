@@ -2,7 +2,7 @@
 
 [English](testing.md#sharing-a-device-report) · [第一次使用 Valen Skydive](getting-started.zh-CN.md)
 
-只测一个步骤，或者测试失败，也值得提交报告。请尽量回复到已在跟踪该平台或语言的 issue，例如 [Windows 10 和 11](https://github.com/Valen-Team/valen-skydive/issues/144)、[孟加拉语和印地语](https://github.com/Valen-Team/valen-skydive/issues/145)、[X11 上的 Linux 安装包](https://github.com/Valen-Team/valen-skydive/issues/195)、[原生 Wayland](https://github.com/Valen-Team/valen-skydive/issues/196) 或[实时会话打断](https://github.com/Valen-Team/valen-skydive/issues/226)。把下面的模板复制到评论里，填写适用的项目。
+只测了一步或测试失败也欢迎反馈。先[查找已有 Issue](https://github.com/Valen-Team/valen-skydive/issues)，有相同问题就直接回复。找不到时可以[快速反馈](https://github.com/Valen-Team/valen-skydive/issues/new?template=feedback.yml)，如需详细记录可用下方模板。
 
 ## 先分清测试模式
 

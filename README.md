@@ -73,11 +73,11 @@ Start by [finding the reload button](https://valen-team.github.io/valen-skydive/
 
 ## Community & Contributions
 
-**What desktop task would you hand over next?** [Report a bug or suggest a feature](https://github.com/Valen-Team/valen-skydive/issues/new/choose) (please use sample data and redact private details from screenshots).
+**[Quick feedback](https://github.com/Valen-Team/valen-skydive/issues/new?template=feedback.yml)** What desktop task did you try, and what happened? Use fictional examples. A few words in English or Chinese are enough.
 
-**[Start with an issue](CONTRIBUTING.md#issue-first).** Wait for a maintainer to mark it `ready for PR`, then comment to claim the work and wait for assignment. Keep at most two PRs awaiting review. The guide lists exceptions.
+**Want to contribute?** [Browse available tasks](https://github.com/Valen-Team/valen-skydive/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+label%3A%22ready+for+PR%22) or [propose a change](https://github.com/Valen-Team/valen-skydive/issues/new?template=feature_request.yml). [Claim an issue](CONTRIBUTING.md#issue-first) marked `ready for PR` and wait for assignment before opening a PR.
 
-[Contributing guide](CONTRIBUTING.md) · [Pull requests](https://github.com/Valen-Team/valen-skydive/pulls) · [Code of conduct](CODE_OF_CONDUCT.md) · [Report a vulnerability](SECURITY.md) · [Discord](https://discord.gg/TcVX8ks7bw) · [WeChat Group](https://valen-team.github.io/community/)
+[Report a bug](https://github.com/Valen-Team/valen-skydive/issues/new?template=bug_report.yml) · [Pull requests](https://github.com/Valen-Team/valen-skydive/pulls) · [Code of conduct](CODE_OF_CONDUCT.md) · [Report a vulnerability](SECURITY.md) · [Discord](https://discord.gg/TcVX8ks7bw) · [WeChat Group](https://valen-team.github.io/community/)
 
 Valen Skydive is an independent, open-source alternative to [OpenAI Skydive](https://openai.com/index/meet-skydive/) by [Valen Team](https://github.com/Valen-Team), with no affiliation with OpenAI. [Technical observations](docs/observations.md) · [Apache 2.0 license](LICENSE)
 

@@ -1,31 +1,29 @@
 name: Change proposal / 改动建议
-description: Suggest a feature, platform, refactor, test or other improvement, or discuss an unverified problem. / 提议功能、平台适配、重构、测试等改动，或讨论待验证的问题。
+description: Describe a use case and the result you want. / 描述使用场景和希望达到的效果。
 labels: ["needs triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        This proposal is public. Use fictional examples and remove private data. [Report security or privacy vulnerabilities privately](https://github.com/Valen-Team/valen-skydive/security/advisories/new).
-        这里的内容会公开。请使用虚构示例并移除隐私信息。[安全或隐私漏洞请私下报告](https://github.com/Valen-Team/valen-skydive/security/advisories/new)。
+        This issue is public. Use fictional examples. Omit keys and private window contents. [Report security or privacy concerns privately](https://github.com/Valen-Team/valen-skydive/security/advisories/new).
 
-        Search existing issues first. To contribute, wait for a maintainer to approve the scope and add `ready for PR`, then comment to claim the work and wait for assignment.
-        请先搜索已有 Issue。如想提交改动，请等维护者同意改动范围并标记 `ready for PR` 后留言认领，获分配后再提 PR。
+        内容将公开。请使用虚构示例，移除密钥和窗口中的隐私内容。[安全或隐私问题请私下报告](https://github.com/Valen-Team/valen-skydive/security/advisories/new)。
   - type: textarea
     id: task
     attributes:
       label: What are you trying to do? / 想完成什么任务？
-      description: Describe your task and where you get stuck. For a suspected problem, link the relevant code and describe what remains unverified. / 请描述任务和遇到的困难。如仅从代码推测有问题，请附代码链接并说明哪些情况尚未验证。
+      description: What gets in the way? / 目前有什么困难？
     validations:
       required: true
   - type: textarea
     id: outcome
     attributes:
-      label: What would a good result look like? / 理想的结果是什么？
-      description: Give an example and explain how to check the outcome or reproduce the suspected problem. For new platforms or clients, describe the proposed scope and design. / 请举例说明如何验收或尝试复现问题。新增平台或客户端时，请说明范围和设计方案。
+      label: What would help? / 希望有什么改进？
+      description: A short example is enough. No implementation plan needed. / 举个例子即可，无需提供实现方案。
     validations:
       required: true
   - type: textarea
     id: boundaries
     attributes:
-      label: Permissions and approval / 权限与确认
-      description: Optional. What can the app access, and when should it ask first? / 选填。应用可以访问哪些内容，哪些步骤应先征求确认？
+      label: Permissions and approval (optional) / 权限与确认（选填）
+      description: What can the app access? When should it ask first? / 应用可以访问什么？哪些步骤需要先确认？
