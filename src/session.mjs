@@ -617,6 +617,10 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
       signal.throwIfAborted()
       task.axReadback = readback ?? null
     },
+    recordAxDelta(delta) {
+      signal.throwIfAborted()
+      task.axDelta = delta ?? null
+    },
     get axContext() {
       return task.axContext
     },
@@ -625,6 +629,9 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
     },
     get axReadback() {
       return task.axReadback ?? null
+    },
+    get axDelta() {
+      return task.axDelta ?? null
     },
     useGoal(text) {
       signal.throwIfAborted()

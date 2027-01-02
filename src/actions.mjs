@@ -137,7 +137,7 @@ export function isAxContext(value) {
   return Boolean(value && axContexts.has(value))
 }
 
-const AX_MAX_NODES = 120
+const AX_MAX_NODES = 160
 const AX_MAX_PROMPT_CHARS = 4000
 const AX_MAX_NAME_CHARS = 80
 
@@ -163,6 +163,8 @@ function projectAxCandidate(c) {
     ...(typeof c.selected === 'boolean' ? { selected: c.selected } : {}),
     ...(typeof c.checked === 'boolean' || c.checked === 'mixed' ? { checked: c.checked } : {}),
     ...(typeof c.expanded === 'boolean' ? { expanded: c.expanded } : {}),
+    ...(c.offscreen === true ? { offscreen: true } : {}),
+    ...(c.scrollHint === 'above' || c.scrollHint === 'below' ? { scrollHint: c.scrollHint } : {}),
   }
   return Object.freeze(projected)
 }
@@ -262,6 +264,7 @@ export function createAxContext(observation, { maxPromptChars = AX_MAX_PROMPT_CH
       if (!active || consumed) return null
       if (typeof id !== 'string' || !displayed.has(id)) return null
       const entry = displayed.get(id)
+      if (entry.candidate.offscreen === true) return null
       let token = tokens.get(id)
       if (!token) {
         token = Object.freeze({ observationId, id })

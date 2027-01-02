@@ -17,7 +17,7 @@ const DEFAULT_MAX_DEPTH = 12
 const UWP_HOST_MAX_DEPTH = 24
 const UWP_HOST_CLASS = 'Windows.UI.Core.CoreWindow'
 const DEFAULT_MAX_VISITED = 600
-const DEFAULT_MAX_NODES = 120
+const DEFAULT_MAX_NODES = 160
 const DEFAULT_MAX_PROMPT_CHARS = 4000
 const DEFAULT_MAX_NAME_CHARS = 80
 const MAX_CONTEXT_CHARS = 40
@@ -596,6 +596,8 @@ function selectCandidates(discovered, { maxNodes, maxPromptChars, pid, winInfo, 
       ...(d.includeContext ? { context: d.context } : {}),
       ...d.norm,
       ...d.states,
+      ...(d.offscreen ? { offscreen: true } : {}),
+      ...(d.scrollHint ? { scrollHint: d.scrollHint } : {}),
     }
     const cost = JSON.stringify(candidate).length + 1
     if (candidates.length > 0 && promptChars + cost > maxPromptChars) {
@@ -724,7 +726,7 @@ export function createWindowsAxReader(api = winAxApi(), now = () => performance.
       let sensitiveFocused = false
       let sensitiveBoundaryUnknown = false
 
-      queue.push({ ref: winElem, owned: false, depth: 0, context: '', path: [] })
+      queue.push({ ref: winElem, owned: false, depth: 0, context: '', path: [], inDocument: false })
       while (head < queue.length) {
         if (budget.expired()) {
           stats.budgetExceeded = true
@@ -734,7 +736,7 @@ export function createWindowsAxReader(api = winAxApi(), now = () => performance.
           stats.nodeCapped = true
           break
         }
-        const { ref, owned, depth, context, path } = queue[head++]
+        const { ref, owned, depth, context, path, inDocument } = queue[head++]
         stats.visited++
         let children = null
         try {
@@ -777,7 +779,19 @@ export function createWindowsAxReader(api = winAxApi(), now = () => performance.
           // already skips offscreen nodes from `discovered`; here we only stop the area
           // prune from dropping the container before its children are read.
           const rect = physicalRectToDip(info.rect, mapping)
-          if (!info.isOffscreen && rect && depth > 0 && !rectsIntersect(rect, area)) {
+          const nextInDocument = inDocument || info.controlType === WIN_CONTROL_TYPE.DOCUMENT
+          const inWindowHoriz = Boolean(
+            rect &&
+              rect.x + rect.width > winInfo.windowRect.x &&
+              rect.x < winInfo.windowRect.x + winInfo.windowRect.width,
+          )
+          const offscreenDocVert = Boolean(
+            nextInDocument &&
+              rect &&
+              inWindowHoriz &&
+              (info.isOffscreen || rect.y + rect.height <= area.y || rect.y >= area.y + area.height),
+          )
+          if (!info.isOffscreen && rect && depth > 0 && !rectsIntersect(rect, area) && !offscreenDocVert) {
             stats.prunedOutOfArea++
             continue
           }
@@ -801,28 +815,31 @@ export function createWindowsAxReader(api = winAxApi(), now = () => performance.
           }
 
           if (role) {
-            if (!rect || rect.width < 4 || rect.height < 4 || !rectContained(rect, area)) {
+            const isOffscreenDocControl = Boolean(offscreenDocVert && rect && rect.width >= 4 && rect.height >= 4)
+            if (!rect || rect.width < 4 || rect.height < 4 || (!rectContained(rect, area) && !isOffscreenDocControl)) {
               stats.skippedClipped++
-            } else if (maskRects.some((m) => rectsIntersect(rect, m))) {
+            } else if (!isOffscreenDocControl && maskRects.some((m) => rectsIntersect(rect, m))) {
               stats.skippedOccluded++
             } else if (info.isEnabled === false) {
               stats.skippedDisabled++
-            } else if (info.isOffscreen) {
+            } else if (info.isOffscreen && !isOffscreenDocControl) {
               stats.skippedOccluded++
             } else {
               const isRow = info.controlType === WIN_CONTROL_TYPE.DATA_ITEM || info.controlType === WIN_CONTROL_TYPE.TREE_ITEM
-              const name = readActionableName(
-                api,
-                ref,
-                info,
-                role,
-                area,
-                maskRects,
-                mapping,
-                maxNameChars,
-                budget,
-                children,
-              )
+              const name = isOffscreenDocControl
+                ? sanitizeText(api.getName(ref), maxNameChars)
+                : readActionableName(
+                    api,
+                    ref,
+                    info,
+                    role,
+                    area,
+                    maskRects,
+                    mapping,
+                    maxNameChars,
+                    budget,
+                    children,
+                  )
               if (budget.expired()) {
                 stats.budgetExceeded = true
                 return finish({ ok: false, reason: 'timeout' })
@@ -831,6 +848,11 @@ export function createWindowsAxReader(api = winAxApi(), now = () => performance.
               if (!name && !nativeId) {
                 stats.skippedUnnamed++
               } else if (!isRow || (name && (!children || children.length <= 2))) {
+                const scrollHint = isOffscreenDocControl
+                  ? rect.y + rect.height <= area.y
+                    ? 'above'
+                    : 'below'
+                  : undefined
                 discovered.push({
                   role,
                   rawRole: info.controlType,
@@ -841,6 +863,7 @@ export function createWindowsAxReader(api = winAxApi(), now = () => performance.
                   states: readStates(api, ref, info, role),
                   nativeId,
                   path,
+                  ...(isOffscreenDocControl ? { offscreen: true, scrollHint } : {}),
                 })
                 stats.discovered++
               }
@@ -853,7 +876,14 @@ export function createWindowsAxReader(api = winAxApi(), now = () => performance.
               releaseAll(api, children)
             } else {
               for (let i = 0; i < children.length; i++) {
-                queue.push({ ref: children[i], owned: true, depth: depth + 1, context: nextContext, path: [...path, i] })
+                queue.push({
+                  ref: children[i],
+                  owned: true,
+                  depth: depth + 1,
+                  context: nextContext,
+                  path: [...path, i],
+                  inDocument: nextInDocument,
+                })
               }
             }
             children = null

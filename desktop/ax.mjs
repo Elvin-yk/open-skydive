@@ -724,6 +724,114 @@ export function readbackAxAction(priorObservation, nextObservation, action) {
   })
 }
 
+function compactDeltaControl(c) {
+  return {
+    id: c.id,
+    role: c.role,
+    ...(c.name ? { name: c.name } : {}),
+    ...(c.context ? { context: c.context } : {}),
+    ...(Number.isFinite(c.x) ? { x: Math.round(c.x) } : {}),
+    ...(Number.isFinite(c.y) ? { y: Math.round(c.y) } : {}),
+    ...(typeof c.checked === 'boolean' || c.checked === 'mixed' ? { checked: c.checked } : {}),
+    ...(typeof c.selected === 'boolean' ? { selected: c.selected } : {}),
+    ...(typeof c.expanded === 'boolean' ? { expanded: c.expanded } : {}),
+    ...(typeof c.focused === 'boolean' ? { focused: c.focused } : {}),
+    ...(c.offscreen === true ? { offscreen: true } : {}),
+    ...(c.scrollHint ? { scrollHint: c.scrollHint } : {}),
+  }
+}
+
+function visibleSafeCandidates(obs) {
+  if (!obs || !Array.isArray(obs.candidates)) return []
+  return obs.candidates.filter((c) => c && typeof c.id === 'string' && c.id && c.disabled !== true && !isSensitiveCandidate(c, obs))
+}
+
+function candidateSig(c) {
+  return `${c.role || ''}\0${c.name || ''}\0${c.context || ''}`
+}
+
+export function diffAxObservations(
+  priorObservation,
+  nextObservation,
+  { maxDeltaItems = 40, minControlsForAx = 1 } = {},
+) {
+  if (!nextObservation || !Array.isArray(nextObservation.candidates)) return null
+  if (nextObservation.sensitiveFocused === true || nextObservation.sensitiveBoundaryUnknown === true) return null
+  const nextList = visibleSafeCandidates(nextObservation)
+  if (nextList.length < minControlsForAx) {
+    return Object.freeze({ mode: 'sparse', count: nextList.length })
+  }
+  if (!priorObservation || !Array.isArray(priorObservation.candidates)) return null
+  if (priorObservation.windowId !== nextObservation.windowId) return null
+  if (
+    Boolean(priorObservation.sensitiveFocused) !== Boolean(nextObservation.sensitiveFocused) ||
+    Boolean(priorObservation.sensitiveBoundaryUnknown) !== Boolean(nextObservation.sensitiveBoundaryUnknown)
+  ) {
+    return null
+  }
+  const priorList = visibleSafeCandidates(priorObservation)
+  if (priorList.length < minControlsForAx) return null
+
+  const priorById = new Map(priorList.map((c) => [c.id, c]))
+  const matchedPriorIds = new Set()
+  const added = []
+  const changed = []
+
+  for (const next of nextList) {
+    let prior = priorById.get(next.id)
+    if (prior && candidateSig(prior) !== candidateSig(next)) {
+      prior = priorList.find((p) => !matchedPriorIds.has(p.id) && candidateSig(p) === candidateSig(next)) ?? prior
+    }
+    if (!prior) {
+      prior = priorList.find((p) => !matchedPriorIds.has(p.id) && candidateSig(p) === candidateSig(next))
+    }
+    if (!prior) {
+      added.push(compactDeltaControl(next))
+      continue
+    }
+    matchedPriorIds.add(prior.id)
+    const diffs = []
+    for (const field of ['checked', 'selected', 'expanded', 'focused', 'disabled', 'offscreen', 'scrollHint']) {
+      if (prior[field] !== next[field] && (prior[field] !== undefined || next[field] !== undefined)) {
+        diffs.push(`${field}: ${String(prior[field])} -> ${String(next[field])}`)
+      }
+    }
+    if ((prior.name ?? '') !== (next.name ?? '')) {
+      diffs.push(`name: ${JSON.stringify(prior.name ?? '')} -> ${JSON.stringify(next.name ?? '')}`)
+    }
+    if (prior.id !== next.id) {
+      diffs.push(`id: ${prior.id} -> ${next.id}`)
+    }
+    if (diffs.length) {
+      changed.push({
+        id: next.id,
+        role: next.role,
+        ...(next.name ? { name: next.name } : {}),
+        changes: diffs,
+      })
+    }
+  }
+
+  const removed = []
+  for (const prior of priorList) {
+    if (!matchedPriorIds.has(prior.id)) {
+      removed.push(prior.name ? `${prior.id}:${prior.name}` : prior.id)
+    }
+  }
+
+  const totalDiff = added.length + removed.length + changed.length
+  if (totalDiff === 0) {
+    return Object.freeze({ unchanged: true, totalCount: nextList.length })
+  }
+  if (totalDiff > maxDeltaItems) return null
+  return Object.freeze({
+    ...(added.length ? { added } : {}),
+    ...(removed.length ? { removed } : {}),
+    ...(changed.length ? { changed } : {}),
+    totalCount: nextList.length,
+  })
+}
+
 // Shared post-click evidence + frame-bound AX registration used by desktop/main.mjs
 // and tested directly for clock-only, delayed local repaint, and cross-page navigation.
 export async function observeDesktopFrame({
@@ -796,6 +904,12 @@ export async function observeDesktopFrame({
     task.recordAxReadback(readback)
   } else {
     task.axReadback = readback
+  }
+  const axDelta = observation ? diffAxObservations(priorAxObservation, observation) : null
+  if (typeof task.recordAxDelta === 'function') {
+    task.recordAxDelta(axDelta)
+  } else {
+    task.axDelta = axDelta
   }
   if (observation && canRecordAx() && !signal.aborted) {
     task.recordObservation(observation)

@@ -20,7 +20,7 @@ const CG_ON_SCREEN_NO_DESKTOP = 1 | 16
 const DEFAULT_BUDGET_MS = 150
 const DEFAULT_MAX_DEPTH = 12
 const DEFAULT_MAX_VISITED = 600
-const DEFAULT_MAX_NODES = 120
+const DEFAULT_MAX_NODES = 160
 const DEFAULT_MAX_PROMPT_CHARS = 4000
 const DEFAULT_MAX_NAME_CHARS = 80
 const MAX_CONTEXT_CHARS = 40
@@ -59,6 +59,8 @@ export function sanitizeText(value, maxChars = DEFAULT_MAX_NAME_CHARS) {
 }
 
 const normKey = (value) => sanitizeText(value, DEFAULT_MAX_NAME_CHARS).toLowerCase()
+const BROWSER_BUNDLE_RE =
+  /^(?:com\.google\.Chrome|org\.chromium\.Chromium|com\.microsoft\.edgemac|com\.brave\.Browser|company\.thebrowser\.Browser|com\.apple\.Safari|org\.mozilla\.firefox|com\.vivaldi\.Vivaldi|com\.operasoftware\.Opera)(?:\.|$)/i
 
 export function isSensitiveRole(role, subrole) {
   if (role === 'AXSecureTextField' || subrole === 'AXSecureTextField') return true
@@ -158,15 +160,24 @@ function readElementsAttr(api, elem, attr, applyBudget) {
   return { err: res.err, refs: null }
 }
 
+const finiteNonNegRect = (r) =>
+  !!r &&
+  Number.isFinite(r.x) &&
+  Number.isFinite(r.y) &&
+  Number.isFinite(r.width) &&
+  Number.isFinite(r.height) &&
+  r.width >= 0 &&
+  r.height >= 0
+
 function readRect(api, elem, applyBudget) {
   const pos = readScalarAttr(api, elem, 'AXPosition', applyBudget)
   if (pos.err === AX_ERR_CANNOT_COMPLETE) return { timedOut: true }
-  if (pos.kind !== 'point') return { rect: null }
+  if (pos.kind !== 'point') return { rect: null, rawRect: null }
   const size = readScalarAttr(api, elem, 'AXSize', applyBudget)
   if (size.err === AX_ERR_CANNOT_COMPLETE) return { timedOut: true }
-  if (size.kind !== 'size') return { rect: null }
-  const rect = { x: pos.x, y: pos.y, width: size.width, height: size.height }
-  return { rect: validRect(rect) ? rect : null }
+  if (size.kind !== 'size') return { rect: null, rawRect: null }
+  const raw = { x: pos.x, y: pos.y, width: size.width, height: size.height }
+  return { rect: validRect(raw) ? raw : null, rawRect: finiteNonNegRect(raw) ? raw : null }
 }
 
 function collectOccluders(onScreen, matched, excludePid) {
@@ -236,6 +247,12 @@ export function macAxApi() {
   const arrCount = cf.func('long CFArrayGetCount(void *)')
   const arrAt = cf.func('void *CFArrayGetValueAtIndex(void *, long)')
   const boolVal = cf.func('bool CFBooleanGetValue(void *)')
+  let cfBooleanTrue = null
+  try {
+    cfBooleanTrue = koffi.decode(cf.symbol('kCFBooleanTrue'), 'void *')
+  } catch {
+    cfBooleanTrue = null
+  }
   const numGet = cf.func('bool CFNumberGetValue(void *, long, _Out_ void *)')
   const dictGet = cf.func('void *CFDictionaryGetValue(void *, void *)')
   const copyWins = cg.func('void *CGWindowListCopyWindowInfo(uint32_t, uint32_t)')
@@ -379,6 +396,14 @@ export function macAxApi() {
     },
     raiseWindow(elem) {
       return perform(elem, key('AXRaise')) === AX_ERR_SUCCESS
+    },
+    enableEnhancedUi(appElem, pid) {
+      if (!cfBooleanTrue || !appElem || !Number.isInteger(pid) || pid <= 0) return false
+      const bundle = bundleIdForPid(pid)
+      if (!bundle || !BROWSER_BUNDLE_RE.test(bundle)) return false
+      if (setAttr(appElem, key('AXEnhancedUserInterface'), cfBooleanTrue) === AX_ERR_SUCCESS) return true
+      const check = this.copyAttribute(appElem, 'AXEnhancedUserInterface')
+      return check.kind === 'boolean' && check.value === true
     },
     setWindowGeometry(elem, kind, rect) {
       const set = (attr, type, a, b) => {
@@ -748,6 +773,8 @@ function selectCandidates(discovered, { maxNodes, maxPromptChars, pid, winInfo, 
       ...(d.includeContext ? { context: d.context } : {}),
       ...d.norm,
       ...d.states,
+      ...(d.offscreen ? { offscreen: true } : {}),
+      ...(d.scrollHint ? { scrollHint: d.scrollHint } : {}),
     }
     const cost = JSON.stringify(candidate).length + 1
     if (candidates.length > 0 && promptChars + cost > maxPromptChars) {
@@ -776,6 +803,7 @@ function selectCandidates(discovered, { maxNodes, maxPromptChars, pid, winInfo, 
 
 export function createMacAxReader(api = macAxApi(), now = () => performance.now()) {
   let closed = false
+  const enhancedPids = new Set()
 
   function makeBudget(startedAt, budgetMs) {
     const deadline = startedAt + budgetMs
@@ -832,6 +860,11 @@ export function createMacAxReader(api = macAxApi(), now = () => performance.now(
 
     const appElem = api.createApplication(pid)
     if (!appElem) return finish({ ok: false, reason: 'app_unavailable' })
+    if (!enhancedPids.has(pid) && typeof api.enableEnhancedUi === 'function') {
+      try {
+        if (api.enableEnhancedUi(appElem, pid)) enhancedPids.add(pid)
+      } catch {}
+    }
 
     const queue = []
     let head = 0
@@ -857,7 +890,7 @@ export function createMacAxReader(api = macAxApi(), now = () => performance.now(
       const discovered = []
       let sensitiveFocused = false
 
-      queue.push({ ref: winElem, owned: false, depth: 0, context: '', path: [] })
+      queue.push({ ref: winElem, owned: false, depth: 0, context: '', path: [], inWebArea: false, webAreaRect: null })
       while (head < queue.length) {
         if (budget.expired()) {
           stats.budgetExceeded = true
@@ -867,7 +900,7 @@ export function createMacAxReader(api = macAxApi(), now = () => performance.now(
           stats.nodeCapped = true
           break
         }
-        const { ref, owned, depth, context, path } = queue[head++]
+        const { ref, owned, depth, context, path, inWebArea, webAreaRect } = queue[head++]
         stats.visited++
 
         let children = null
@@ -895,18 +928,47 @@ export function createMacAxReader(api = macAxApi(), now = () => performance.now(
             continue
           }
 
-          const { rect, timedOut } = readRect(api, ref, budget.apply)
+          const { rect, rawRect, timedOut } = readRect(api, ref, budget.apply)
           if (timedOut) {
             stats.budgetExceeded = true
             return finish({ ok: false, reason: 'timeout' })
           }
-          if (rect && depth > 0 && !rectsIntersect(rect, area)) {
+          const nextInWebArea = inWebArea || rawRole === 'AXWebArea'
+          const nextWebAreaRect = rawRole === 'AXWebArea' && rect ? rect : webAreaRect
+          const boundsRect = rect || rawRect
+          const inWindowHoriz = Boolean(
+            boundsRect &&
+              boundsRect.x + boundsRect.width > winInfo.windowRect.x &&
+              boundsRect.x < winInfo.windowRect.x + winInfo.windowRect.width,
+          )
+          const clipTop = nextWebAreaRect ? Math.max(area.y, nextWebAreaRect.y) : area.y
+          const clipBottom = nextWebAreaRect
+            ? Math.min(area.y + area.height, nextWebAreaRect.y + nextWebAreaRect.height)
+            : area.y + area.height
+          const unclampedOffscreen = Boolean(
+            nextInWebArea &&
+              rect &&
+              inWindowHoriz &&
+              (rect.y + rect.height <= clipTop || rect.y >= clipBottom),
+          )
+          const edgeClippedOffscreen = Boolean(
+            nextInWebArea &&
+              nextWebAreaRect &&
+              rawRect &&
+              rawRect.width >= 4 &&
+              rawRect.height <= 2 &&
+              inWindowHoriz &&
+              (Math.abs(rawRect.y - nextWebAreaRect.y) <= 2 ||
+                Math.abs(rawRect.y - (nextWebAreaRect.y + nextWebAreaRect.height)) <= 2),
+          )
+          const offscreenVert = unclampedOffscreen || edgeClippedOffscreen
+          if (rect && depth > 0 && !rectsIntersect(rect, area) && !offscreenVert) {
             stats.prunedOutOfArea++
             continue
           }
 
           let nextContext = context
-          if (depth > 0) {
+          if (depth > 0 && !offscreenVert) {
             const ctx = readContainerContext(api, ref, rawRole, rect, area, maskRects, budget.apply)
             if (ctx.timedOut && budget.expired()) {
               stats.budgetExceeded = true
@@ -926,9 +988,18 @@ export function createMacAxReader(api = macAxApi(), now = () => performance.now(
           }
 
           if (role) {
-            if (!rect || rect.width < 4 || rect.height < 4 || !rectContained(rect, area)) {
+            const isOffscreenWebControl = Boolean(
+              offscreenVert &&
+                boundsRect &&
+                boundsRect.width >= 4 &&
+                (edgeClippedOffscreen || boundsRect.height >= 4),
+            )
+            if (
+              !isOffscreenWebControl &&
+              (!rect || rect.width < 4 || rect.height < 4 || !rectContained(rect, area))
+            ) {
               stats.skippedClipped++
-            } else if (maskRects.some((m) => rectsIntersect(rect, m))) {
+            } else if (!isOffscreenWebControl && maskRects.some((m) => rectsIntersect(rect, m))) {
               stats.skippedOccluded++
             } else {
               const enabledRes = readScalarAttr(api, ref, 'AXEnabled', budget.apply)
@@ -937,21 +1008,39 @@ export function createMacAxReader(api = macAxApi(), now = () => performance.now(
                 stats.skippedDisabled++
               } else {
                 const isRow = rawRole === 'AXRow' || rawRole === 'AXOutlineRow'
-                const name = readActionableName(api, ref, rawRole, area, maskRects, maxNameChars, budget.apply, children)
+                let name = ''
+                if (isOffscreenWebControl) {
+                  for (const attr of ['AXTitle', 'AXDescription', 'AXPlaceholderValue']) {
+                    const r = readScalarAttr(api, ref, attr, budget.apply)
+                    if (r.kind === 'string' && r.value) {
+                      name = sanitizeText(r.value, maxNameChars)
+                      if (name) break
+                    }
+                  }
+                } else {
+                  name = readActionableName(api, ref, rawRole, area, maskRects, maxNameChars, budget.apply, children)
+                }
                 const nativeId = readNativeId(api, ref, budget.apply)
                 if (!name && !nativeId) {
                   stats.skippedUnnamed++
                 } else if (!isRow || (name && (!children || children.length <= 2))) {
+                  const nodeRect = isOffscreenWebControl ? boundsRect : rect
+                  const scrollHint = isOffscreenWebControl
+                    ? nodeRect.y + nodeRect.height <= clipTop + 2
+                      ? 'above'
+                      : 'below'
+                    : undefined
                   discovered.push({
                     role,
                     rawRole,
                     name,
                     context: context && context !== name ? context : '',
-                    rawRect: rect,
-                    norm: normalizeRect(rect, area),
+                    rawRect: nodeRect,
+                    norm: normalizeRect(nodeRect, area),
                     states: readStates(api, ref, role, enabled, budget.apply),
                     nativeId,
                     path,
+                    ...(isOffscreenWebControl ? { offscreen: true, scrollHint } : {}),
                   })
                   stats.discovered++
                 }
@@ -965,7 +1054,15 @@ export function createMacAxReader(api = macAxApi(), now = () => performance.now(
               for (const c of children) api.release(c)
             } else {
               for (let i = 0; i < children.length; i++) {
-                queue.push({ ref: children[i], owned: true, depth: depth + 1, context: nextContext, path: [...path, i] })
+                queue.push({
+                  ref: children[i],
+                  owned: true,
+                  depth: depth + 1,
+                  context: nextContext,
+                  path: [...path, i],
+                  inWebArea: nextInWebArea,
+                  webAreaRect: nextWebAreaRect,
+                })
               }
             }
             children = null

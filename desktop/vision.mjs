@@ -62,11 +62,13 @@ export const axInstructions = [
   'Prefer an exact uiControls id as target for click or mark, e.g. {"actions":[{"name":"click","target":"c1"}]}. Use context to disambiguate duplicate names.',
   'Return only one interaction for an accessibility target per turn; do not chain typing or done after an accessibility click.',
   'When lastActionReadback is present, use it as deterministic post-action state evidence: if status is "unchanged", reassess the screen instead of blindly repeating the same click.',
+  'When uiControlsDelta is provided instead of uiControls, treat it as the incremental change since the previous turn on the same window. Controls marked offscreen:true (with scrollHint "above" or "below") exist on the page outside the viewport; scroll in that direction before clicking them.',
   'Still inspect the screenshot as visual evidence. Use x,y coordinates only for targets absent from uiControls (such as unlabeled icons). Never retry a rejected or stale ID with fallback coordinates.',
 ].join('\n')
 
 export function uiControlsFor(task) {
   if (!task || task.reviewing || task.controls || task.landmarks || !task.axContext) return null
+  if (task.axDelta?.mode === 'sparse') return null
   if (typeof task.axContext.promptControls !== 'function') return null
   return task.axContext.promptControls({ allowReadOnly: task.config?.guide === true })
 }
@@ -92,6 +94,7 @@ export function requestText(task) {
     })
   }
   const uiControls = uiControlsFor(task)
+  const useDelta = Boolean(uiControls && task.axDelta && !task.axDelta.mode)
   const hints = termHints(task.goal)
   return JSON.stringify({
     format: task.controls
@@ -107,7 +110,7 @@ export function requestText(task) {
       : undefined,
     recentTasks: task.memory,
     practiceCanvasControls: task.controls,
-    ...(uiControls ? { uiControls } : {}),
+    ...(useDelta ? { uiControlsDelta: task.axDelta } : uiControls ? { uiControls } : {}),
     ...(task.axReadback ? { lastActionReadback: task.axReadback } : {}),
     currentRequest: task.goal,
     ...(hints.length && { termHints: hints }),
