@@ -5,7 +5,7 @@ const area = { x: -1001, y: 0, width: 1001, height: 800 }
 const workArea = { ...area, y: 24, height: 776 }
 const scope = () => ({ area, workArea })
 
-test('offline grammar only opens exact app directories from fixed roots', () => {
+test('offline grammar resolves app names from fixed roots', () => {
   assert.deepEqual(layoutCommand('右半屏 Safari'), { op: 'right', name: 'Safari' })
   assert.deepEqual(layoutCommand('/app open TextEdit'), { op: 'open', name: 'TextEdit' })
   for (const name of ['../App', 'file:app', '/tmp/X', '.hidden', 'X\\Y'])
@@ -20,6 +20,14 @@ test('offline grammar only opens exact app directories from fixed roots', () => 
         : [],
     ),
     ['/Applications/TextEdit.app'],
+  )
+  assert.deepEqual(
+    appBundles('wps', (dir) => {
+      if (dir === '/Applications') return [{ name: 'wpsoffice.localized', isDirectory: () => true }]
+      if (dir === '/Applications/wpsoffice.localized') return [{ name: 'wpsoffice.app', isDirectory: () => true }]
+      return []
+    }),
+    ['/Applications/wpsoffice.localized/wpsoffice.app'],
   )
   assert.deepEqual(frameFor('left', workArea), { x: -1001, y: 24, width: 500, height: 776 })
   assert.deepEqual(frameFor('right', workArea), { x: -501, y: 24, width: 501, height: 776 })

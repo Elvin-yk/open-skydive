@@ -131,6 +131,7 @@ export const SAFE_APP_ALIASES = Object.freeze({
   excel: Object.freeze(['microsoft excel']),
   ppt: Object.freeze(['microsoft powerpoint']),
   powerpoint: Object.freeze(['microsoft powerpoint']),
+  wps: Object.freeze(['wps office', 'wpsoffice']),
   微信: Object.freeze(['wechat']),
   企业微信: Object.freeze(['wecom']),
   飞书: Object.freeze(['feishu', 'lark']),
@@ -148,7 +149,7 @@ const APP_NEGATION_RE =
 const APP_UNSAFE_CHARS_RE = /[/\\:|&$`<>*\x00-\x1f]/
 const APP_URL_RE = /^(?:https?:\/\/|www\.|file:|javascript:|mailto:|ms-settings:)/i
 
-const APP_OPEN_ZH_RE = /^(?:(?:请(?:帮我)?|帮我|麻烦(?:你)?(?:帮我)?)\s*)?(?:打开|启动)(?:应用)?\s*(.+)$/
+const APP_OPEN_ZH_RE = /^(?:(?:请(?:帮我)?|帮我|麻烦(?:你)?(?:帮我)?)\s*)?(?:打开|启动)\s*(.+)$/
 const APP_SWITCH_ZH_RE = /^(?:(?:请(?:帮我)?|帮我|麻烦(?:你)?(?:帮我)?)\s*)?(?:切换到|切换应用|切到|转到)\s*(.+)$/
 const APP_OPEN_EN_RE =
   /^(?:(?:(?:could|can|would)\s+you\s+(?:please\s+)?)?(?:please\s+)?)?(?:open|launch|start)\s+(.+)$/i
@@ -161,6 +162,10 @@ export function normalizeAppName(name) {
     .trim()
     .replace(/\s+/g, ' ')
     .toLowerCase()
+}
+
+function appNameKey(name) {
+  return normalizeAppName(String(name ?? '').normalize('NFKC'))
 }
 
 export function parseAppCommand(text) {
@@ -208,11 +213,11 @@ export function parseAppCommand(text) {
 
 export function matchKnownAppEntry(knownApps, query) {
   const list = Array.isArray(knownApps) ? knownApps : Array.isArray(knownApps?.apps) ? knownApps.apps : null
-  const normalized = normalizeAppName(query)
+  const normalized = appNameKey(query)
   if (!list || !normalized) return { status: 'not_found', query }
 
   const candidates = new Set([normalized])
-  const aliasTargets = SAFE_APP_ALIASES[normalized]
+  const aliasTargets = Object.hasOwn(SAFE_APP_ALIASES, normalized) ? SAFE_APP_ALIASES[normalized] : null
   if (aliasTargets) {
     for (const target of aliasTargets) candidates.add(target)
   }
@@ -222,10 +227,10 @@ export function matchKnownAppEntry(knownApps, query) {
   for (const app of list) {
     if (!app || typeof app.name !== 'string' || typeof app.path !== 'string') continue
     if (seenPaths.has(app.path)) continue
-    const names = [normalizeAppName(app.name)]
+    const names = [appNameKey(app.name)]
     if (Array.isArray(app.aliases)) {
       for (const alias of app.aliases) {
-        const norm = normalizeAppName(alias)
+        const norm = appNameKey(alias)
         if (norm) names.push(norm)
       }
     }
@@ -238,6 +243,42 @@ export function matchKnownAppEntry(knownApps, query) {
   if (matched.length === 0) return { status: 'not_found', query }
   if (matched.length === 1) return { status: 'unique', query, app: matched[0] }
   return { status: 'ambiguous', query, matches: matched }
+}
+
+const APP_NAME_PREFIXES = [
+  /^(?:应用程序|应用|软件)(?:\s+|(?=[a-z\uff21-\uff3a\uff41-\uff5a]))(.+)$/i,
+  /^the\s+app(?:lication)?\s+(.+)$/i,
+]
+const APP_NAME_SUFFIXES = [
+  /^(.+?)\s*(?:应用程序|应用|软件)$/,
+  /^(?:the\s+)?(.+?)\s+app(?:lication)?$/i,
+]
+
+function appNameWithoutDescriptor(query, descriptors) {
+  for (const descriptor of descriptors) {
+    const name = descriptor.exec(query)?.[1].trim()
+    if (name && !name.endsWith('的') && !/^[.-]/.test(name)) return name
+  }
+  return query
+}
+
+export function matchAppRequest(knownApps, query) {
+  const exact = matchKnownAppEntry(knownApps, query)
+  if (exact.status !== 'not_found') return exact
+  const withoutPrefix = appNameWithoutDescriptor(query, APP_NAME_PREFIXES)
+  const prefixMatch = withoutPrefix === query ? exact : matchKnownAppEntry(knownApps, withoutPrefix)
+  if (prefixMatch.status !== 'not_found') return prefixMatch
+  const withoutSuffix = appNameWithoutDescriptor(withoutPrefix, APP_NAME_SUFFIXES)
+  if (withoutSuffix !== withoutPrefix) {
+    return matchKnownAppEntry(knownApps, withoutSuffix)
+  }
+  // Keep adjacent Chinese names such as 应用飞书, after checking the literal title.
+  const joinedName = /^(?:应用程序|应用)(\p{Script=Han}.*)$/u.exec(query)?.[1]
+  if (joinedName) {
+    const joined = matchKnownAppEntry(knownApps, joinedName)
+    if (joined.status !== 'not_found') return joined
+  }
+  return prefixMatch
 }
 
 export function quickPlan(text, cfg, previous, now = performance.now(), knownApps = cfg?.knownApps) {
@@ -288,7 +329,7 @@ export function quickPlan(text, cfg, previous, now = performance.now(), knownApp
   if (knownApps) {
     const appCmd = parseAppCommand(text)
     if (appCmd) {
-      const matched = matchKnownAppEntry(knownApps, appCmd.query)
+      const matched = matchAppRequest(knownApps, appCmd.query)
       if (matched.status === 'ambiguous') {
         throw Error(`找到多个同名应用「${appCmd.query}」，请先明确具体应用或手动操作`)
       }
@@ -297,7 +338,7 @@ export function quickPlan(text, cfg, previous, now = performance.now(), knownApp
           {
             name: 'app',
             op: appCmd.op,
-            query: appCmd.query,
+            query: matched.query,
             app: {
               name: matched.app.name,
               path: matched.app.path,
@@ -308,6 +349,13 @@ export function quickPlan(text, cfg, previous, now = performance.now(), knownApp
           },
           done,
         ]
+      }
+      const key = appNameKey(appCmd.query)
+      const knownAppTitle =
+        /^[a-z]/.test(key) &&
+        (Object.hasOwn(SAFE_APP_ALIASES, key) || Object.values(SAFE_APP_ALIASES).some((names) => names.includes(key)))
+      if (matched.query !== appCmd.query || knownAppTitle) {
+        throw Error(`未找到应用「${matched.query}」，请核对应用名称`)
       }
     }
   }

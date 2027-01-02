@@ -2,6 +2,7 @@
 // privacy-policy verification, and approval-gated execution.
 // Never uses shell commands or eval.
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { basename, posix, win32 } from 'node:path'
 import { matchKnownAppEntry, normalizeAppName, parseAppCommand } from '../src/fast.mjs'
 
@@ -63,13 +64,65 @@ function readXmlPlistString(content, key) {
   return match ? decodeXmlEntities(match[1].trim()) : ''
 }
 
+let readMacBundleMeta
+function macBundleMeta(appPath) {
+  if (process.platform !== 'darwin') return { appId: '', aliases: [] }
+  if (!readMacBundleMeta) {
+    const koffi = createRequire(import.meta.url)('koffi')
+    const cf = koffi.load('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation')
+    const createUrl = cf.func('void *CFURLCreateFromFileSystemRepresentation(void *, void *, long, bool)')
+    const createBundle = cf.func('void *CFBundleCreate(void *, void *)')
+    const getId = cf.func('void *CFBundleGetIdentifier(void *)')
+    const getValue = cf.func('void *CFBundleGetValueForInfoDictionaryKey(void *, void *)')
+    const createString = cf.func('void *CFStringCreateWithCString(void *, str, uint32_t)')
+    const getString = cf.func('bool CFStringGetCString(void *, void *, long, uint32_t)')
+    const getType = cf.func('unsigned long CFGetTypeID(void *)')
+    const stringType = cf.func('unsigned long CFStringGetTypeID()')()
+    const release = cf.func('void CFRelease(void *)')
+    const utf8 = 0x08000100
+    const stringValue = (ref) => {
+      if (!ref || getType(ref) !== stringType) return ''
+      const value = Buffer.alloc(512)
+      return getString(ref, value, value.length, utf8) ? value.toString('utf8', 0, value.indexOf(0)).trim() : ''
+    }
+    readMacBundleMeta = (path) => {
+      const bytes = Buffer.from(path)
+      const url = createUrl(null, bytes, bytes.length, true)
+      if (!url) return { appId: '', aliases: [] }
+      let bundle
+      try {
+        bundle = createBundle(null, url)
+        if (!bundle) return { appId: '', aliases: [] }
+        const aliases = []
+        for (const field of ['CFBundleDisplayName', 'CFBundleName']) {
+          const key = createString(null, field, utf8)
+          if (!key) continue
+          try {
+            const name = stringValue(getValue(bundle, key))
+            if (name) aliases.push(name)
+          } finally {
+            release(key)
+          }
+        }
+        return { appId: stringValue(getId(bundle)), aliases }
+      } finally {
+        if (bundle) release(bundle)
+        release(url)
+      }
+    }
+  }
+  return readMacBundleMeta(appPath)
+}
+
 function parseMacAppMeta(appPath, readFile) {
   try {
     const plistPath = posix.join(appPath, 'Contents', 'Info.plist')
     const raw = readFile(plistPath, 'utf8')
-    if (typeof raw !== 'string' || !raw || raw.length > MAX_META_BYTES || !raw.includes('<plist')) {
+    if (typeof raw !== 'string' || !raw || raw.length > MAX_META_BYTES) {
       return { appId: '', aliases: [] }
     }
+    if (raw.startsWith('bplist00')) return macBundleMeta(appPath)
+    if (!raw.includes('<plist')) return { appId: '', aliases: [] }
     const appId = readXmlPlistString(raw, 'CFBundleIdentifier')
     const displayName = readXmlPlistString(raw, 'CFBundleDisplayName')
     const bundleName = readXmlPlistString(raw, 'CFBundleName')
@@ -118,21 +171,27 @@ const DARWIN_EXTRA_REALPATH_ROOTS = Object.freeze([
 function scanDarwin(roots, readDir, readFile, { realpath = realpathSync, stat = statSync } = {}) {
   const apps = []
   const allowedTargets = [...roots, ...DARWIN_EXTRA_REALPATH_ROOTS]
-  for (const dir of roots) {
+  function scan(dir, includeAppFolders) {
     let entries
     try {
       entries = readDir(dir, { withFileTypes: true })
     } catch {
-      continue
+      return
     }
     let count = 0
     for (const entry of entries) {
       if (++count > MAX_DIR_ENTRIES) break
-      if (typeof entry?.name !== 'string' || !entry.name.endsWith('.app')) continue
-      const name = entry.name.slice(0, -4).trim()
-      if (!name || name.startsWith('.')) continue
+      if (typeof entry?.name !== 'string') continue
       const fullPath = posix.join(dir, entry.name)
       const isDir = Boolean(entry.isDirectory?.())
+      if (!entry.name.endsWith('.app')) {
+        if (includeAppFolders && isDir && !entry.name.startsWith('.') && !roots.includes(fullPath)) {
+          scan(fullPath, false)
+        }
+        continue
+      }
+      const name = entry.name.slice(0, -4).trim()
+      if (!name || name.startsWith('.')) continue
       const isLink = Boolean(entry.isSymbolicLink?.())
       if (!isDir && !isLink) continue
       if (isLink) {
@@ -158,6 +217,7 @@ function scanDarwin(roots, readDir, readFile, { realpath = realpathSync, stat = 
       )
     }
   }
+  for (const dir of roots) scan(dir, true)
   return apps
 }
 

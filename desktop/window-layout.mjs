@@ -1,7 +1,6 @@
-import { readdirSync } from 'node:fs'
-import { posix } from 'node:path'
-import { normalizeAppName } from '../src/fast.mjs'
+import { matchAppRequest, normalizeAppName } from '../src/fast.mjs'
 import { macAxApi } from './ax-macos.mjs'
+import { scanKnownApps } from './known-apps.mjs'
 
 const verbs = new Map([
   ['打开应用', 'open'],
@@ -23,16 +22,10 @@ export function layoutCommand(text) {
   return { op: match[1]?.toLowerCase() || verbs.get(match[2]), name }
 }
 
-export function appBundles(name, read = readdirSync) {
-  return ['/Applications', '/System/Applications', '/System/Applications/Utilities'].flatMap((dir) => {
-    try {
-      return read(dir, { withFileTypes: true })
-        .filter((file) => file.isDirectory() && file.name.toLowerCase() === name.toLowerCase() + '.app')
-        .map((file) => posix.join(dir, file.name))
-    } catch {
-      return []
-    }
-  })
+export function appBundles(name, readDir) {
+  const matched = matchAppRequest(scanKnownApps({ platform: 'darwin', readDir }), name)
+  if (matched.status === 'unique') return [matched.app.path]
+  return matched.matches?.map((app) => app.path) ?? []
 }
 
 export function frameFor(op, area) {

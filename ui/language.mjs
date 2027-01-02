@@ -2151,6 +2151,7 @@ const runtimeMessages = [
   [/^未找到编号 (?<n>\d+)（当前有效编号 1–(?<max>\d+)），请重新说“显示编号”$/, 'Number {n} was not found (valid numbers: 1–{max}). Say "show numbers" again.', 'No se encontró el número {n} (números válidos: 1–{max}). Vuelve a decir «show numbers».'],
   [/^未找到名为「(?<name>.+)」的可验证控件，不会猜测坐标。可先说“显示编号”查看可用控件。$/, 'No verifiable control named “{name}” was found, so no position was guessed. Say "show numbers" to see the available controls.', 'No se encontró ningún control verificable llamado «{name}», así que no se adivinó ninguna posición. Di «show numbers» para ver los controles disponibles.'],
   [/^找到多个同名应用「(?<name>.+)」，请先明确具体应用或手动操作$/, 'Several apps are named “{name}”. Say which one, or open it yourself.', 'Hay varias apps llamadas «{name}». Indica cuál o ábrela tú.'],
+  [/^未找到应用「(?<name>.+)」，请核对应用名称$/, 'The app “{name}” was not found. Check its name.', 'No se encontró la app «{name}». Revisa su nombre.'],
   [/^系统目录中的目标应用「(?<name>.+)」已变化，请重新确认$/, 'The app “{name}” changed in the system folder. Confirm again.', 'La app «{name}» cambió en la carpeta del sistema. Confirma de nuevo.'],
   [/^无法打开应用：(?<name>.+)$/, 'Could not open {name}.', 'No se pudo abrir {name}.'],
   [/^打开应用：(?<name>.+)$/, 'Open {name}', 'Abrir {name}'],

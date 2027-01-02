@@ -189,6 +189,67 @@ test('known-apps scans macOS, Windows, and Linux system directories and rejects 
   assert.equal(matchKnownApp(symlinkCatalog, 'Evil').status, 'not_found')
 })
 
+test('the typed WPS command resolves the app inside its macOS localized folder', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'skydive-wps-launch-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const path = posix.join(root, 'wpsoffice.localized', 'wpsoffice.app')
+  mkdirSync(join(path, 'Contents'), { recursive: true })
+  mkdirSync(join(root, 'APPs.app'))
+  mkdirSync(join(root, 'Feishu.app'))
+  writeFileSync(
+    join(path, 'Contents', 'Info.plist'),
+    '<plist><dict><key>CFBundleIdentifier</key><string>com.kingsoft.wpsoffice.mac</string><key>CFBundleDisplayName</key><string>WPS Office</string></dict></plist>',
+  )
+
+  const catalog = scanKnownApps({ platform: 'darwin', roots: [root] })
+  for (const prompt of ['打开 wps', 'open WPS Office', '打开 ＷＰＳ', '打开 WPS Office 软件', '请打开应用 WPS 软件']) {
+    const [launch] = quickPlan(prompt, desktop, null, 0, catalog) ?? []
+    assert.equal(launch?.name, 'app', prompt)
+    assert.equal(launch.op, 'open')
+    assert.equal(launch.app.path, path)
+    assert.equal(launch.app.appId, 'com.kingsoft.wpsoffice.mac')
+  }
+  for (const prompt of ['请打开应用飞书', '打开 应用飞书']) {
+    const [launch] = quickPlan(prompt, desktop, null, 0, catalog) ?? []
+    assert.equal(launch?.app.path, posix.join(root, 'Feishu.app'), prompt)
+  }
+})
+
+test('simple app commands resolve other suite installs and stop locally when the target is unavailable', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'skydive-app-launch-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const path = posix.join(root, 'Adobe Acrobat DC', 'Adobe Acrobat.app')
+  mkdirSync(join(path, 'Contents', 'Helpers', 'Internal.app'), { recursive: true })
+  const catalog = scanKnownApps({ platform: 'darwin', roots: [root] })
+  assert.deepEqual(catalog.apps.map((app) => app.path), [path])
+
+  for (const prompt of ['打开 Adobe Acrobat', '请打开应用 Adobe Acrobat', 'open the Adobe Acrobat app']) {
+    const [launch] = quickPlan(prompt, desktop, null, 0, catalog) ?? []
+    assert.equal(launch?.app.path, path, prompt)
+    assert.equal(launch.query, 'Adobe Acrobat')
+  }
+
+  for (const prompt of ['launch MissingTool app', '打开 MissingTool 软件', '打开 wps', '打开 Microsoft Word']) {
+    const { session, plans, actions } = makeSession({}, { knownApps: () => catalog })
+    await session.submit(prompt)
+    assert.equal(session.state.phase, 'error', prompt)
+    assert.match(session.state.text, /未找到应用/)
+    assert.equal(plans.length, 0)
+    assert.equal(actions.length, 0)
+  }
+
+  for (const prompt of [
+    '打开下载文件夹',
+    '启动定时器',
+    'open Filters',
+    'launch a terminal window',
+    'open https://example.com',
+    'open Adobe Acrobat and click File',
+  ]) {
+    assert.equal(quickPlan(prompt, desktop, null, 0, catalog), null, prompt)
+  }
+})
+
 test('known-apps execution enforces approval, privacy policy (allow/observe-only/exclude/unknown), revision changes, dryRun, guide, and abort', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'skydive-app-exec-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
