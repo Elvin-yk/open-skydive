@@ -7,7 +7,7 @@ import { planGemini } from './gemini-vision.mjs'
 import { planChatVision } from './chat-vision.mjs'
 import { planDeepSeek } from './deepseek-vision.mjs'
 import { planCodex } from './codex-planner.mjs'
-import { isCliProvider, planCli } from './cli-planner.mjs'
+import { CLI_PROVIDERS, isCliProvider, planCli } from './cli-planner.mjs'
 
 const planners = new Map([
   ['primary', infer],
@@ -22,8 +22,12 @@ const planners = new Map([
   ['opencode-cli', planCli],
 ])
 
-export const AX_VISION_SLOTS = new Set(['primary', 'deepseek', 'gemini', 'anthropic', 'chat'])
+export const AX_VISION_SLOTS = new Set(['primary', 'deepseek', 'gemini', 'anthropic', 'chat', 'codex', ...CLI_PROVIDERS])
 export const SUPPORTED_AX_PLATFORMS = Object.freeze(new Set(['darwin', 'win32', 'linux']))
+
+export function isIsolatedVisionSlot(slot) {
+  return slot === 'codex' || isCliProvider(slot)
+}
 
 export function supportsAxTree({ platform = process.platform, env = process.env } = {}) {
   return SUPPORTED_AX_PLATFORMS.has(platform) && env?.SKYDIVE_AX_TREE !== '0'
@@ -32,7 +36,7 @@ export function supportsAxTree({ platform = process.platform, env = process.env 
 export function nativePlanner(slot, provider, screenshotSize, send) {
   const run = planners.get(slot)
   if (!run || !provider || provider.textOnly) throw Error('所选模型不支持原生视觉')
-  const isLocalCli = slot === 'codex' || isCliProvider(slot)
+  const isLocalCli = isIsolatedVisionSlot(slot)
   const usesCoordinates =
     slot === 'primary' || slot === 'chat' || slot === 'deepseek' || slot === 'gemini' || isLocalCli
   return (task, frame, signal) => {

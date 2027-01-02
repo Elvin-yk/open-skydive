@@ -14,7 +14,8 @@ import {
   resolveCodexBinary as resolveBootstrapBinary,
   resolveCodexCandidates as resolveBootstrapCandidates,
 } from './codex-bootstrap.mjs'
-import { plannerInstructions, requestText, withScreenshotCoordinates } from './vision.mjs'
+import { StalePlan } from '../src/planning-turn.mjs'
+import { isolatedPlannerView, plannerInstructions, requestText, withScreenshotCoordinates } from './vision.mjs'
 
 const execFileAsync = promisify(execFileCb)
 
@@ -947,6 +948,7 @@ async function runIsolatedTurn(
       server.close()
       throw codedError('codexIsolation', threadRes.sandbox.networkAccess === true ? 'sandbox_network' : undefined)
     }
+    await beforeSend?.()
     combined.throwIfAborted()
 
     if (handoff) handoff.thread = threadId
@@ -1041,7 +1043,6 @@ async function runIsolatedTurn(
         onDisconnect: (err) => finish(reject, err),
       })
 
-      beforeSend?.()
       server
         .request(
           'turn/start',
@@ -1163,6 +1164,7 @@ export function createCodexRuntime({
 
   async function plan(provider, task, image, signal) {
     signal?.throwIfAborted()
+    const view = isolatedPlannerView(task)
     const myGen = generation
     const requestedModel = provider?.model && provider.model !== 'codex' ? provider.model : ''
     let ready
@@ -1183,7 +1185,7 @@ export function createCodexRuntime({
       if (selected.supportsImage === false) throw codedError('codexNoVision')
 
       const baseInstructions =
-        withScreenshotCoordinates(plannerInstructions(task), task.screenshotSize) +
+        withScreenshotCoordinates(plannerInstructions(view), task.screenshotSize) +
         '\nReturn ONLY valid JSON matching the output schema. Set unused optional action properties to null.'
 
       const finish = task.activity?.budget && task.activity.request()
@@ -1192,8 +1194,11 @@ export function createCodexRuntime({
           model: selected.model || undefined,
           effort,
           baseInstructions,
-          promptText: requestText(task),
-          beforeSend: task.checkSummary,
+          promptText: requestText(view, { bindAxObservation: true }),
+          async beforeSend() {
+            await task.checkSummary?.()
+            if (view.axContext && !view.axContext.active) throw new StalePlan('ax')
+          },
           image,
           outputSchema: ACTION_OUTPUT_SCHEMA,
           signal,
@@ -1204,7 +1209,7 @@ export function createCodexRuntime({
     } catch (err) {
       signal?.throwIfAborted()
       if (myGen !== generation) throw codedError('cancelled')
-      if (err?.code === 'SUMMARY_REVOKED') throw err
+      if (err?.code === 'SUMMARY_REVOKED' || err instanceof StalePlan) throw err
       if (retryWithoutNetwork(ready, err)) return plan(provider, task, image, signal)
       throw codedError(classifyCodexError(err))
     } finally {
@@ -1217,7 +1222,8 @@ export function createCodexRuntime({
     signal?.throwIfAborted()
     if (myGen !== generation) throw codedError('cancelled')
     if (!text || !text.trim()) throw codedError('invalid')
-    return parseResult(normalizeStructuredActions(text), task.controls, task.axContext)
+    if (view.axContext && !view.axContext.active) throw new StalePlan('ax')
+    return parseResult(normalizeStructuredActions(text), task.controls, view.axContext, undefined, { requireAxObservationId: true })
   }
 
   return { plan, close }

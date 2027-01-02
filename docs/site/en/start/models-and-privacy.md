@@ -34,6 +34,7 @@ For payments, deletions or messages, use **Confirm Each Step** and check each ta
 **Want to share a smaller area?** Choose **Select Workspace…** in the tray menu before submitting the task. Include the controls you need and move private windows out of that area. Keystrokes still go to the focused window.
 
 - **Screenshots and instructions.** Model requests can include screenshots of the shared display or region, typed commands, transcripts and recent actions. Guide Only still needs an image. Your provider's retention and billing policies apply.
+- **Accessibility controls.** When accessibility access is available, supported vision connections, including CLI sign-in, can also receive control names, context, roles, positions and states. For CLI connections, the control list is limited to the visible workspace. Launch with `SKYDIVE_AX_TREE=0` to disable accessibility reading and sharing in Skydive.
 - **Speech.** Built-in Mandarin and English recognition processes microphone audio locally. The transcript can reach your model as a command. Typing requires no microphone.
 - **Storage and network.** Saved connections use local system encryption. The app collects no usage analytics. Update checks and optional component downloads, including speech packs, contact release servers or configured mirrors.
 - **Coding agents.** [Standalone MCP](mcp.md) can capture the entire screen independently of the desktop selection. To share a region, crop the image first and supply the file.

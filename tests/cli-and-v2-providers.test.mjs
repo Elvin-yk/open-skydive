@@ -17,9 +17,10 @@ import {
 } from '../desktop/cli-planner.mjs'
 import { defaultVisionSlot, modelMenu, selectModel } from '../desktop/config.mjs'
 import { isLikelyVisionModel, rankLocalModels } from '../desktop/local-discovery.mjs'
-import { nativePlanner } from '../desktop/native-route.mjs'
+import { executionSettings, nativePlanner } from '../desktop/native-route.mjs'
 import { probeConnection, testImage } from '../desktop/probe.mjs'
 import { DEFAULT_LOCAL_MODEL, draftConfig } from '../desktop/setup.mjs'
+import { createAxContext, resolveAxBinding } from '../src/actions.mjs'
 import {
   API_PROVIDER_SPECS,
   CLI_PROVIDER_SPECS,
@@ -430,9 +431,13 @@ rl.on('line', (line) => {
       return;
     }
     const textPrompt = msg.params.prompt.find((p) => p.type === 'text')?.text || '';
+    const textPayload = textPrompt.slice(textPrompt.lastIndexOf('\\n\\n') + 2);
+    const payload = textPayload.startsWith('{') ? JSON.parse(textPayload) : {};
+    const useAx = payload.uiControls?.[0]?.name === 'Apply' && !payload.uiControlsDelta;
     const reply = textPrompt.includes('What color is the square?')
       ? '{"color":"blue"}'
-      : '{"actions":[{"name":"click","x":410,"y":280}]}';
+      : useAx ? JSON.stringify({ actions: [{ name: 'click', target: 'c1', observationId: payload.observationId }] })
+        : '{"actions":[{"name":"click","x":410,"y":280}]}';
     // Emit echoed user prompt and internal thought chunks with JSON braces first to verify filtering
     console.log(JSON.stringify({
       jsonrpc: '2.0',
@@ -520,6 +525,22 @@ rl.on('line', (line) => {
     assert.equal(planned[0].name, 'click')
     assert.equal(planned[0].x, 410)
     assert.equal(planned[0].y, 280)
+    const options = { mode: 'vision', desktop: true, modelSlot: provider }
+    assert.equal(executionSettings(options, cfg, { platform: 'darwin', env: {} }).axTree, true)
+    assert.equal(executionSettings(options, cfg, { platform: 'win32', env: { SKYDIVE_AX_TREE: '0' } }).axTree, false)
+    const axContext = createAxContext({
+      observationId: 'new-observation',
+      windowId: 'window',
+      candidates: [{ id: 'c1', role: 'button', name: 'Apply', x: 150, y: 400 }],
+      bindings: { c1: { id: 'c1', windowId: 'window', rawRect: { x: 30, y: 30, width: 20, height: 20 } } },
+    })
+    const planWithAx = (config) => planCli(selectModel(cfg, provider), {
+      config, goal: 'Click Apply', axContext, axDelta: { changed: [] }, history: [], rounds: 2,
+    }, testImage, new AbortController().signal, { binary: fakeAcp })
+    assert.equal(resolveAxBinding((await planWithAx({ ...options, axTree: true }))[0], axContext)?.id, 'c1')
+    const fallback = await planWithAx({ ...options, axTree: false })
+    assert.equal(resolveAxBinding(fallback[0], axContext), null)
+    assert.equal(fallback[0].x, 410)
   }
 
   // OpenCode terminal login code & missing binary checks

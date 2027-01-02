@@ -11,7 +11,7 @@ import {
   waitForAxWakeup,
 } from '../src/ax-state.mjs'
 import { compareEvidence } from './capture.mjs'
-import { AX_VISION_SLOTS, SUPPORTED_AX_PLATFORMS, supportsAxTree } from './native-route.mjs'
+import { AX_VISION_SLOTS, isIsolatedVisionSlot, SUPPORTED_AX_PLATFORMS, supportsAxTree } from './native-route.mjs'
 
 export { detectAxWaitWakeup, diffAxObservations, isJitterOnlyTextChange, readbackAxAction, waitForAxWakeup }
 
@@ -63,6 +63,7 @@ export function isEligibleAxPlan(task, provider) {
   return Boolean(
     cfg?.desktop &&
       cfg.axTree === true &&
+      !cfg.dryRun &&
       cfg.mode === 'vision' &&
       !cfg.localOcr &&
       !task.reviewing &&
@@ -590,6 +591,11 @@ export async function captureDesktopSample({
       frame: cap.frame,
       observation: { ...observation, readOnly: true, candidates: [], bindings: {} },
     }
+  }
+  if (isIsolatedVisionSlot(task.config.modelSlot) && observation.candidates.some((c) => c.offscreen)) {
+    const candidates = observation.candidates.filter((c) => !c.offscreen)
+    const bindings = Object.fromEntries(candidates.map(({ id }) => [id, observation.bindings[id]]))
+    return { frame: cap.frame, observation: { ...observation, candidates, bindings } }
   }
   return { frame: cap.frame, observation }
 }

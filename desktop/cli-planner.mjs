@@ -4,8 +4,9 @@ import { homedir, tmpdir } from 'node:os'
 import { delimiter, join, posix, win32 } from 'node:path'
 import { promisify } from 'node:util'
 import { parseResult } from '../src/actions.mjs'
+import { StalePlan } from '../src/planning-turn.mjs'
 import { cliEnvironment } from './codex-bootstrap.mjs'
-import { plannerInstructions, requestText, withScreenshotCoordinates } from './vision.mjs'
+import { isolatedPlannerView, plannerInstructions, requestText, withScreenshotCoordinates } from './vision.mjs'
 
 const execFileAsync = promisify(execFileCb)
 const PROBE_PROMPT = 'What color is the square? Reply in JSON as {"color":"one lowercase English word"}.'
@@ -343,6 +344,7 @@ async function runClaudeTurn({
   spawn = spawnChild,
   signal,
   timeoutMs = 45000,
+  beforeSend,
 }) {
   const { mimeType, data } = splitImage(image)
   const args = [
@@ -361,6 +363,8 @@ async function runClaudeTurn({
     ['low', 'medium', 'high'].includes(effort) ? effort : 'low',
     ...(model ? ['--model', model] : []),
   ]
+  await beforeSend?.()
+  signal?.throwIfAborted()
   const child = spawn(binary, args, {
     cwd: tmpdir(),
     env,
@@ -678,6 +682,7 @@ async function runAcpTurn({
   spawn = spawnChild,
   signal,
   timeoutMs = 45000,
+  beforeSend,
 }) {
   const { mimeType, data } = splitImage(image)
   const acp = await openAcpSession({ cliProvider, binary, prefixArgs, env, spawn, signal, timeoutMs })
@@ -697,6 +702,7 @@ async function runAcpTurn({
       }
     }
     acp.chunks.length = 0
+    await beforeSend?.()
     const result = await acp.request(
       'session/prompt',
       {
@@ -1010,6 +1016,7 @@ export async function probeCli({
 
 export async function planCli(provider, task, image, signal, options = {}) {
   signal?.throwIfAborted()
+  const view = isolatedPlannerView(task)
   const cliProvider = provider?.cliProvider
   const spec = CLI_SPECS[cliProvider]
   if (!spec) throw codedError('cliMissing')
@@ -1029,16 +1036,19 @@ export async function planCli(provider, task, image, signal, options = {}) {
   const requestedModel = provider?.requestedModel || ''
   const effort = provider?.effort || 'low'
   const promptText =
-    withScreenshotCoordinates(plannerInstructions(task), task.screenshotSize) +
+    withScreenshotCoordinates(plannerInstructions(view), task.screenshotSize) +
     '\n' +
     NO_TOOLS_GUARD +
     '\n\n' +
-    requestText(task)
+    requestText(view, { bindAxObservation: true })
+  async function beforeSend() {
+    await task.checkSummary?.()
+    if (view.axContext && !view.axContext.active) throw new StalePlan('ax')
+  }
 
   const finish = task.activity?.budget && task.activity.request()
   let raw
   try {
-    await task.checkSummary?.()
     raw =
       cliProvider === 'claude-cli'
         ? await runClaudeTurn({
@@ -1051,6 +1061,7 @@ export async function planCli(provider, task, image, signal, options = {}) {
             env: runEnv,
             spawn: options.spawn,
             signal,
+            beforeSend,
             timeoutMs: 45000,
           })
         : await runAcpTurn({
@@ -1064,13 +1075,15 @@ export async function planCli(provider, task, image, signal, options = {}) {
             env: runEnv,
             spawn: options.spawn,
             signal,
+            beforeSend,
             timeoutMs: 45000,
           })
   } finally {
     finish?.()
   }
   signal?.throwIfAborted()
+  if (view.axContext && !view.axContext.active) throw new StalePlan('ax')
   const cleaned = cleanJsonText(raw)
   if (!cleaned) throw codedError('invalid')
-  return parseResult(cleaned, task.controls, task.axContext)
+  return parseResult(cleaned, task.controls, view.axContext, undefined, { requireAxObservationId: true })
 }

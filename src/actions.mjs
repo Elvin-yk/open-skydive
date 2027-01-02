@@ -55,8 +55,10 @@ const axContexts = new WeakSet()
 
 export const visibleOnly = new Set(['mark', 'arrow', 'draw', 'clear', 'wait', 'movePanel', 'done'])
 export const actionFormatError = '无法识别模型返回的操作指令，请尝试其他模型。'
+const axObservationMismatch = '无障碍观测标识不匹配'
 const modelOutputErrors = new Set([
   actionFormatError,
+  axObservationMismatch,
   '每次必须返回 1 到 8 个动作',
   '结束动作必须排在最后',
   '动作格式无效',
@@ -538,7 +540,7 @@ const markModelText = (a) => Object.defineProperty(a, modelText, { value: true }
 
 // Resolve both the streamed proposal and the final plan against the same
 // local observation. Canvas `controls` and desktop `axContext` stay isolated.
-export function modelAction(input, controls, axContext, mapCanvas) {
+export function modelAction(input, controls, axContext, mapCanvas, { requireAxObservationId = false } = {}) {
   input = normalizeActionShape(input)
   if (!input || typeof input !== 'object' || typeof input.name !== 'string') throw Error('动作格式无效')
   if (axContext != null && !isAxContext(axContext)) throw Error('无效的无障碍观测上下文')
@@ -561,8 +563,8 @@ export function modelAction(input, controls, axContext, mapCanvas) {
       if (ax.sensitiveBoundaryUnknown && input.name !== 'mark') {
         throw Error('敏感控件边界未确认，已阻止无障碍定位操作')
       }
-      if (input.observationId != null && input.observationId !== ax.observationId) {
-        throw Error('无障碍观测标识不匹配')
+      if ((requireAxObservationId || input.observationId != null) && input.observationId !== ax.observationId) {
+        throw Error(axObservationMismatch)
       }
       const resolved = ax.lookup(input.target)
       if (!resolved) throw Error('模型返回了未知或已失效的无障碍控件')
@@ -602,7 +604,7 @@ export function modelAction(input, controls, axContext, mapCanvas) {
   return written ? markModelText(action(input)) : action(input)
 }
 
-export function parseResult(response, controls, axContext, mapCanvas) {
+export function parseResult(response, controls, axContext, mapCanvas, options) {
   const raw = String(response)
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
@@ -619,7 +621,7 @@ export function parseResult(response, controls, axContext, mapCanvas) {
   }
   const items = data.actions.filter((input) => !isMetadataAction(input))
   if (!items.length) throw Error('每次必须返回 1 到 8 个动作')
-  const list = items.map((input) => modelAction(input, controls, axContext, mapCanvas))
+  const list = items.map((input) => modelAction(input, controls, axContext, mapCanvas, options))
   if (list.slice(0, -1).some((a) => a.name === 'done')) throw Error('结束动作必须排在最后')
   return list
 }

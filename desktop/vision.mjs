@@ -69,6 +69,18 @@ export function uiControlsFor(task) {
   return task.axContext.promptControls({ allowReadOnly: task.config?.guide === true })
 }
 
+export function isolatedPlannerView(task) {
+  const shareAx = task.config?.desktop && task.config.axTree === true && !task.config.dryRun
+  return {
+    ...task,
+    axContext: shareAx && uiControlsFor(task) ? task.axContext : null,
+    // Each CLI turn starts a new session without the previous control list.
+    axDelta: null,
+    axReadback: shareAx ? task.axReadback : null,
+    waitWakeup: shareAx ? task.waitWakeup : null,
+  }
+}
+
 const answerLabelInstruction =
   'When an information answer is about something visible on screen, also put one mark with shape "label" before done in the same array. Its x, y, width and height are those of the thing it is about; the app puts the text beside it. Its label is the answer in at most 60 characters, in the user’s language.'
 
@@ -78,7 +90,7 @@ export function systemInstructions(basePrompt, task) {
     .join('\n')
 }
 
-export function requestText(task) {
+export function requestText(task, { bindAxObservation = false } = {}) {
   if (task.reviewing) {
     return JSON.stringify({
       mode: 'Guide only. Locate one target.',
@@ -90,6 +102,10 @@ export function requestText(task) {
     })
   }
   const uiControls = uiControlsFor(task)
+  const observationId = bindAxObservation && uiControls ? task.axContext.observationId : undefined
+  const axClickExample = observationId
+    ? JSON.stringify({ actions: [{ name: 'click', target: 'c1', observationId }] })
+    : '{"actions":[{"name":"click","target":"c1"}]}'
   const hasDialogueTurns = Boolean(task.dialogueTurns?.length)
   const recentTasks = dedupeMemory(task.memory, hasDialogueTurns)
   const axPrompt = assembleAxPromptContext({
@@ -112,7 +128,10 @@ export function requestText(task) {
     format: task.controls
       ? 'For a click or mark on the practice canvas, give only its current control ID as target, e.g. {"actions":[{"name":"click","target":"dusk"}]}. Skip changes already reflected in the controls. To replace the title, click target "title", then primary+a and type in the same response. For a mark include width and height.'
       : uiControls
-        ? 'When the requested control is in uiControls, use only its exact id as target for click or mark, e.g. {"actions":[{"name":"click","target":"c1"}]}. Disambiguate duplicate names using context. Return one interaction per turn. Only use x,y coordinates for targets absent from uiControls. For a mark include width and height.'
+        ? 'When the requested control is in uiControls, use its exact id as target for click or mark, e.g. ' +
+          axClickExample + '. Disambiguate duplicate names using context. Return one interaction per turn. ' +
+          'Only use x,y coordinates for targets absent from uiControls. For a mark include width and height.' +
+          (observationId ? ' For every accessibility target copy the current observationId exactly. For other actions leave it unset or null.' : '')
         : 'Return a JSON object with actions. For a mark, include both x and y, width and height.',
     mode: task.config.guide
       ? 'Guide only. ONLY mark, draw, arrow, clear, ' + (task.config.desktop ? 'movePanel, ' : '') + 'or done are permitted.'
@@ -123,6 +142,7 @@ export function requestText(task) {
     ...(recentTasks !== undefined ? { recentTasks } : {}),
     practiceCanvasControls: task.controls,
     ...axPrompt,
+    observationId,
     currentRequest: task.goal,
     ...(hints.length && { termHints: hints }),
     ...(task.validationFeedback && { validationFeedback: task.validationFeedback }),

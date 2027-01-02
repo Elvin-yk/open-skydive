@@ -31,7 +31,7 @@ import { defaultVisionSlot, loadConfig, modelMenu, selectModel } from '../deskto
 import { executionSettings, nativePlanner } from '../desktop/native-route.mjs'
 import { probeConnection, testImage as BLUE_PNG } from '../desktop/probe.mjs'
 import { createSetup, draftConfig } from '../desktop/setup.mjs'
-import { needsReview, parseResult } from '../src/actions.mjs'
+import { createAxContext, isModelOutputError, needsReview, parseResult, resolveAxBinding } from '../src/actions.mjs'
 import { codexConnectionError } from '../ui/launch.mjs'
 
 function isolatedFeatures(overrides = {}) {
@@ -944,7 +944,7 @@ test('config, setup, probe, native-route, doctor, and Session approval rules int
   const cfg = executionSettings({ mode: 'vision', desktop: true, modelSlot: 'codex', axTree: true, prelocate: true }, setup.config)
   assert.equal(cfg.modelSlot, 'codex')
   assert.equal(cfg.brain, 'single')
-  assert.equal(cfg.axTree, false)
+  assert.equal(cfg.axTree, true)
   assert.equal(cfg.prelocate, false)
   assert.equal(needsReview({ name: 'click', x: 500, y: 500 }, cfg), true)
   assert.equal(typeof nativePlanner('codex', selectModel(setup.config, 'codex')), 'function')
@@ -954,6 +954,60 @@ test('config, setup, probe, native-route, doctor, and Session approval rules int
     await probeConnection({ provider: 'codex', model: 'gpt-6.3-astra' }, { codex: { binary: '/fake/codex', spawn: mock.spawn } }),
     'vision',
   )
+})
+
+test('Codex sends a full current AX list in each isolated turn and rejects a previous observation ID', async (t) => {
+  const requests = []
+  const { spawn } = createFakeCodexSpawn(defaultRpcHandler({
+    onTurnStart(msg, ctx, turnId) {
+      const request = JSON.parse(msg.params.input[0].text)
+      requests.push(request)
+      const action = request.uiControls
+        ? { name: 'click', target: 'c1', observationId: request.currentRequest === 'stale' ? 'first' : request.observationId }
+        : { name: 'click', x: 200, y: 300 }
+      const item = { id: 'item-1', type: 'agentMessage', text: JSON.stringify({ actions: [action] }) }
+      ctx.send({ jsonrpc: '2.0', id: msg.id, result: { turn: { id: turnId, status: 'inProgress', items: [] } } })
+      ctx.send({ jsonrpc: '2.0', method: 'turn/completed', params: {
+        threadId: msg.params.threadId, turn: { id: turnId, status: 'completed', items: [item] },
+      } })
+    },
+  }))
+  const runtime = createCodexRuntime({ binary: '/fake/codex', spawn })
+  t.after(() => runtime.close())
+  const config = { desktop: true, axTree: true }
+  const context = (observationId, options = {}) => createAxContext({
+    observationId,
+    windowId: 'private-window',
+    candidates: [{ id: 'c1', name: 'Apply', role: 'button', x: 200, y: 300 }],
+    bindings: { c1: { id: 'c1', windowId: 'private-window', rawRect: { x: 20, y: 30, width: 10, height: 10 } } },
+    ...options,
+  })
+  const second = context('second')
+  const task = { config, axContext: second, axDelta: { changed: [] }, axReadback: { status: 'changed' }, goal: 'Apply' }
+  const plan = (overrides) => runtime.plan({}, { ...task, ...overrides }, BLUE_PNG, new AbortController().signal)
+  const first = context('first')
+  assert.equal(resolveAxBinding((await plan({ axContext: first, axDelta: null }))[0], first)?.id, 'c1')
+  assert.equal(resolveAxBinding((await plan({}))[0], second)?.id, 'c1')
+  assert.deepEqual(requests.map((r) => [r.observationId, r.uiControls.map((c) => c.name), r.uiControlsDelta]), [
+    ['first', ['Apply'], undefined], ['second', ['Apply'], undefined],
+  ])
+  assert.equal(requests[1].lastActionReadback.status, 'changed')
+  assert.doesNotMatch(JSON.stringify(requests), /private-window|rawRect/)
+  await assert.rejects(plan({ goal: 'stale' }), (error) => isModelOutputError(error) && /无障碍观测标识不匹配/.test(error.message))
+  await plan({ config: { ...config, axTree: false } })
+  assert.equal(requests.at(-1).uiControls, undefined)
+  assert.equal(requests.at(-1).observationId, undefined)
+  assert.equal(requests.at(-1).lastActionReadback, undefined)
+  const stale = context('invalidated')
+  stale.invalidate()
+  for (const overrides of [
+    { axContext: stale },
+    { axContext: context('read-only', { readOnly: true }) },
+    { axDelta: { mode: 'sparse' } },
+  ]) {
+    assert.equal(resolveAxBinding((await plan(overrides))[0]), null)
+    assert.equal(requests.at(-1).uiControls, undefined)
+  }
 })
 
 test('Codex blocks non-OpenAI routes, non-ChatGPT auth and changed thread settings before sending an image', async () => {
