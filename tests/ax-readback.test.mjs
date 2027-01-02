@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createAxContext, modelAction } from '../src/actions.mjs'
+import { axInstructions, readbackAxAction as coreReadbackAxAction } from '../src/ax-state.mjs'
 import { isEligibleAxPlan, observeDesktopFrame, readbackAxAction } from '../desktop/ax.mjs'
-import { requestText } from '../desktop/vision.mjs'
+import { axInstructions as desktopAxInstructions, requestText } from '../desktop/vision.mjs'
 
 function makeObs({
   observationId = 'obs-1',
@@ -191,4 +193,34 @@ test('observeDesktopFrame confirms subtle checkbox click via AX readback and inj
   )
   assert.equal(payload.lastActionReadback.status, 'changed')
   assert.deepEqual(payload.lastActionReadback.changes, ['checked: false -> true'])
+})
+
+test('src/ax-state.mjs resolves modelAction() axTarget symbol even when another smaller control overlaps its coordinates', () => {
+  assert.equal(coreReadbackAxAction, readbackAxAction)
+  assert.equal(desktopAxInstructions, axInstructions)
+
+  const prior = makeObs({
+    observationId: 'obs-sym-1',
+    candidates: [
+      { id: 'c1', role: 'checkbox', name: 'Outer Toggle', x: 200, y: 200, width: 120, height: 40, checked: false },
+      { id: 'c2', role: 'button', name: 'Inner Badge', x: 200, y: 200, width: 16, height: 16 },
+    ],
+  })
+  const next = makeObs({
+    observationId: 'obs-sym-2',
+    candidates: [
+      { id: 'c1', role: 'checkbox', name: 'Outer Toggle', x: 200, y: 200, width: 120, height: 40, checked: true },
+      { id: 'c2', role: 'button', name: 'Inner Badge', x: 200, y: 200, width: 16, height: 16 },
+    ],
+  })
+
+  const ctx = createAxContext(prior)
+  const resolved = modelAction({ name: 'click', target: 'c1' }, null, ctx)
+  assert.equal(resolved.target, undefined)
+
+  // Coordinate-only fallback would pick smaller c2 ("Inner Badge"); axTarget symbol must pick c1.
+  const rb = readbackAxAction(prior, next, resolved)
+  assert.equal(rb?.status, 'changed')
+  assert.match(rb?.control ?? '', /checkbox "Outer Toggle" \(c1\)/)
+  assert.deepEqual(rb?.changes, ['checked: false -> true'])
 })
