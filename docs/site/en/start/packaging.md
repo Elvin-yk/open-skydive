@@ -63,11 +63,11 @@ Installed builds check for updates when idle by default and keep existing prefer
 
 The **Windows x64 EXE is unsigned** while the SignPath certificate is pending. Windows may warn or block installation. Check [SHA256SUMS.txt](https://github.com/Valen-Team/valen-skydive/releases/latest/download/SHA256SUMS.txt) before opening it. The digest verifies file integrity only. It cannot identify the publisher.
 
-Free code signing on Windows provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). Windows release installers are built directly from the public repository via [GitHub Actions](https://github.com/Valen-Team/valen-skydive/blob/main/.github/workflows/installers.yml) without local developer builds.
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). Valen Skydive builds Windows release installers from the public repository in [GitHub Actions](https://github.com/Valen-Team/Valen-Skydive/blob/main/.github/workflows/installers.yml).
 
-- **Committers and reviewers:** [Valen Team maintainers](https://github.com/orgs/Valen-Team/people) ([`Liuziyu77`](https://github.com/Liuziyu77), [`SYuan03`](https://github.com/SYuan03), [`yuhangzang`](https://github.com/yuhangzang))
-- **Approvers:** [`yuhangzang`](https://github.com/yuhangzang)
-- **Privacy policy:** See [Privacy policy](models-and-privacy.md#privacy-policy). This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+- **Committers and reviewers** · [Valen Team maintainers](https://github.com/orgs/Valen-Team/people) ([`Liuziyu77`](https://github.com/Liuziyu77), [`SYuan03`](https://github.com/SYuan03), [`yuhangzang`](https://github.com/yuhangzang))
+- **Approvers** · [`yuhangzang`](https://github.com/yuhangzang)
+- **[Privacy policy](models-and-privacy.md#privacy-policy)** · Valen Skydive collects no usage analytics. It will not transfer any information from your screen or tasks to other networked systems unless specifically requested by the user or the person installing or operating it. Installed builds check for updates by default.
 
 ## Speech packs {#optional-speech-pack}
 

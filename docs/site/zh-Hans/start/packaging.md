@@ -59,15 +59,17 @@ cd open-skydive-linux-x64
 
 安装版默认在空闲时自动检查更新，已有偏好会保留。手动检查请点「设置 → 检查更新」。也可退出应用，保留用户数据目录，安装对应平台的新版本。升级后确认权限档位再开始任务。
 
-## 代码签名策略 {#code-signing-policy}
+## 代码签名策略（Code signing policy） {#code-signing-policy}
 
 **Windows x64 的 EXE 尚未签名**，SignPath 证书仍在等待签发。系统可能提示风险或阻止安装。打开前请核对 [SHA256SUMS.txt](https://github.com/Valen-Team/valen-skydive/releases/latest/download/SHA256SUMS.txt)。校验和只能验证文件完整性，无法验证发布者身份。
 
-Windows 免费代码签名由 [SignPath.io](https://about.signpath.io/) 提供，证书由 [SignPath Foundation](https://signpath.org/) 签发（Free code signing provided by SignPath.io, certificate by SignPath Foundation）。Windows 发行安装包直接通过公开仓库的 [GitHub Actions](https://github.com/Valen-Team/valen-skydive/blob/main/.github/workflows/installers.yml) 构建，不使用开发者本机离线构建产物。
+Valen Skydive 的 Windows 发行安装包由 [GitHub Actions](https://github.com/Valen-Team/Valen-Skydive/blob/main/.github/workflows/installers.yml) 从公开仓库构建。SignPath.io 提供免费代码签名服务，SignPath Foundation 提供证书。
 
-- **提交与代码审查（Committers and reviewers）：** [Valen Team 维护成员](https://github.com/orgs/Valen-Team/people)（[`Liuziyu77`](https://github.com/Liuziyu77)、[`SYuan03`](https://github.com/SYuan03)、[`yuhangzang`](https://github.com/yuhangzang)）
-- **发版签名审批（Approvers）：** [`yuhangzang`](https://github.com/yuhangzang)
-- **隐私策略（Privacy policy）：** 详见[隐私策略](models-and-privacy.md#privacy-policy)。除非由用户或安装/运行该程序的人员明确请求，本程序不会向任何其他网络系统传输信息。
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+- **提交与代码审查（Committers and reviewers）** · [Valen Team 维护成员](https://github.com/orgs/Valen-Team/people)（[`Liuziyu77`](https://github.com/Liuziyu77)、[`SYuan03`](https://github.com/SYuan03)、[`yuhangzang`](https://github.com/yuhangzang)）
+- **发版签名审批（Approvers）** · [`yuhangzang`](https://github.com/yuhangzang)
+- **[隐私策略（Privacy policy）](models-and-privacy.md#privacy-policy)** · Valen Skydive 不收集使用统计。除非用户、安装者或操作者明确请求，应用不会向其他网络系统传输屏幕或任务中的任何信息。安装版默认会联网检查更新。
 
 ## 语音包 {#optional-speech-pack}
 

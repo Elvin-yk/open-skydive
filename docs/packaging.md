@@ -3,9 +3,18 @@
 <a id="install-valen-skydive-070"></a>
 <a id="macos-first-launch"></a>
 <a id="portable-linux"></a>
-<a id="code-signing-policy"></a>
 
 [Download and install](https://valen-team.github.io/skydive/docs/start/packaging/) · [macOS permissions](https://valen-team.github.io/skydive/docs/start/packaging/#macos-first-launch) · [Portable Linux](https://valen-team.github.io/skydive/docs/start/packaging/#portable-linux) · [Code signing policy](https://valen-team.github.io/skydive/docs/start/packaging/#code-signing-policy) · [中文安装指南](https://valen-team.github.io/zh-Hans/skydive/docs/start/packaging/)
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). Valen Skydive builds Windows release installers from the public repository in [GitHub Actions](../.github/workflows/installers.yml).
+
+- **Committers and reviewers** · [Valen Team maintainers](https://github.com/orgs/Valen-Team/people) ([`Liuziyu77`](https://github.com/Liuziyu77), [`SYuan03`](https://github.com/SYuan03), [`yuhangzang`](https://github.com/yuhangzang))
+- **Approvers** · [`yuhangzang`](https://github.com/yuhangzang)
+- **[Privacy policy](https://valen-team.github.io/skydive/docs/start/models-and-privacy/#privacy-policy)** · Valen Skydive collects no usage analytics. It will not transfer any information from your screen or tasks to other networked systems unless specifically requested by the user or the person installing or operating it. Installed builds check for updates by default.
+
+The Installers workflow requests Windows release signing on version tag pushes only when the Actions variable `SIGNPATH_RELEASE_READY` is `true`. Otherwise the EXE is unsigned. Manual runs can request test signing with `sign_windows`. Before running the installer, compare its SHA-256 digest with the entry in `SHA256SUMS.txt` from the same release.
 
 <a id="optional-speech-pack"></a>
 
