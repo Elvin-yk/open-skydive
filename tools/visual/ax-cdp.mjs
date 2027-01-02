@@ -94,7 +94,7 @@ function nearestContext(node, byId) {
   return ''
 }
 
-function collectLayoutBoxes(snap) {
+function collectLayoutBoxes(snap, baseOffset = [0, 0], docIndexOffset = 0) {
   const docs = Array.isArray(snap?.documents) ? snap.documents : []
   const strings = Array.isArray(snap?.strings) ? snap.strings : []
   const frameOffsets = new Map()
@@ -104,7 +104,7 @@ function collectLayoutBoxes(snap) {
     const doc = docs[di]
     const scrollX = Number(doc?.scrollOffsetX) || 0
     const scrollY = Number(doc?.scrollOffsetY) || 0
-    const [parentOffX, parentOffY] = frameOffsets.get(di) ?? [0, 0]
+    const [parentOffX, parentOffY] = frameOffsets.get(di) ?? baseOffset
     const backendIds = doc?.nodes?.backendNodeId ?? []
     const nodeIndices = doc?.layout?.nodeIndex ?? []
     const bounds = doc?.layout?.bounds ?? []
@@ -138,7 +138,7 @@ function collectLayoutBoxes(snap) {
     }
 
     const frameId = typeof doc?.frameId === 'number' ? strings[doc.frameId] : ''
-    boxesByDoc.set(di, { frameId, rectByBackend })
+    boxesByDoc.set(docIndexOffset + di, { frameId, rectByBackend })
   }
   return boxesByDoc
 }
@@ -242,6 +242,7 @@ export function normalizeCdpAxTrees({ trees, boxesByDoc, viewport, observationId
 
 export function createCdpAxCollector(page, { windowId = 'tab-1' } = {}) {
   let cdpPromise = null
+  const frameSessions = new Map()
   let seq = 0
   let closed = false
 
@@ -254,6 +255,19 @@ export function createCdpAxCollector(page, { windowId = 'tab-1' } = {}) {
       })
     }
     return cdpPromise
+  }
+
+  async function frameSession(frame) {
+    if (closed || frame.isDetached()) return null
+    if (!frameSessions.has(frame)) {
+      // newCDPSession(frame) only succeeds for OOPIF (cross-origin) child frames;
+      // same-origin child frames throw and are cached as null so we skip them cleanly.
+      frameSessions.set(
+        frame,
+        page.context().newCDPSession(frame).catch(() => null),
+      )
+    }
+    return frameSessions.get(frame)
   }
 
   return {
@@ -283,6 +297,30 @@ export function createCdpAxCollector(page, { windowId = 'tab-1' } = {}) {
           }
           trees.push(...(await Promise.all(extra)))
         }
+        // Collect cross-origin (OOPIF) child frames that live in separate renderer processes.
+        const mainFrame = typeof page.mainFrame === 'function' ? page.mainFrame() : null
+        const frames = typeof page.frames === 'function' ? page.frames() : []
+        let nextDocIndex = boxesByDoc.size
+        for (const frame of frames) {
+          if (!frame || frame === mainFrame || frame.isDetached()) continue
+          const fCdp = await frameSession(frame)
+          if (!fCdp) continue
+          try {
+            const [fSnap, fTree, fBox] = await Promise.all([
+              fCdp.send('DOMSnapshot.captureSnapshot', { computedStyles: [] }),
+              fCdp.send('Accessibility.getFullAXTree'),
+              frame.frameElement().then((el) => el?.boundingBox()).catch(() => null),
+            ])
+            const offset = fBox && Number.isFinite(fBox.x) && Number.isFinite(fBox.y) ? [fBox.x, fBox.y] : [0, 0]
+            const baseIdx = nextDocIndex
+            const fBoxes = collectLayoutBoxes(fSnap, offset, baseIdx)
+            for (const [k, v] of fBoxes.entries()) {
+              boxesByDoc.set(k, v)
+              nextDocIndex = Math.max(nextDocIndex, k + 1)
+            }
+            trees.push({ docIndex: baseIdx, nodes: fTree?.nodes ?? [] })
+          } catch {}
+        }
         return normalizeCdpAxTrees({
           trees,
           boxesByDoc,
@@ -299,6 +337,11 @@ export function createCdpAxCollector(page, { windowId = 'tab-1' } = {}) {
       const cdp = await cdpPromise?.catch(() => null)
       cdpPromise = null
       if (cdp) await cdp.detach().catch(() => {})
+      for (const p of frameSessions.values()) {
+        const fCdp = await p?.catch(() => null)
+        if (fCdp) await fCdp.detach().catch(() => {})
+      }
+      frameSessions.clear()
     },
   }
 }

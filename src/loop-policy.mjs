@@ -121,7 +121,7 @@ export function createLoopGuard({
   }
 }
 
-export function sliceEvalBatch(normalized, { controls = false, maxLiveSteps = 10, maxStableSteps = 6 } = {}) {
+export function sliceEvalBatch(normalized, { controls = false, maxLiveSteps = 10, maxStableSteps = 6, isAxClick } = {}) {
   const boundaryIdx = normalized.findIndex((a) => a.name === 'wait' || a.name === 'done')
   const steps =
     boundaryIdx === 0 ? [normalized[0]] : boundaryIdx > 0 ? normalized.slice(0, boundaryIdx) : normalized.slice()
@@ -130,16 +130,29 @@ export function sliceEvalBatch(normalized, { controls = false, maxLiveSteps = 10
     // Re-observe after the first pointer action or maxLiveSteps live inputs.
     const ptr = steps.findIndex((a) => POINTER_ACTIONS.has(a.name))
     steps.length = Math.min(maxLiveSteps, ptr < 0 ? steps.length : ptr + 1)
-  } else if (steps.length > maxStableSteps) {
-    let n = maxStableSteps
-    while (
-      n > 1 &&
-      (steps[n - 1].key === 'primary+a' ||
-        (steps[n - 1].name === 'click' && (steps[n]?.name === 'type' || steps[n]?.key === 'primary+a')))
-    ) {
-      n--
+  } else {
+    if (typeof isAxClick === 'function') {
+      const firstAx = steps.findIndex(isAxClick)
+      if (firstAx >= 0) {
+        let end = firstAx + 1
+        if (steps[end]?.key === 'primary+a') end++
+        if (steps[end]?.key === 'backspace' || steps[end]?.key === 'delete') end++
+        if (steps[end]?.name === 'type') end++
+        steps.length = end
+        return steps
+      }
     }
-    steps.length = n
+    if (steps.length > maxStableSteps) {
+      let n = maxStableSteps
+      while (
+        n > 1 &&
+        (steps[n - 1].key === 'primary+a' ||
+          (steps[n - 1].name === 'click' && (steps[n]?.name === 'type' || steps[n]?.key === 'primary+a')))
+      ) {
+        n--
+      }
+      steps.length = n
+    }
   }
   return steps
 }

@@ -85,7 +85,11 @@ const answerLabelInstruction =
   'When an information answer is about something visible on screen, also put one mark with shape "label" before done in the same array. Its x, y, width and height are those of the thing it is about; the app puts the text beside it. Its label is the answer in at most 60 characters, in the user’s language.'
 
 export function systemInstructions(basePrompt, task) {
-  return [basePrompt, task.config?.desktop && answerLabelInstruction, uiControlsFor(task) && axInstructions]
+  return [
+    basePrompt,
+    task.config?.desktop && answerLabelInstruction,
+    (task.axPromptActive || uiControlsFor(task)) && axInstructions,
+  ]
     .filter(Boolean)
     .join('\n')
 }

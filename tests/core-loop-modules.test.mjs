@@ -10,7 +10,7 @@ import {
 } from '../src/loop-policy.mjs'
 import { planGemini } from '../desktop/gemini-vision.mjs'
 import { planChatVision } from '../desktop/chat-vision.mjs'
-import { infer, requestText } from '../desktop/vision.mjs'
+import { infer, requestText, systemInstructions } from '../desktop/vision.mjs'
 
 const TINY_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
@@ -260,4 +260,12 @@ test('Responses infer() preserves multi-turn dialogueTurns, requestText trims co
     { instructions: 'sys', context: { a: 1 }, buffered: true, decode: (t) => JSON.parse(t) },
   )
   assert.equal(gemBody.generationConfig.thinkingConfig.thinkingLevel, 'LOW')
+
+  // Sticky desktop axPromptActive keeps axInstructions pinned even on a 0-control window turn
+  const stickySys = systemInstructions('BASE', {
+    config: { desktop: true, guide: false },
+    axPromptActive: true,
+    axContext: null,
+  })
+  assert.ok(stickySys.includes('When uiControls is provided'))
 })

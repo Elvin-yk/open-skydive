@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { modelAction, normalizeActionShape } from '../../src/actions.mjs'
-import { axInstructions } from '../../src/ax-state.mjs'
+import { isAxClick, modelAction, normalizeActionShape } from '../../src/actions.mjs'
+import { axBaseInstructions } from '../../src/ax-state.mjs'
 import { dedupeMemory, extractCachedTokens } from '../../src/turn-history.mjs'
 import { assembleAxPromptContext, sliceEvalBatch } from '../../src/loop-policy.mjs'
 import { selectModel } from '../../desktop/config.mjs'
@@ -94,7 +94,12 @@ function normalize(raw, controls, pixels, axContext) {
   const hasAxTarget = Boolean(axContext && a.target != null)
   const limitX = pixels ? pixels.width : 1000
   const limitY = pixels ? pixels.height : 1000
-  if (!hasAxTarget) {
+  if (hasAxTarget) {
+    // Target ID is authoritative when provided; drop redundant model coordinates
+    // (especially pixel coordinates under usePixels) so they cannot conflict.
+    delete a.x
+    delete a.y
+  } else {
     for (const key of ['x', 'x2']) if (a[key] != null) a[key] = imagePoint(a[key], limitX)
     for (const key of ['y', 'y2']) if (a[key] != null) a[key] = imagePoint(a[key], limitY)
   }
@@ -189,7 +194,7 @@ export function decodePlan(text, controls, pixels, axContext) {
     normalized.push(a)
   }
   if (!normalized.length) throw new InvalidPlan('wait is unavailable when liveInputOnly is active; act immediately.')
-  const steps = sliceEvalBatch(normalized, { controls: Boolean(controls) })
+  const steps = sliceEvalBatch(normalized, { controls: Boolean(controls), isAxClick })
   const cleanMemory = memory != null ? compact(memory, 600) : ''
   const receipts = steps.map((s) => formatReceipt(s, pixels, Boolean(pixels)))
   const assistantText = JSON.stringify({
@@ -208,7 +213,7 @@ const operatingRules = [
   'In check, briefly describe what the latest screenshot shows about the last action and any prerequisites for the next one. Act on a condition only once the evidence supports it.',
   'In memory, keep concise observations, completed steps and remaining requirements. Recheck facts that can change. If an action had no visible effect, reassess the screen before trying again.',
   'Action schema (every action must match one shape exactly):',
-  '- Pointer: {"name":"click"|"doubleClick"|"rightClick"|"move","x":int,"y":int} — target the center of the visible control on the full latest screenshot.',
+  '- Pointer: {"name":"click"|"doubleClick"|"rightClick"|"move","x":int,"y":int} (or {"name":"click"|"doubleClick"|"rightClick","target":"c1"} when uiControls is provided) — target the control ID or center of the visible control on the full latest screenshot.',
   '- Drag: {"name":"drag","x":int,"y":int,"x2":int,"y2":int} — drag from (x,y) to (x2,y2).',
   '- Scroll: {"name":"scroll","x":int,"y":int,"dy":int,"dx"?:int} — dy/dx in pixels (e.g. dy: 320 scrolls down, -320 scrolls up; clamped to -1000..1000).',
   '- Key: {"name":"key","key":string} — allowed shortcuts: ' + Object.keys(shortcuts).join(', ') + '.',
@@ -216,7 +221,7 @@ const operatingRules = [
   '- Wait: {"name":"wait","watchUntil":string,"region":[left,top,right,bottom],"timeoutMs":int} — return alone; left<right and top<bottom; timeoutMs in 250..60000. Select the exact region where the expected change will appear and re-verify the condition on wake.',
   '- Done: {"name":"done","text":string} — return alone only after visible evidence confirms every requirement or the task has ended. Summarize the observed final state.',
   'Batching and recovery rules:',
-  '- Batch up to six predictable inputs on a stable view (e.g. click field -> type text -> click submit). Stop the batch whenever the next step depends on newly loaded UI, dropdown options, modal dialogs, or dynamic values.',
+  '- When clicking an accessibility target ("target":"c1"), you may follow it with optional primary+a / backspace and type into that field in the same turn, then stop so state and readback stay fresh. For ordinary coordinate/keyboard inputs on a stable view, you may batch up to six predictable inputs (e.g. click field -> type text -> click submit), stopping whenever the next step depends on newly loaded UI, dropdown options, modal dialogs, or dynamic values.',
   '- If a batch stops mid-way due to layout shift, or an action produces no visible change, inspect the updated screenshot and adjust coordinates or strategy before retrying; never click the same unresponsive spot repeatedly.',
   '- With inputConstraints, use only allowedKeys and pointer actions. The scene changes during inference. Send up to ten inputs per turn, ending at the first pointer action. Wait is unavailable.',
 ]
@@ -327,7 +332,7 @@ export function visualPlanner({ config, slot, send }) {
       ? verifierPrompt
       : [
           ...operatingRules,
-          ...(includeAxRules ? [axInstructions] : []),
+          ...(includeAxRules ? [axBaseInstructions] : []),
           coordRule,
           ...(inputConstraints ? ['Input constraints: ' + JSON.stringify(inputConstraints)] : []),
           'Goal:\n' + context.goal,

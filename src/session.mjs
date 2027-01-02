@@ -581,6 +581,9 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
       const ctx = createAxContext(observation)
       task.axContext = ctx
       task.lastAxObservation = observation
+      if (ctx.promptControls({ allowReadOnly: config.guide === true })?.length) {
+        task.axPromptActive = true
+      }
       if (!task.axLabels) task.axLabels = new Set()
       for (const label of ctx.exposedLabels()) task.axLabels.add(label)
       if (turn) turn.axContext = ctx
@@ -620,6 +623,9 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
     },
     get axDelta() {
       return task.axDelta ?? null
+    },
+    get axPromptActive() {
+      return task.axPromptActive === true
     },
     useGoal(text) {
       signal.throwIfAborted()

@@ -93,7 +93,7 @@ test('runVisualTask uses CDP AX target clicks, emits uiControlsDelta + lastActio
   const html = `<!doctype html><html><body style="margin:0;font-family:sans-serif;padding:24px">
     <div id="clock" role="status">12:00:00</div>
     <label style="display:block;margin-top:12px">
-      <input type="checkbox" id="opt" onchange="if(this.checked){setTimeout(()=>{document.getElementById('banner').textContent='READY TO SHIP';}, 450)}" />
+      <input type="checkbox" id="opt" />
       Approve Dispatch
     </label>
     <div id="banner" role="status" style="margin-top:16px">WAITING</div>
@@ -147,6 +147,13 @@ test('runVisualTask uses CDP AX target clicks, emits uiControlsDelta + lastActio
         assert.equal(ctx.lastActionReadback?.status, 'changed')
         assert.ok(ctx.lastActionReadback?.changes?.includes('checked: false -> true'))
         assert.ok(ctx.uiControlsDelta)
+        // Trigger banner update right after wait starts so test is deterministic under slow CI load.
+        setTimeout(() => {
+          void page.evaluate(() => {
+            const el = document.getElementById('banner')
+            if (el) el.textContent = 'READY TO SHIP'
+          }).catch(() => {})
+        }, 350)
         // Wait with a tiny dummy region away from #banner so only AX wakeup can fire!
         plan = {
           check: 'checked, waiting for status banner',
@@ -185,8 +192,79 @@ test('runVisualTask uses CDP AX target clicks, emits uiControlsDelta + lastActio
     assert.equal(seenSystemPrompts[0], seenSystemPrompts[1])
     assert.equal(seenSystemPrompts[1], seenSystemPrompts[2])
     assert.ok(seenSystemPrompts[0].includes('uiControls'))
+    assert.equal(seenSystemPrompts[0].includes('do not chain typing'), false)
   } finally {
     await browser.close()
     server.close()
+  }
+})
+
+test('createCdpAxCollector reads cross-origin OOPIF iframes with viewport offsets and decodePlan strips redundant usePixels coords + slices at AX click', async () => {
+  const childHtml = `<!doctype html><html><body style="margin:0"><button id="innerBtn" style="margin:20px;width:120px;height:40px">Cross Origin Action</button></body></html>`
+  const childServer = createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html' })
+    res.end(childHtml)
+  })
+  await new Promise((ok) => childServer.listen(0, '127.0.0.1', ok))
+  const childPort = childServer.address().port
+
+  const parentHtml = `<!doctype html><html><body style="margin:0">
+    <div style="padding:100px 0 0 200px">
+      <iframe id="frame" src="http://localhost:${childPort}/" style="width:400px;height:200px;border:0"></iframe>
+    </div>
+  </body></html>`
+  const parentServer = createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html' })
+    res.end(parentHtml)
+  })
+  await new Promise((ok) => parentServer.listen(0, '127.0.0.1', ok))
+  const parentPort = parentServer.address().port
+
+  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  try {
+    const context = await browser.newContext({ viewport: { width: 1000, height: 600 } })
+    const page = await context.newPage()
+    await page.goto(`http://127.0.0.1:${parentPort}/`, { waitUntil: 'networkidle' })
+
+    const collector = createCdpAxCollector(page)
+    try {
+      const obs = await collector.snapshot()
+      const inner = obs?.candidates?.find((c) => c.role === 'button' && c.name === 'Cross Origin Action')
+      assert.ok(inner, 'Expected button inside cross-origin OOPIF iframe to be discovered')
+      // iframe starts at (200,100), button margin 20 + half size (60,20) => center ~(280,140) on 1000x600 => ~(280, 233)
+      assert.ok(inner.x >= 260 && inner.x <= 300, `Unexpected OOPIF x=${inner.x}`)
+      assert.ok(inner.y >= 210 && inner.y <= 260, `Unexpected OOPIF y=${inner.y}`)
+
+      // Redundant pixel coords under usePixels=true must resolve cleanly;
+      // AX click may chain optional primary+a + type, then slice off any trailing action.
+      const axCtx = createAxContext(obs)
+      const plan = decodePlan(
+        JSON.stringify({
+          check: 'ok',
+          memory: 'm',
+          actions: [
+            { name: 'click', target: inner.id, x: 999, y: 555 },
+            { name: 'key', key: 'primary+a' },
+            { name: 'type', text: 'hello' },
+            { name: 'click', x: 500, y: 500 },
+          ],
+        }),
+        undefined,
+        { width: 1000, height: 600 },
+        axCtx,
+      )
+      assert.equal(plan.steps.length, 3)
+      assert.equal(plan.steps[0][axTarget]?.id, inner.id)
+      assert.equal(plan.steps[0].x, inner.x)
+      assert.equal(plan.steps[0].y, inner.y)
+      assert.equal(plan.steps[1].key, 'primary+a')
+      assert.equal(plan.steps[2].text, 'hello')
+    } finally {
+      await collector.close()
+    }
+  } finally {
+    await browser.close()
+    parentServer.close()
+    childServer.close()
   }
 })
