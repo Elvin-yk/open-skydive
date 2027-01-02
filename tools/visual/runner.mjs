@@ -39,6 +39,8 @@ export async function runVisualTask({
   controls,
   synchronize,
   arena = false,
+  pinInitialImage = true,
+  maxDialogueTurns = 60,
   log = () => {},
 }) {
   const url = page.url(),
@@ -93,8 +95,8 @@ export async function runVisualTask({
   const now = () => Math.round(performance.now() - started)
 
   const episodeLog = []
-  // Strictly Append-Only text-only history turns (never retroactively mutated)
-  // with chunk eviction (10 -> 6) so Prefix KV-Cache stays 100% intact across turns.
+  // Strictly Append-Only history turns (never retroactively mutated or head-evicted
+  // within normal episodes) so Prefix KV-Cache stays 100% intact across turns.
   const dialogue = []
   const recentSnapshots = []
   let memory = '',
@@ -122,8 +124,12 @@ export async function runVisualTask({
     if (episodeLog.length > 42) episodeLog.splice(2, 1)
   }
   const recordDialogue = (res) => {
-    dialogue.push({ userText: res.userText, assistantText: res.assistantText })
-    if (dialogue.length > 10) dialogue.splice(0, 4)
+    const entry = { userText: res.userText, assistantText: res.assistantText }
+    if (pinInitialImage && dialogue.length === 0 && initialReference) entry.image = initialReference
+    dialogue.push(entry)
+    if (maxDialogueTurns > 0 && dialogue.length > maxDialogueTurns) {
+      dialogue.splice(0, Math.min(4, dialogue.length - maxDialogueTurns))
+    }
   }
   const forbidSpot = (action, ttl = 2) => {
     if (action?.name !== 'click') return
@@ -182,7 +188,6 @@ export async function runVisualTask({
         goal,
         elapsedMs: now(),
         lastDecisionMs,
-        memory,
         lastOutcome,
         feedback,
       }

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { chromium } from 'playwright-core'
-import { decodePlan, extractJsonObject, InvalidPlan, visualPlanner } from '../tools/visual/plan.mjs'
+import { decodePlan, extractCachedTokens, extractJsonObject, InvalidPlan, visualPlanner } from '../tools/visual/plan.mjs'
 import { batchBoundary, buildRoiComparison, changed, createWatch, encode, sample } from '../tools/visual/view.mjs'
 import { runVisualTask } from '../tools/visual/runner.mjs'
 
@@ -282,11 +282,11 @@ test('runVisualTask executes Step 0 on live animated background, halts mid-batch
       }
       prevPrefixJson = body.messages.slice(0, -1).map((m) => JSON.stringify(m))
 
-      // Historical turns contain 0 images; current user message contains 1 image normally or 2 (with 1:1 ROI crop) on subtle/no-op/watch turns.
+      // Historical turns pin only the initial frame on turn 1 (<=1 image); current user message contains 1 image normally or 2 (with 1:1 ROI crop) on subtle/no-op/watch turns.
       const historyImages = body.messages
         .slice(0, -1)
         .flatMap((m) => (Array.isArray(m.content) ? m.content.filter((p) => p.type === 'image_url') : []))
-      assert.equal(historyImages.length, 0)
+      assert.equal(historyImages.length, call === 0 ? 0 : 1)
       const currentImages = body.messages.at(-1).content.filter((p) => p.type === 'image_url')
       assert.ok(currentImages.length >= 1 && currentImages.length <= 2)
       seenImageCounts.push(currentImages.length)
@@ -314,6 +314,7 @@ test('runVisualTask executes Step 0 on live animated background, halts mid-batch
         // Verify append-only multi-turn history & adaptive 2-image ROI attachment after !lastProgressed click
         assert.ok(body.messages.length >= 7)
         const userCtx = JSON.parse(body.messages.at(-1).content[0].text)
+        assert.equal(userCtx.memory, undefined)
         assert.equal(userCtx.feedback?.repeated, true)
         assert.ok(userCtx.feedback?.forbiddenSpots?.length >= 1)
         // Now fill the shifted field and click Save in one batch!
@@ -589,19 +590,36 @@ test('visualPlanner adapts temperature, thinking, and coordinates for Kimi, Doub
   assert.equal(glmRes.usePixels, true)
   assert.deepEqual(glmRes.steps, [{ name: 'click', x: 750, y: 750 }])
 
-  // 4. Claude 5.6 via compatible chat gateway: never sends thinking.disabled or reasoning_effort 'none', uses 1152x720 pixels
-  let claudeBody
+  // 4. Claude 5.6 via compatible chat gateway: never sends thinking.disabled or reasoning_effort 'none', uses 1152x720 pixels,
+  //    and attaches explicit ephemeral cache_control breakpoints on system + last historical assistant turn.
+  const claudeBodies = []
   const claudePlan = visualPlanner({
     config: { chatUrl: 'http://127.0.0.1:9999/v1/chat/completions', chatKey: '', chatModel: 'claude-sonnet-5-6-official' },
     slot: 'chat',
     send: async (_url, init) => {
-      claudeBody = JSON.parse(init.body)
+      claudeBodies.push(JSON.parse(init.body))
       return Response.json({ choices: [{ finish_reason: 'stop', message: { content: '{"check":"ok","memory":"m","actions":[{"name":"click","x":864,"y":540}]}' } }] })
     },
   })
-  const claudeRes = await claudePlan({ context: { goal: 'Click', elapsedMs: 100 }, image: img, size, signal: AbortSignal.timeout(5000) })
+  const claudeRes = await claudePlan({
+    context: { goal: 'Click', elapsedMs: 100 },
+    turns: [{ userText: '{"turn":1}', assistantText: '{"check":"c1","memory":"m1","actions":[{"name":"click","x":10,"y":10}]}' }],
+    image: img,
+    size,
+    signal: AbortSignal.timeout(5000),
+  })
+  const claudeBody = claudeBodies[0]
   assert.equal(claudeBody.thinking, undefined)
   assert.equal(claudeBody.reasoning_effort, undefined)
   assert.equal(claudeRes.usePixels, true)
   assert.deepEqual(claudeRes.steps, [{ name: 'click', x: 750, y: 750 }])
+  assert.deepEqual(claudeBody.messages[0].content[0].cache_control, { type: 'ephemeral' })
+  assert.deepEqual(claudeBody.messages[2].content[0].cache_control, { type: 'ephemeral' })
+
+  // 5. Unified cached token extraction across Gemini, OpenAI, DeepSeek, and Anthropic
+  assert.equal(extractCachedTokens({ usageMetadata: { cachedContentTokenCount: 1536 } }), 1536)
+  assert.equal(extractCachedTokens({ usage: { prompt_tokens_details: { cached_tokens: 1024 } } }), 1024)
+  assert.equal(extractCachedTokens({ usage: { prompt_cache_hit_tokens: 512 } }), 512)
+  assert.equal(extractCachedTokens({ usage: { cache_read_input_tokens: 2048 } }), 2048)
+  assert.equal(extractCachedTokens({}), 0)
 })

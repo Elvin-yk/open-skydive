@@ -288,8 +288,16 @@ export async function planChatVision(provider, task, image, signal, send = fetch
               }
             : {}),
     messages: [
-      { role: 'system', content: format ? prompt : withScreenshotCoordinates(prompt, task.screenshotSize) },
-      ...(format?.turns ?? []).flatMap((turn) => [
+      {
+        role: 'system',
+        content:
+          claude && format
+            ? [{ type: 'text', text: prompt, cache_control: { type: 'ephemeral' } }]
+            : format
+              ? prompt
+              : withScreenshotCoordinates(prompt, task.screenshotSize),
+      },
+      ...(format?.turns ?? []).flatMap((turn, idx, arr) => [
         {
           role: 'user',
           content: [
@@ -297,7 +305,13 @@ export async function planChatVision(provider, task, image, signal, send = fetch
             ...(turn.image ? [{ type: 'image_url', image_url: { url: turn.image, ...detail } }] : []),
           ],
         },
-        { role: 'assistant', content: turn.assistantText },
+        {
+          role: 'assistant',
+          content:
+            claude && idx === arr.length - 1
+              ? [{ type: 'text', text: turn.assistantText, cache_control: { type: 'ephemeral' } }]
+              : turn.assistantText,
+        },
       ]),
       {
         role: 'user',
