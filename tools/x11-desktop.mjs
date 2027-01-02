@@ -37,8 +37,9 @@ export async function fixtureModel() {
       const { messages } = await json(request)
       const content = messages.at(-1).content
       if (Array.isArray(content)) assert.match(content[1].image_url.url, /^data:image\//)
-      const { currentRequest, completedActions } = JSON.parse(Array.isArray(content) ? content[0].text : content)
-      const next = planLocal(currentRequest)[completedActions.length]
+      const { currentRequest, completedActions, step } = JSON.parse(Array.isArray(content) ? content[0].text : content)
+      // Dialogue turns omit completedActions. The fixture emits exactly one action per round.
+      const next = planLocal(currentRequest)[completedActions?.length ?? step - 1]
       const actions = [next.name === 'locate' ? { name: next.gesture, label: next.label } : next]
       response.setHeader('Content-Type', 'application/json')
       response.end(

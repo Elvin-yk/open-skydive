@@ -4,6 +4,68 @@ import { tasks, groups } from '../tools/desktop-qa/tasks.mjs'
 import { grade } from '../tools/desktop-qa/score.mjs'
 import { allowed, validAction } from '../tools/desktop-qa/protocol.mjs'
 import { measure, summarize } from '../tools/desktop-qa/compare.mjs'
+import { infer } from '../tools/desktop-qa/vision.mjs'
+import { fixtureModel } from '../tools/x11-desktop.mjs'
+
+test('the offline fixture advances one action per dialogue turn when history is compacted', async (t) => {
+  const model = await fixtureModel()
+  t.after(model.close)
+  async function next(context) {
+    const content = JSON.stringify({ currentRequest: 'press right then press down', ...context })
+    const response = await fetch(model.env.CHAT_BASE_URL + '/chat/completions', {
+      method: 'POST',
+      body: JSON.stringify({ messages: [{ role: 'user', content }] }),
+    })
+    assert.equal(response.status, 200)
+    return JSON.parse((await response.json()).choices[0].message.content).actions[0]
+  }
+  const right = await next({ step: 1, completedActions: [] })
+  assert.equal(right.key, 'right')
+  const down = await next({ step: 2, lastCompletedAction: right })
+  assert.equal(down.key, 'down')
+  assert.equal((await next({ step: 3, lastCompletedAction: down })).name, 'done')
+})
+
+test('a prior copy view is read-only context for the planner and never switches it to audit mode', async (t) => {
+  const history = [{ action: { name: 'copy' }, receipt: 'Copied' }]
+  const source = 'data:image/jpeg;base64,AAAA'
+  const input = { goal: 'Summarize the selection', image: 'data:image/jpeg;base64,BBBB', history, source }
+  assert.ok(allowed(input))
+  assert.ok(!allowed({ ...input, history: [] }))
+  assert.ok(!allowed({ ...input, source: 'clipboard contents' }))
+  assert.ok(!allowed({ ...input, reference: source }))
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    const parts = JSON.parse(options.body).contents[0].parts
+    assert.deepEqual(parts.flatMap((p) => p.inlineData?.data ?? []), ['AAAA', 'BBBB'])
+    const content = { parts: [{ text: '{"actions":[{"name":"cycle"}]}' }] }
+    return Response.json({ candidates: [{ finishReason: 'STOP', content }] })
+  })
+  const calls = []
+  assert.deepEqual(await infer('fixture', input, calls), { actions: [{ name: 'cycle' }] })
+  assert.deepEqual(calls.map((c) => c.role), ['planner'])
+})
+
+test('the blind audit orders earlier views before the final view and preserves the paired thinking level', async (t) => {
+  const jpeg = (data) => 'data:image/jpeg;base64,' + data
+  const goal = 'Undo the change'
+  const history = [{ action: { name: 'key', key: 'primary+z' }, receipt: 'Done' }]
+  const input = { goal, image: jpeg('CCCC'), history, reference: [jpeg('AAAA'), jpeg('BBBB')] }
+  assert.ok(allowed(input))
+  for (const reference of [[], [input.image, { score: true }], Array(9).fill(input.image)])
+    assert.ok(!allowed({ ...input, reference }))
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    const body = JSON.parse(options.body)
+    const parts = body.contents[0].parts
+    assert.deepEqual(JSON.parse(parts[0].text), { goal, history })
+    assert.deepEqual(parts.flatMap((p) => p.inlineData?.data ?? []), ['AAAA', 'BBBB', 'CCCC'])
+    assert.equal(body.generationConfig.thinkingConfig.thinkingLevel, 'MINIMAL')
+    const content = { parts: [{ text: '{"complete":false}' }] }
+    return Response.json({ candidates: [{ finishReason: 'STOP', content }] })
+  })
+  const calls = []
+  assert.deepEqual(await infer('fixture', input, calls), { complete: false })
+  assert.deepEqual(calls.map((c) => c.role), ['verifier'])
+})
 
 test('desktop execution roster has thirty unique paired inputs', () => {
   assert.equal(tasks.length, 30)

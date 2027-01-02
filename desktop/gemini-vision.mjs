@@ -103,7 +103,7 @@ export async function planGemini(provider, task, image, signal, send = fetch, fo
           { text: userText },
           ...(format?.reference
             ? [
-                { inlineData: splitImage(format.reference) },
+                ...[format.reference].flat().map((frame) => ({ inlineData: splitImage(frame) })),
                 { text: format.referenceLabel ?? 'Earlier baseline screenshot for comparison. Latest screenshot follows.' },
               ]
             : []),

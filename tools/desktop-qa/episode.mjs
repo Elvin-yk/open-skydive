@@ -16,12 +16,17 @@ export async function episode(d, t, e, port) {
     return d.frame(index++)
   }
   const initial = await frame()
+  // An undo can erase the only visible evidence of an edit. Reuse planner views only.
+  const references = new Map([[0, initial]])
+  let source
   const infer = async (image, reference) => {
-    const turn = { frame: index - 1, reference: reference ? 0 : undefined, historyLength: history.length }
+    const turn = { frame: index - 1, historyLength: history.length }
+    if (reference) turn.reference = Array.isArray(reference) ? [...references.keys()] : 0
+    else if (source) turn.source = source.frame
     turns.push(turn)
     const response = await fetch('http://127.0.0.1:' + port + '/', {
       method: 'POST',
-      body: JSON.stringify({ goal: t.goal, image, reference, history }),
+      body: JSON.stringify({ goal: t.goal, image, reference, history, source: reference ? undefined : source?.image }),
       headers: { 'content-type': 'application/json' },
       signal: AbortSignal.timeout(48000),
     })
@@ -42,16 +47,19 @@ export async function episode(d, t, e, port) {
       if (actions.length === 1 && ['done', 'blocked'].includes(actions[0]?.name)) {
         e.report = actions[0]
         if (e.report.name === 'done') {
-          const result = await infer(image, initial)
+          const result = await infer(image, references.size > 1 ? [...references.values()] : initial)
           e.accepted = result.complete === true
         }
         return
       }
+      if (port && actions[0]?.key === 'primary+z') references.set(index - 1, image)
       for (const action of actions) {
         if (!validAction(action)) throw Error('Invalid action')
         if (history.length >= budget.actions || elapsed() >= budget.ms) throw Error('Action or time budget')
         const receipt = await env.apply(action)
         history.push({ action, receipt })
+        // Keep the already shared view, never the clipboard contents or evaluator captures.
+        if (port && receipt === 'Copied') source = { frame: index - 1, image }
         if (!['Done', 'Window activated', 'Copied'].includes(receipt)) break
       }
       image = await frame()

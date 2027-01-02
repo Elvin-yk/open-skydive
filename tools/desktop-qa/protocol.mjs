@@ -32,13 +32,22 @@ export function validAction(a) {
 const image = (value) => typeof value === 'string' && /^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(value)
 export function allowed(input) {
   return (
-    fields(input, ['goal', 'image', 'reference', 'history']) &&
+    fields(input, ['goal', 'image', 'reference', 'history', 'source']) &&
     typeof input.goal === 'string' &&
     image(input.image) &&
-    (input.reference === undefined || image(input.reference)) &&
+    (input.reference === undefined ||
+      image(input.reference) ||
+      (Array.isArray(input.reference) &&
+        input.reference.length >= 2 &&
+        input.reference.length <= 8 &&
+        input.reference.every(image))) &&
     Array.isArray(input.history) &&
     input.history.every(
       (h) => fields(h, ['action', 'receipt']) && validAction(h.action) && typeof h.receipt === 'string',
-    )
+    ) &&
+    (input.source === undefined ||
+      (input.reference === undefined &&
+        image(input.source) &&
+        input.history.some((h) => h.action.name === 'copy' && h.receipt === 'Copied')))
   )
 }
