@@ -607,13 +607,24 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
       discardObservation()
       const ctx = createAxContext(observation)
       task.axContext = ctx
+      task.lastAxObservation = observation
       if (!task.axLabels) task.axLabels = new Set()
       for (const label of ctx.exposedLabels()) task.axLabels.add(label)
       if (turn) turn.axContext = ctx
       return ctx
     },
+    recordAxReadback(readback) {
+      signal.throwIfAborted()
+      task.axReadback = readback ?? null
+    },
     get axContext() {
       return task.axContext
+    },
+    get lastAxObservation() {
+      return task.lastAxObservation ?? null
+    },
+    get axReadback() {
+      return task.axReadback ?? null
     },
     useGoal(text) {
       signal.throwIfAborted()

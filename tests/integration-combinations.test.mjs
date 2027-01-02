@@ -676,7 +676,7 @@ test('Combo 8: cancelling or failing a provider change preserves existing saved 
 })
 
 test('Combo 9: local control reading is strictly separated from model AX sharing, and passwords stay redacted', () => {
-  // Model AX sharing is strictly gated on explicit axTree === true + Single + vision + eligible slot
+  // Model AX sharing is strictly gated on explicit axTree === true + vision + eligible slot (both single and dual brain)
   assert.equal(
     isEligibleAxPlan(
       { config: { desktop: true, axTree: false, mode: 'vision', brain: 'single', modelSlot: 'primary' } },
@@ -689,7 +689,7 @@ test('Combo 9: local control reading is strictly separated from model AX sharing
       { config: { desktop: true, axTree: true, mode: 'vision', brain: 'dual', modelSlot: 'primary' } },
       { textOnly: false },
     ),
-    false,
+    true,
   )
   assert.equal(
     isEligibleAxPlan(

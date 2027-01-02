@@ -1932,7 +1932,7 @@ test('Control.perform on macOS activates the clicked window before posting point
   }
 })
 
-test('streaming AX remains enabled for voice steps and tails but excludes prelocate, landmarks and dual', () => {
+test('streaming AX remains enabled for voice steps, tails, prelocate, and dual while excluding landmarks and localOcr', () => {
   const baseCfg = {
     desktop: true,
     axTree: true,
@@ -1946,8 +1946,9 @@ test('streaming AX remains enabled for voice steps and tails but excludes preloc
   }
   assert.equal(isEligibleAxPlan({ config: baseCfg, voice: true }, { textOnly: false }), true)
   assert.equal(isEligibleAxPlan({ config: baseCfg, voice: true, flow: { tail: { goal: 'type hi' } } }, { textOnly: false }), true)
-  assert.equal(isEligibleAxPlan({ config: { ...baseCfg, prelocate: true } }, { textOnly: false }), false)
-  assert.equal(isEligibleAxPlan({ config: { ...baseCfg, brain: 'dual' } }, { textOnly: false }), false)
+  assert.equal(isEligibleAxPlan({ config: { ...baseCfg, prelocate: true } }, { textOnly: false }), true)
+  assert.equal(isEligibleAxPlan({ config: { ...baseCfg, brain: 'dual' } }, { textOnly: false }), true)
+  assert.equal(isEligibleAxPlan({ config: { ...baseCfg, localOcr: true } }, { textOnly: false }), false)
   assert.equal(isEligibleAxPlan({ config: baseCfg, landmarks: [{ x: 1, y: 1 }] }, { textOnly: false }), false)
   assert.equal(isEligibleAxPlan({ config: baseCfg, voice: true, flow: { started: true } }, { textOnly: false }), true)
 })

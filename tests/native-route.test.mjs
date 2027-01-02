@@ -162,8 +162,12 @@ test('executionSettings supports cross-platform axTree and enables localAx by de
   })
 
   const def = executionSettings({ desktop: true, mode: 'vision', modelSlot: 'primary' }, visionCfg, darwin)
-  assert.equal(def.axTree, false)
+  assert.equal(def.axTree, true)
   assert.equal(def.localAx, true)
+
+  const optOut = executionSettings({ desktop: true, mode: 'vision', modelSlot: 'primary', axTree: false }, visionCfg, darwin)
+  assert.equal(optOut.axTree, false)
+  assert.equal(optOut.localAx, true)
 
   for (const rt of [darwin, win32, linux]) {
     for (const modelSlot of ['primary', 'deepseek', 'gemini', 'anthropic', 'chat']) {

@@ -61,7 +61,7 @@ export function executionSettings(options, config, runtime) {
   const axPlatform = supportsAxTree(runtime)
   const localAx = axPlatform && desktop && !guide && !dryRun && options.localAx !== false
   const axTree = Boolean(
-    axPlatform && desktop && native && !dryRun && AX_VISION_SLOTS.has(modelSlot) && options.axTree === true,
+    axPlatform && desktop && native && !dryRun && AX_VISION_SLOTS.has(modelSlot) && options.axTree !== false,
   )
   const canSmart = desktop && vision && !guide && !dryRun
   const canTurbo = desktop && vision && !guide && !dryRun

@@ -55,8 +55,6 @@ export function isEligibleAxPlan(task, provider) {
     cfg?.desktop &&
       cfg.axTree === true &&
       cfg.mode === 'vision' &&
-      cfg.brain === 'single' &&
-      !cfg.prelocate &&
       !cfg.localOcr &&
       !task.reviewing &&
       !task.landmarks &&
@@ -587,6 +585,145 @@ export async function captureDesktopSample({
   return { frame: cap.frame, observation }
 }
 
+const READBACK_ACTION_NAMES = new Set(['click', 'doubleClick', 'rightClick', 'type'])
+const SENSITIVE_ROLE_RE = /secure|password/i
+
+function isSensitiveCandidate(c, observation) {
+  if (!c || typeof c !== 'object') return false
+  if (SENSITIVE_ROLE_RE.test(String(c.role || '')) || SENSITIVE_ROLE_RE.test(String(c.subrole || ''))) return true
+  const protectedRects = observation?.protectedRects
+  const rawRect = observation?.bindings?.[c.id]?.rawRect
+  if (Array.isArray(protectedRects) && protectedRects.length && rawRect) {
+    for (const p of protectedRects) {
+      const r = p?.rawRect
+      if (!r) continue
+      const intersects =
+        rawRect.x < r.x + r.width &&
+        rawRect.x + rawRect.width > r.x &&
+        rawRect.y < r.y + r.height &&
+        rawRect.y + rawRect.height > r.y
+      if (intersects) return true
+    }
+  }
+  return false
+}
+
+function candidateContainsPoint(c, x, y) {
+  if (!c || !Number.isFinite(c.x) || !Number.isFinite(c.y)) return false
+  const hw = Math.max(8, (Number.isFinite(c.width) ? c.width : 0) / 2)
+  const hh = Math.max(8, (Number.isFinite(c.height) ? c.height : 0) / 2)
+  return x >= c.x - hw && x <= c.x + hw && y >= c.y - hh && y <= c.y + hh
+}
+
+function formatReadbackControl(c) {
+  const role = typeof c?.role === 'string' && c.role ? c.role : 'control'
+  const name = typeof c?.name === 'string' && c.name.trim() ? ` "${c.name.trim().slice(0, 60)}"` : ''
+  const id = typeof c?.id === 'string' && c.id ? ` (${c.id})` : ''
+  return `${role}${name}${id}`
+}
+
+function findActedCandidate(observation, action) {
+  if (!observation || !Array.isArray(observation.candidates) || !action) return null
+  if (isAxClick(action) && typeof action.target === 'string') {
+    const byId = observation.candidates.find((c) => c?.id === action.target)
+    if (byId) return byId
+  }
+  if (action.name === 'type') {
+    return (
+      observation.candidates.find(
+        (c) => c?.focused === true && (c.role === 'textbox' || c.role === 'combobox'),
+      ) ?? null
+    )
+  }
+  if (Number.isFinite(action.x) && Number.isFinite(action.y)) {
+    let best = null
+    let bestArea = Infinity
+    for (const c of observation.candidates) {
+      if (!candidateContainsPoint(c, action.x, action.y)) continue
+      const area = Math.max(1, (c.width || 16) * (c.height || 16))
+      if (area < bestArea) {
+        best = c
+        bestArea = area
+      }
+    }
+    return best
+  }
+  return null
+}
+
+function findMatchingCandidate(nextObservation, prior) {
+  if (!nextObservation || !Array.isArray(nextObservation.candidates) || !prior) return null
+  if (typeof prior.id === 'string' && prior.id) {
+    const byId = nextObservation.candidates.find((c) => c?.id === prior.id)
+    if (byId) return byId
+  }
+  const byIdentity = nextObservation.candidates.find(
+    (c) =>
+      c?.role === prior.role &&
+      (c.name ?? '') === (prior.name ?? '') &&
+      (c.context ?? '') === (prior.context ?? '') &&
+      Math.abs((c.x ?? 0) - (prior.x ?? 0)) <= 40 &&
+      Math.abs((c.y ?? 0) - (prior.y ?? 0)) <= 40,
+  )
+  if (byIdentity) return byIdentity
+  return (
+    nextObservation.candidates.find(
+      (c) =>
+        c?.role === prior.role &&
+        Math.abs((c.x ?? 0) - (prior.x ?? 0)) <= 20 &&
+        Math.abs((c.y ?? 0) - (prior.y ?? 0)) <= 20,
+    ) ?? null
+  )
+}
+
+function sanitizeReadbackValue(value) {
+  if (typeof value !== 'string') return undefined
+  return value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 80)
+}
+
+export function readbackAxAction(priorObservation, nextObservation, action) {
+  if (!action || !READBACK_ACTION_NAMES.has(action.name)) return null
+  if (!nextObservation || !Array.isArray(nextObservation.candidates)) return null
+  if (nextObservation.sensitiveFocused === true || nextObservation.sensitiveBoundaryUnknown === true) return null
+  if (priorObservation && priorObservation.windowId && nextObservation.windowId && priorObservation.windowId !== nextObservation.windowId) {
+    return null
+  }
+  const prior = findActedCandidate(priorObservation, action)
+  if (!prior) return null
+  if (isSensitiveCandidate(prior, priorObservation)) return null
+  const next = findMatchingCandidate(nextObservation, prior)
+  if (next && isSensitiveCandidate(next, nextObservation)) return null
+  const control = formatReadbackControl(next ?? prior)
+  if (!next) {
+    return Object.freeze({
+      action: action.name,
+      status: 'disappeared',
+      control,
+      changes: Object.freeze(['control no longer present']),
+    })
+  }
+  const changes = []
+  for (const field of ['checked', 'selected', 'expanded', 'disabled', 'focused']) {
+    if (prior[field] !== next[field] && (prior[field] !== undefined || next[field] !== undefined)) {
+      changes.push(`${field}: ${String(prior[field])} -> ${String(next[field])}`)
+    }
+  }
+  if ((prior.name ?? '') !== (next.name ?? '')) {
+    changes.push(`name: ${JSON.stringify(prior.name ?? '')} -> ${JSON.stringify(next.name ?? '')}`)
+  }
+  const priorVal = sanitizeReadbackValue(prior.value)
+  const nextVal = sanitizeReadbackValue(next.value)
+  if (priorVal !== nextVal && (priorVal !== undefined || nextVal !== undefined)) {
+    changes.push(`value: ${JSON.stringify(priorVal ?? '')} -> ${JSON.stringify(nextVal ?? '')}`)
+  }
+  return Object.freeze({
+    action: action.name,
+    status: changes.length ? 'changed' : 'unchanged',
+    control,
+    changes: Object.freeze(changes),
+  })
+}
+
 // Shared post-click evidence + frame-bound AX registration used by desktop/main.mjs
 // and tested directly for clock-only, delayed local repaint, and cross-page navigation.
 export async function observeDesktopFrame({
@@ -607,6 +744,7 @@ export async function observeDesktopFrame({
 }) {
   const previous = task.history.at(-1)
   const axPrevious = isAxClick(previous)
+  const priorAxObservation = task.lastAxObservation ?? null
   const checking = Boolean(
     task.priorEvidence &&
       previous?.name === 'click' &&
@@ -615,29 +753,35 @@ export async function observeDesktopFrame({
   )
   let evidence
   let change
+  let readback = null
   const unwrap = (sample) => (typeof sample === 'string' ? sample : sample.frame)
   const sample = await task.observeAfterInput(
     async () => {
       evidence = undefined
       change = undefined
+      readback = null
       task.targetUpdated = false
       return captureSample()
     },
     (s) => digest(unwrap(s)),
     (s) => {
+      const obs = typeof s === 'string' ? null : s?.observation ?? null
+      readback = obs ? readbackAxAction(priorAxObservation, obs, previous) : null
       if (!checking) return true
       const frame = unwrap(s)
       evidence = describeFrame(frame)
       change = compare(task.priorEvidence, evidence, previous, { allowListUpdate })
-      task.targetUpdated = change.target
+      task.targetUpdated = change.target || readback?.status === 'changed'
       if (earlyCheckWait && now() - task.inputAt < 100) return false
-      return change.relevant
+      return change.relevant || readback?.status === 'changed'
     },
   )
   const frame = unwrap(sample)
   const observation = typeof sample === 'string' ? null : sample.observation ?? null
-  task.distantChange = Boolean(change?.changed && !change.relevant && allowDistantChange)
-  if (checking && !change?.relevant && !task.distantChange) {
+  if (!readback && observation) readback = readbackAxAction(priorAxObservation, observation, previous)
+  const axConfirmed = readback?.status === 'changed'
+  task.distantChange = Boolean(change?.changed && !change.relevant && !axConfirmed && allowDistantChange)
+  if (checking && !change?.relevant && !axConfirmed && !task.distantChange) {
     if (!fallbackCheck || !fallbackCheck(evidence, previous)) {
       throw Error('未能确认目标变化，请检查屏幕')
     }
@@ -647,6 +791,11 @@ export async function observeDesktopFrame({
     if (!next) throw Error('屏幕帧已过期，请重新下令')
     task.recordEvidence(next)
     task.observedEvidence = next
+  }
+  if (typeof task.recordAxReadback === 'function') {
+    task.recordAxReadback(readback)
+  } else {
+    task.axReadback = readback
   }
   if (observation && canRecordAx() && !signal.aborted) {
     task.recordObservation(observation)
