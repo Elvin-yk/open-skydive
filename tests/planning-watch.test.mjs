@@ -669,3 +669,39 @@ test('dynamic video preview / danmaku inside click target re-observes once then 
     { x: 120, strict: false, tolerateDynamicTarget: false },
   ])
 })
+
+test('per-step approval rechecks blank inputs and keeps strict verification for flagged clicks', async () => {
+  const click = { name: 'click', x: 500, y: 400 }
+  const flaggedClick = { ...click, y: 600, review: 'Verify the highlighted target' }
+  const actions = [click, flaggedClick, { name: 'done', text: '完成' }]
+  const evidence = {}
+  const checked = []
+  const performed = []
+  const approved = []
+  const session = new Session(
+    {
+      focusToken: () => 1,
+      async plan(task) {
+        task.recordEvidence(evidence)
+        task.observe({ hash: String(performed.length) })
+        return [actions[performed.length]]
+      },
+      recheck(before, action, _signal, _compact, { strict }) {
+        assert.equal(before, evidence)
+        assert.equal(approved.length, performed.length + 1)
+        checked.push({ y: action.y, strict })
+      },
+      perform: (action) => performed.push(action),
+    },
+    (state) => {
+      if (state.phase !== 'review') return
+      approved.push(state.id)
+      queueMicrotask(() => session.review(state.id, true))
+    },
+  )
+  session.config = { ...defaults, desktop: true, mode: 'vision', askPolicy: 'always', quick: false }
+  await session.submit('点击两个输入区域')
+  assert.equal(session.state.phase, 'done', session.state.text)
+  assert.equal(approved.length, 2)
+  assert.deepEqual(checked, [{ y: 400, strict: false }, { y: 600, strict: true }])
+})

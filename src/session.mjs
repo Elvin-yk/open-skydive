@@ -2711,10 +2711,15 @@ export class Session {
         }
         assertFocus()
         if (axClick) this.host.clearPreview?.()
+        // A per-step approval of an ordinary click can target the blank
+        // interior of an input. Still recheck its pixels and focus after approval.
+        const ordinaryPerStep = explicitPolicy === 'always' && !crossCheck && !task.local && !task.external &&
+          !task.workflow && !task.checkClick && !task.resolveTarget
         await untilAbort(
           this.host.recheck(task.evidence, a, signal, cfg.speed === 'fast' && !cfg.localOcr, {
-            strict: Boolean(review || strictWatch),
+            strict: strictWatch || (review && !ordinaryPerStep),
             tolerateDynamicTarget: Boolean(task.dynamicTarget && !review && !strictWatch),
+            ...(axClick && !strictWatch && task.workflow?.stepMeta?.allowUniformTarget ? { allowUniformTarget: true } : {}),
           }),
           signal,
         )

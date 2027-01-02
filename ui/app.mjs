@@ -787,7 +787,7 @@ function render(state = { phase: 'idle' }) {
       /\n/.test(displayText),
   )
   if (phase === 'done') {
-    canSaveLastWorkflow = Boolean(!cfg.desktop && state.canSaveWorkflow && !isLongAnswer)
+    canSaveLastWorkflow = Boolean(state.canSaveWorkflow && !isLongAnswer)
   } else if (['running', 'thinking'].includes(phase)) {
     canSaveLastWorkflow = false
   }
@@ -820,7 +820,7 @@ function render(state = { phase: 'idle' }) {
   } else if (review || phase === 'error' || phase === 'thinking' || phase === 'running' || phase === 'paused') {
     showFeedback = true
   } else if (phase === 'done') {
-    showFeedback = Boolean(cleanStatus || state.answer || state.disambiguate)
+    showFeedback = Boolean(cleanStatus || state.answer || state.disambiguate || canSaveLastWorkflow)
   } else {
     showFeedback = Boolean(cleanStatus)
   }
@@ -830,13 +830,13 @@ function render(state = { phase: 'idle' }) {
   feedback.hidden = !showFeedback
   if ($('statusHead')) {
     $('statusHead').dataset.long = isLongCard ? 'yes' : 'no'
-    $('statusHead').hidden = review || (cfg.desktop && !cleanStatus && !state.answer)
+    $('statusHead').hidden = review || (cfg.desktop && !cleanStatus && !state.answer && !canSaveLastWorkflow)
   }
   if ($('toggleDetailsBtn')) {
     $('toggleDetailsBtn').hidden = Boolean(cfg.desktop || !reportHasDetails || review)
   }
 
-  $('saveWorkflowBtn').hidden = Boolean(cfg.desktop || !(phase === 'done' && canSaveLastWorkflow))
+  $('saveWorkflowBtn').hidden = !(phase === 'done' && canSaveLastWorkflow)
   $('resume').hidden = Boolean(cfg.desktop || phase !== 'paused' || disambigCandidates || yieldActive)
   $('dismiss').hidden = review || ['paused', 'running', 'thinking'].includes(phase)
   if (cfg.desktop && showFeedback && !isLongCard && $('status') && $('status').clientHeight > 28) {

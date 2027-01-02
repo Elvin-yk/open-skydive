@@ -11,6 +11,21 @@ export function rectsOverlap(a, b) {
     a.y < b.y + b.height && b.y < a.y + a.height
 }
 
+export function windowInViewport(window, area) {
+  if (!validRect(window) || !validRect(area)) return undefined
+  const left = window.x - area.x
+  const top = window.y - area.y
+  const right = left + window.width
+  const bottom = top + window.height
+  if (left < 0 || top < 0 || right > area.width || bottom > area.height) return undefined
+  return {
+    left: Math.round(left / area.width * 1000),
+    top: Math.round(top / area.height * 1000),
+    right: Math.round(right / area.width * 1000),
+    bottom: Math.round(bottom / area.height * 1000),
+  }
+}
+
 // Project the whole window into the selected display's coordinate system.
 // Its corners may be on different monitors. Keep the off-screen portion so
 // that moves and resizes remain observable even when the crop stays covered.

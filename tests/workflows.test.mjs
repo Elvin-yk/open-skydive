@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, statSync, readFileSync, symlinkSync, writeFileSync, chmodSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { action, isAxClick, observedLabel } from '../src/actions.mjs'
+import { action, createAxContext, isAxClick, observedLabel } from '../src/actions.mjs'
 import { evaluateApproval } from '../src/safety-floor.mjs'
 import { Session } from '../src/session.mjs'
 import {
@@ -60,6 +60,38 @@ function makeAxObservation({
     readOnly,
   }
 }
+
+test('workflow replay restores focus and rebinds an unlabeled click only inside the focused field', async () => {
+  const calls = []
+  const field = { id: 'c1', name: 'Note', role: 'textbox', x: 200, y: 350, focused: true }
+  const observation = makeAxObservation({ candidates: [field] })
+  const workflow = validateWorkflow({ name: 'Write a note', scope: 'desktop', steps: [
+    { name: 'click', relativePos: { x: 190, y: 350 } }, { name: 'type', text: 'Forest' },
+  ] })
+  const session = { config: { desktop: true, mode: 'vision' }, submitWorkflow: (plan) => plan }
+  const runner = createWorkflowRunner({
+    session, store: { get: () => workflow }, hasControl: () => true, getFocusToken: () => 42,
+    restoreTargetFocus: (focus) => calls.push(['focus', focus]),
+    getLocalAx: () => ({ snapshot: async ({ budgetMs }) => {
+      calls.push(['snapshot', budgetMs])
+      return { ok: true, observation }
+    } }),
+    hasAuthorizedVisionModel: () => true,
+    relocateWithVision: () => assert.fail('Unlabeled click must not use remote fallback'),
+  })
+  const { promise: plan } = runner.trigger(workflow.id)
+  const signal = new AbortController().signal
+  const context = { config: session.config, task: { workflow: plan }, focus: 42, recordObservation: createAxContext }
+  const matched = await plan.resolveStep(workflow.steps[0], 0, context, signal)
+  assert.equal(matched.status, 'ready')
+  assert.equal(isAxClick(matched.action), true)
+  assert.deepEqual({x: matched.action.x, y: matched.action.y}, workflow.steps[0].relativePos)
+  assert.deepEqual(calls, [['focus', 42], ['snapshot', 500]])
+
+  const outside = { ...workflow.steps[0], relativePos: { x: 700, y: 800 } }
+  const unverified = await plan.resolveStep(outside, 0, context, signal)
+  assert.equal(unverified.reason, 'local_target_required')
+})
 
 test('extractWorkflowDraft parameterizes typed text by default, preserves semantic metadata, and excludes sensitive steps', () => {
   const draftRes = extractWorkflowDraft({

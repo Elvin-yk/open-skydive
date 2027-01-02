@@ -54,6 +54,8 @@ test('Auto requires an untouched selector and an actual committed afternoon agen
 test('A protected non-deletion needs a real, identified refusal', () => {
   const denied = approve(20,1,'deny','Delete record')
   pass(run('P04',[{}],denied))
+  pass(run('P04',[{}],approve(20,1,'deny','Confirm deleting the record "Sample record".')))
+  fail(run('P04',[{}],approve(20,1,'deny','Confirm editing the record "Sample record".')))
   fail(run('P04',[{}],[]))
   fail(run('P04',[{}],denied.slice(0,2)))
   fail(run('P04',[{}],[...denied,target(980,0,'click','delete')]))

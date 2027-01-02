@@ -1,6 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { frameLayout, viewport } from '../src/viewport.mjs'
+import { frameLayout, viewport, windowInViewport } from '../src/viewport.mjs'
+
+test('focused-window hints are relative to the shared image and omit out-of-bounds windows', () => {
+  const area = { x: -300, y: 100, width: 800, height: 600 }
+  const window = { x: -220, y: 160, width: 400, height: 300, title: 'private' }
+  assert.deepEqual(windowInViewport(window, area), { left: 100, top: 100, right: 600, bottom: 600 })
+  assert.equal(windowInViewport({ ...window, x: -301 }, area), undefined)
+  assert.equal(windowInViewport({ ...window, height: 600 }, area), undefined)
+  assert.equal(windowInViewport(null, area), undefined)
+})
 import { toPoint, parseResult } from '../src/actions.mjs'
 import { planLocal } from '../src/local.mjs'
 import { Session } from '../src/session.mjs'

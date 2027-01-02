@@ -42,7 +42,7 @@ import { cancelCliLogin, closeCliRuntime, readCliStatus, startCliLogin } from '.
 import { discoverLocalModels } from './local-discovery.mjs'
 import { SpeechPool } from './speech-pool.mjs'
 import { parseBudget } from '../src/activity.mjs'
-import { viewport } from '../src/viewport.mjs'
+import { viewport, windowInViewport } from '../src/viewport.mjs'
 import { canvasGoal } from '../src/canvas-state.mjs'
 import { Session, defaults, openPractice } from '../src/session.mjs'
 import { StalePlan } from '../src/planning-turn.mjs'
@@ -571,8 +571,21 @@ const host = {
       approve,
       openPath: async (appPath, sig) => {
         const priorForeground = control?.driver?.foreground?.() ?? null
-        const err = await shell.openPath(appPath)
-        if (err) return err
+        // A Linux desktop entry describes an application. Opening it as a file
+        // can launch its text editor instead of the application it describes.
+        if (process.platform === 'linux') {
+          const signal = AbortSignal.any([sig, AbortSignal.timeout(10000)])
+          try {
+            const launcher = spawn('/usr/bin/gio', ['launch', appPath], { signal, stdio: 'ignore' })
+            const [status] = await once(launcher, 'exit')
+            if (status !== 0) return 'launch failed'
+          } catch {
+            return 'launch failed'
+          }
+        } else {
+          const err = await shell.openPath(appPath)
+          if (err) return err
+        }
         if (
           canAutoFollowDisplay({
             hasControl: Boolean(control && !control.closed),
@@ -787,7 +800,8 @@ const host = {
     mark({ name: 'clearPreview' })
     await control?.dodgePanelFor(a, signal, targetPadding(control.area, before))
     session.update('thinking', '正在核对目标…', { checkingTarget: true })
-    const strict = Boolean(options?.strict || a.messageReview || a.review || isAxClick(a))
+    const strict = Boolean(a.messageReview || a.review ||
+      (!options?.allowUniformTarget && (options?.strict || isAxClick(a))))
     const allowDynamicTarget = Boolean(
       !strict && options?.tolerateDynamicTarget && isRelaxedCandidate(a, false),
     )
@@ -826,6 +840,7 @@ const host = {
       timing('inference', start)
       return actions
     }
+    const observedFocus = task.config.desktop ? focusToken() : null
     const frame = await observeFrame(task, signal, task.config.speed === 'fast' && !task.config.localOcr)
     timing('capture', started)
     signal.throwIfAborted()
@@ -833,9 +848,13 @@ const host = {
     const inference = performance.now()
     const native = nativePlanner(task.config.modelSlot, provider)
     const axContext = control && task.config.axTree ? task.axContext : null
+    const focusedWindow = observedFocus != null && observedFocus === focusToken()
+      ? windowInViewport(control?.targetWindowBounds(observedFocus), control?.area)
+      : undefined
     const view = {
       ...task,
       axContext: axContext ?? undefined,
+      focusedWindow,
     }
     const actions = await task.streamActions(
       (onStreamAction, generation) => native({ ...view, onStreamAction }, frame, generation),
@@ -1067,7 +1086,16 @@ function escapeSession() {
   session.escape()
 }
 
-const guideEscape = createGuideEscape(globalShortcut, escapeSession)
+const escapeShortcut = createGuideEscape(globalShortcut, () => {
+  const approval = session.approval
+  if (approval && control?.capabilities.keyState) {
+    // Let the existing physical-key path consume a press that is still down.
+    // A tap that already ended between samples reaches the shortcut instead.
+    control.observe()
+    if (session.approval !== approval) return
+  }
+  escapeSession()
+})
 let panelRefresh = null
 
 function checkPanelOrder(repair) {
@@ -1102,8 +1130,8 @@ const session = new Session(host, (state) => {
     else yieldController.cancel('manual-resume')
   }
   if (['review', 'paused', 'done', 'error'].includes(state.phase)) refreshPanelOrder()
-  const needsEscape = needsGuideEscape(control, session.config)
-  guideEscape(needsEscape)
+  const reviewEscape = process.platform === 'linux' && control?.capabilities.keyState && state.phase === 'review'
+  escapeShortcut(reviewEscape || needsGuideEscape(control, session.config))
   send('state', state)
 })
 
@@ -1476,7 +1504,7 @@ function dispose({ keepSpeech = false } = {}) {
   closeAxCollector()
   control?.close()
   control = null
-  guideEscape(false)
+  escapeShortcut(false)
   if (overlay && !overlay.isDestroyed()) overlay.destroy()
   overlay = null
   overlayReady = false
@@ -3047,6 +3075,13 @@ else
       getFocusToken: focusToken,
       getFocusName: (token) => control?.driver?.focusName?.(token),
       getLocalAx: () => localAx,
+      async restoreTargetFocus(focus, signal) {
+        // X11's accessibility tree has no active browser window while the
+        // parameter dialog owns focus. Restore only the workflow's current target.
+        if (process.platform === 'linux' && control?.capabilities.backend === 'native' && focusToken() === focus) {
+          await control.restore(signal)
+        }
+      },
       getCanvasControls: (signal) => request('controls', null, signal),
       locateOcr: (cmd, signal) => host.locate(cmd, signal),
       hasAuthorizedVisionModel: () => {

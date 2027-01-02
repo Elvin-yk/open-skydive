@@ -16,7 +16,8 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { action, modelAction, observedLabel, pointInRawRect, toPoint } from '../src/actions.mjs'
+import { action, axTarget, delay, modelAction, observedLabel, pointInRawRect, toPoint } from '../src/actions.mjs'
+import { isEditableRole } from '../src/safety-floor.mjs'
 import {
   MAX_WORKFLOWS,
   WORKFLOW_SCHEMA_VERSION,
@@ -329,6 +330,7 @@ export function createWorkflowRunner({
   getFocusToken = () => null,
   getFocusName = () => '',
   getLocalAx = () => null,
+  restoreTargetFocus = null,
   getCanvasControls = null,
   locateOcr = null,
   hasAuthorizedVisionModel = () => false,
@@ -345,7 +347,7 @@ export function createWorkflowRunner({
     if (!localAx) return null
     if (typeof localAx.isAuthorized === 'function' && !localAx.isAuthorized()) return null
     if (typeof localAx.snapshot !== 'function') return null
-    const res = await localAx.snapshot({}, signal)
+    const res = await localAx.snapshot({ budgetMs: 500 }, signal)
     signal?.throwIfAborted?.()
     return res
   }
@@ -385,7 +387,21 @@ export function createWorkflowRunner({
     let axObs = null
     let axCtx = null
     if (isDesktop) {
+      if (!cfg.dryRun && !NON_MUTATING_ACTIONS.has(step.name) && restoreTargetFocus) {
+        await restoreTargetFocus(ctx.focus, signal)
+        signal.throwIfAborted()
+        if (getFocusToken() !== ctx.focus) {
+          return { status: 'blocked', message: '无法确认目标窗口，已停止工作流重放。' }
+        }
+      }
+      const initialFocus = getFocusToken()
       axRes = await readLocalAx(signal)
+      // Closing the parameter drawer resizes the panel during the first read.
+      // Re-read the current scope once, only while the target keeps focus.
+      if (axRes?.reason === 'scope_changed' && initialFocus != null && getFocusToken() === initialFocus) {
+        await delay(40, signal)
+        if (getFocusToken() === initialFocus) axRes = await readLocalAx(signal)
+      }
       signal.throwIfAborted()
       if (axRes?.ok && axRes.observation) {
         axObs = axRes.observation
@@ -457,8 +473,28 @@ export function createWorkflowRunner({
 
     // Desktop pointer steps:
     // Priority 1: Local AX semantic match (name + role + parent panel context).
-    if (axObs && axCtx && (step.target || ctx.selectedCandidate)) {
-      const match = matchSemanticControl(step, axObs, { selectedCandidate: ctx.selectedCandidate })
+    let selectedCandidate = ctx.selectedCandidate
+    let semanticStep = step
+    const nextStep = ctx.task.workflow?.steps?.[stepIndex + 1]
+    if (axCtx && !selectedCandidate && !step.target && step.name === 'click' && step.relativePos &&
+        !step.expectedEffect && !step.messageReview && nextStep?.name === 'type') {
+      // Rebind an older unlabeled focus click only if its saved point is
+      // inside the live AX textbox that already has keyboard focus.
+      const focused = axObs.candidates.filter((candidate) => candidate.focused)
+      const candidate = focused.length === 1 ? focused[0] : null
+      const area = axCtx.scope?.area
+      const point = area && toPoint(step.relativePos, area)
+      if (candidate?.name && !candidate.disabled && isEditableRole(candidate.role) && point &&
+          pointInRawRect(point, axObs.bindings?.[candidate.id]?.rawRect)) {
+        assertWorkflowInputFocus(nextStep, axObs)
+        const { id, name, role, x, y, context = '' } = candidate
+        semanticStep = { ...step, target: name, role, context }
+        selectedCandidate = { id, name, role, context, x, y }
+        meta.allowUniformTarget = true
+      }
+    }
+    if (axObs && axCtx && (semanticStep.target || selectedCandidate)) {
+      const match = matchSemanticControl(semanticStep, axObs, { selectedCandidate })
       if (match.status === 'blocked_sensitive' || match.status === 'stale') {
         return { status: 'blocked', reason: match.reason, message: match.message }
       }
@@ -536,6 +572,12 @@ export function createWorkflowRunner({
             null,
             axCtx,
           )
+          if (meta.allowUniformTarget) {
+            // Keep the recorded caret placement. Dispatch still checks the
+            // exact point against this native binding before pressing.
+            const { x, y } = step.relativePos
+            built = action({ ...built, x, y, [axTarget]: built[axTarget] })
+          }
         } else {
           built = action({
             name: step.name,

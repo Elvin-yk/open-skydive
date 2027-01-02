@@ -226,18 +226,20 @@ export async function checkIncrementalUI(browser, origin, lang) {
     assert.equal(await $('#voiceTranscript').innerText(), '打开备忘录')
     await page.evaluate(() => window.receive('endMic'))
 
-    // 3. Submit task -> minimal Row 2 capsule (no cluttered Save/Details buttons in desktop mode) -> `/` workflow picker -> run -> 1-click delete
+    // 3. Save a completed desktop task, then find, run, and delete it from the slash picker.
     await $('#prompt').fill('整理会议纪要')
     await $('#prompt').press('Enter')
     assert.equal(await $('#prompt').inputValue(), '')
     assert(await $('#feedback').isVisible())
-    assert(await $('#saveWorkflowBtn').isHidden())
+    assert(await $('#saveWorkflowBtn').isVisible())
     assert(await $('#toggleDetailsBtn').isHidden())
     assert(await $('#dismiss').isVisible())
-    await page.evaluate(async () => {
-      const draft = await window.sky.call('workflowLastDraft')
-      await window.sky.call('workflowSave', { ...draft.workflow, name: '日报归档' })
-    })
+    await $('#saveWorkflowBtn').click()
+    assert(await $('#wfSaveView').isVisible())
+    await $('#wfName').fill('日报归档')
+    await $('#wfSaveConfirm').click()
+    await $('#wfPopover').waitFor({ state: 'hidden' })
+    assert(await $('#saveWorkflowBtn').isHidden())
 
     await $('#prompt').fill('/日报')
     assert(await $('#wfPopover').isVisible())
@@ -262,6 +264,7 @@ export async function checkIncrementalUI(browser, origin, lang) {
       }),
     )
     assert(await $('#review').isVisible())
+    assert(await $('#saveWorkflowBtn').isHidden())
     await $('#allow').click()
     assert(await $('#review').isHidden())
 

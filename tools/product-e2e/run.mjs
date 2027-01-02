@@ -147,7 +147,8 @@ async function prepare() {
   await bar.evaluate(() => {
     // Observe the same outbound notifications as the UI. No IPC commands.
     window.sky.listen((op, data) => {
-      if (['transcript', 'globalPttState', 'voiceReady', 'workspaceRegionChanged', 'state'].includes(op))
+      if (op === 'configured') window.recordNotification({ op, data: { region: data?.region }, at: Date.now() })
+      else if (['transcript', 'globalPttState', 'voiceReady', 'workspaceRegionChanged', 'state'].includes(op))
         window.recordNotification({ op, data, at: Date.now() })
     })
     let previous = ''
@@ -181,7 +182,19 @@ async function selectArea() {
   // Use the X11 panel menu, including the real workspace drag.
   await bar.bringToFront()
   snap('tray')
-  x('mousemove', 1320, 881, 'click', 3)
+  const icon = await until(() => {
+    const tree = execFileSync('xwininfo', ['-root', '-tree'], { encoding: 'utf8', timeout: 3500 })
+    for (const line of tree.split('\n')) {
+      const match = line.match(/^\s+(0x[0-9a-f]+) "electron": \("electron" "Electron"\)\s+(\d+)x(\d+)[+-]\d+[+-]\d+\s+([+-]\d+)([+-]\d+)$/)
+      if (!match) continue
+      const [, win, width, height, left, top] = match
+      const property = execFileSync('xprop', ['-id', win, '_XEMBED_INFO'], { encoding: 'utf8', timeout: 3500 })
+      if (property.includes(' = ')) return [Number(left) + Math.floor(width / 2), Number(top) + Math.floor(height / 2)]
+    }
+    return null
+  }, 4000)
+  if (!icon) throw Error('Skydive tray icon unavailable')
+  x('mousemove', ...icon, 'click', 3)
   await wait(400)
   snap('menu')
   x('key', 'Home', 'Down', 'Return')
@@ -192,7 +205,12 @@ async function selectArea() {
   await wait(280)
   snap('drag')
   x('mouseup', 1)
-  await wait(1200)
+  const selected = await until(() => {
+    const event = events.findLast(e => e.type === 'notice' && ['configured', 'workspaceRegionChanged'].includes(e.op))
+    const region = event?.data?.region
+    return region?.x === 55 && region.y === 160 && region.width === 430 && region.height === 450
+  }, 5000)
+  if (!selected) throw Error('Selected workspace was not enabled before submission')
   snap('workspace')
 }
 async function say(language) {
@@ -300,8 +318,11 @@ async function replay() {
   log('picker', { name })
   await runStage(2, async () => {
     await ui('#prompt').press('Enter')
-    if (!await until(() => visible('#wfParamFields input'), 2200)) return log('missing', { control: 'parameters' })
-    const param = ui('#wfParamFields input').first()
+    const parameters = ui('#wfParamFields input')
+    if (!await until(() => parameters.first().isVisible(), 2200)) return log('missing', { control: 'parameters' })
+    const count = await parameters.count()
+    if (count !== 1) return log('missing', { control: 'one workflow parameter', count })
+    const param = parameters.first()
     await param.fill('Forest')
     snap('parameter')
     log('parameter', { value: await param.inputValue() })

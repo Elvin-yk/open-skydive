@@ -523,7 +523,7 @@ export async function runRealElectronUxVerification() {
     assert.equal(await page.locator('#status').getAttribute('title'), null, 'Completed status must not set duplicate hover title')
     assert.equal(await page.locator('#activity').isHidden(), true)
     assert.equal(await page.locator('#toggleDetailsBtn').isHidden(), true)
-    assert.equal(await page.locator('#saveWorkflowBtn').isHidden(), true)
+    assert.equal(await page.locator('#saveWorkflowBtn').isVisible(), true)
     await page.locator('#dismiss').click()
     assert.equal(await page.locator('#feedback').isHidden(), true)
 

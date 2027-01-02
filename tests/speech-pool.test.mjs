@@ -73,6 +73,27 @@ function fixture() {
   return { pool, start, push, workers, events }
 }
 
+test('key release waits for a queued streaming transcript and keeps a deadline', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { pool, start, push, workers, events } = fixture()
+  start('delayed')
+  const [worker] = workers
+  worker.flush()
+  push(2)
+  const finished = pool.drain()
+  t.mock.timers.tick(2500)
+  worker.flush()
+  assert.equal(await finished, true)
+  assert.deepEqual(events, [['delayed', 'ready'], ['delayed', '2', true]])
+
+  start('stalled')
+  const expired = pool.drain()
+  t.mock.timers.tick(5000)
+  assert.equal(await expired, false)
+  worker.flush()
+  assert.equal(events.length, 2)
+})
+
 test('lazy load, reuse for 45 seconds from mute, and release on close', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const { pool, start, push, events, workers } = fixture()

@@ -4,8 +4,9 @@ import { analyzePcmFrame, isNoiseTranscript, normalizeFinalKey } from './voice-r
 
 const DEFAULT_STOP_IDLE_MS = 45000
 const DEFAULT_WARM_IDLE_MS = 120000
-const DEFAULT_ZIPFORMER_DRAIN_MS = 350
-const DEFAULT_OFFLINE_DRAIN_MS = 5000
+// Key-up can arrive while the worker is still decoding microphone frames.
+// The worker acknowledges immediately once the queued frames and tail are read.
+const DEFAULT_DRAIN_MS = 5000
 const DEFAULT_DUPLICATE_FINAL_MS = 1500
 const ZERO_STREAM_WARN_FRAMES = 50
 
@@ -288,9 +289,7 @@ export class SpeechPool {
     const { generation } = this.run
     if (this.pendingDrain?.generation === generation) return this.pendingDrain.promise
     this.pendingDrain?.finish(false)
-    const effectiveTimeout =
-      timeoutMs ??
-      (!getSpeechPack(this.pack).streaming ? DEFAULT_OFFLINE_DRAIN_MS : DEFAULT_ZIPFORMER_DRAIN_MS)
+    const effectiveTimeout = timeoutMs ?? DEFAULT_DRAIN_MS
     const { promise, resolve } = Promise.withResolvers()
     const pending = {
       generation,
