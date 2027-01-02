@@ -77,12 +77,14 @@ export async function planGemini(provider, task, image, signal, send = fetch, fo
   const model = normalizeGeminiModel(provider.model === undefined ? DEFAULT_GEMINI_MODEL : provider.model, key)
   const { mimeType, data: imgData } = splitImage(image)
   const effortThinking = geminiThinkingConfig(model, { minimal: Boolean(format) })
+  const historyTurns = format?.turns ?? (!task?.reviewing ? task?.dialogueTurns : undefined)
+  const userText = format ? JSON.stringify(format.context) : requestText(task)
   const body = {
     systemInstruction: {
       parts: [{ text: format?.instructions ?? withScreenshotCoordinates(plannerInstructions(task), task.screenshotSize) }],
     },
     contents: [
-      ...(format?.turns ?? []).flatMap((turn) => [
+      ...(historyTurns ?? []).flatMap((turn) => [
         {
           role: 'user',
           parts: [
@@ -98,7 +100,7 @@ export async function planGemini(provider, task, image, signal, send = fetch, fo
       {
         role: 'user',
         parts: [
-          { text: format ? JSON.stringify(format.context) : requestText(task) },
+          { text: userText },
           ...(format?.reference
             ? [
                 { inlineData: splitImage(format.reference) },
@@ -140,5 +142,10 @@ export async function planGemini(provider, task, image, signal, send = fetch, fo
   signal?.throwIfAborted()
   if (!res.ok) throw Error('Gemini 请求失败 (HTTP ' + res.status + ')，请检查密钥、权限和额度')
   const text = extractGeminiText(data)
-  return format ? format.decode(text) : parseResult(text, task.controls, axContext)
+  if (format) return format.decode(text)
+  const parsed = parseResult(text, task.controls, axContext)
+  if (!task?.reviewing && typeof task?.recordDialogueTurn === 'function') {
+    task.recordDialogueTurn({ userText, assistantText: text, image })
+  }
+  return parsed
 }

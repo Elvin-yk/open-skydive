@@ -962,7 +962,7 @@ const host = {
       await delay(a.ms, signal)
       return
     }
-    await waitForAxWakeup({
+    return await waitForAxWakeup({
       ms: a.ms,
       baseline,
       signal,

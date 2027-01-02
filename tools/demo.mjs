@@ -14,7 +14,7 @@ const types = {
 }
 
 export const DEMO_ALLOWLIST =
-  /^\/(?:ui\/(?:(?:index|overlay)\.html|(?:style|ink)\.css|(?:activity|app|composer-status|icons|ink|language|launch|mac-start|media|overlay|progress-bubble|pt-br|ptt|ripple)\.mjs)|src\/(?:actions|activity|canvas-state|context-compaction|fast|follow-up|key-detect|local|openai-models|paused-questions|planning-turn|safety-floor|session|shortcuts|task-progress|terms|viewport|workflows|yield-policy)\.mjs)$/
+  /^\/(?:ui\/(?:(?:index|overlay)\.html|(?:style|ink)\.css|(?:activity|app|composer-status|icons|ink|language|launch|mac-start|media|overlay|progress-bubble|pt-br|ptt|ripple)\.mjs)|src\/(?:actions|activity|canvas-state|context-compaction|fast|follow-up|key-detect|local|loop-policy|openai-models|paused-questions|planning-turn|safety-floor|session|shortcuts|task-progress|terms|turn-history|viewport|workflows|yield-policy)\.mjs)$/
 
 // Deliberate allowlist. Never serve the checkout, desktop bridge, env or dotfiles.
 export function start(port = 4173) {

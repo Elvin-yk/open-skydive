@@ -11,6 +11,8 @@ import {
   usesNormalizedChatCoords,
 } from '../../desktop/chat-vision.mjs'
 import { toPoint } from '../../src/actions.mjs'
+import { createTurnHistory } from '../../src/turn-history.mjs'
+import { createLoopGuard } from '../../src/loop-policy.mjs'
 
 function actionProgressed(before, after, batch) {
   if (!before || !after) return true
@@ -97,12 +99,11 @@ export async function runVisualTask({
   const episodeLog = []
   // Strictly Append-Only history turns (never retroactively mutated or head-evicted
   // within normal episodes) so Prefix KV-Cache stays 100% intact across turns.
-  const dialogue = []
-  const recentSnapshots = []
+  const turnHistory = createTurnHistory({ pinInitialImage, maxDialogueTurns })
+  const loopGuard = createLoopGuard()
   let memory = '',
     lastOutcome = '',
     feedback,
-    initialReference,
     watchReference,
     watchReferenceFrame,
     lastWatchRegion,
@@ -110,11 +111,8 @@ export async function runVisualTask({
     wake,
     lastDecisionMs,
     lastInputFrame,
-    lastBatch = [],
-    forbiddenSpots = [],
     failedDone
   let invalidStreak = 0,
-    repeatStreak = 0,
     staleStreak = 0,
     inputs = 0,
     plans = 0
@@ -124,18 +122,7 @@ export async function runVisualTask({
     if (episodeLog.length > 42) episodeLog.splice(2, 1)
   }
   const recordDialogue = (res) => {
-    const entry = { userText: res.userText, assistantText: res.assistantText }
-    if (pinInitialImage && dialogue.length === 0 && initialReference) entry.image = initialReference
-    dialogue.push(entry)
-    if (maxDialogueTurns > 0 && dialogue.length > maxDialogueTurns) {
-      dialogue.splice(0, Math.min(4, dialogue.length - maxDialogueTurns))
-    }
-  }
-  const forbidSpot = (action, ttl = 2) => {
-    if (action?.name !== 'click') return
-    const existing = forbiddenSpots.find((p) => Math.hypot(action.x - p.x, action.y - p.y) < 14)
-    if (existing) existing.untilTurn = Math.max(existing.untilTurn, plans + ttl)
-    else forbiddenSpots.push({ name: 'click', x: action.x, y: action.y, untilTurn: plans + ttl })
+    turnHistory.record({ userText: res.userText, assistantText: res.assistantText })
   }
   const end = (phase, reason) => ({ phase, reason, inputs, plans, elapsedMs: now() })
 
@@ -147,12 +134,12 @@ export async function runVisualTask({
       check()
 
       const id = ++plans
-      forbiddenSpots = forbiddenSpots.filter((p) => p.untilTurn >= id)
-      const lastProgressed = lastInputFrame ? actionProgressed(lastInputFrame, frame, lastBatch) : true
+      loopGuard.pruneForbidden(id)
+      const lastProgressed = lastInputFrame ? actionProgressed(lastInputFrame, frame, loopGuard.lastBatch) : true
       const globalChange = prevFrame ? changed(prevFrame, frame) : 1
 
       const { image, size } = await encode(frame)
-      if (!initialReference) initialReference = image
+      turnHistory.setInitialImage(image)
       check()
 
       // Event-driven adaptive 1:1 Before|After ROI crop (~150-200 tokens instead of 1100+):
@@ -170,7 +157,7 @@ export async function runVisualTask({
         const roi = await buildRoiComparison(
           baseFrame,
           frame,
-          wokeFromWatch ? [] : lastBatch,
+          wokeFromWatch ? [] : loopGuard.lastBatch,
           wokeFromWatch ? lastWatchRegion : undefined,
         ).catch(() => null)
         if (roi) {
@@ -182,7 +169,7 @@ export async function runVisualTask({
       prevFrame = frame
       check()
 
-      const temperature = repeatStreak >= 2 ? 0.45 : repeatStreak >= 1 || feedback?.rejectedCompletion ? 0.35 : 0
+      const temperature = loopGuard.temperature({ rejectedCompletion: Boolean(feedback?.rejectedCompletion) })
       const context = {
         turn: id,
         goal,
@@ -191,7 +178,7 @@ export async function runVisualTask({
         lastOutcome,
         feedback,
       }
-      const turns = dialogue.length ? dialogue : undefined
+      const turns = turnHistory.turns()
       log('frame', { id, bytes: Math.floor((image.length - 23) * 0.75) }, frame.png)
       const start = now()
       let result
@@ -269,7 +256,7 @@ export async function runVisualTask({
           verdict = await plan({
             context: { goal, elapsedMs: now(), memory, episodeLog },
             ...evidence,
-            reference: watchReference ?? initialReference,
+            reference: watchReference ?? turnHistory.initialImage(),
             referenceLabel: 'Earlier screenshot for comparison. The latest screenshot follows.',
             signal,
             checking: true,
@@ -324,69 +311,29 @@ export async function runVisualTask({
         continue
       }
 
-      const prev = lastBatch.at(-1)
-      const hitsForbidden =
-        !controls &&
-        first.name === 'click' &&
-        forbiddenSpots.some((p) => Math.hypot(first.x - p.x, first.y - p.y) < 14)
+      const guard = loopGuard.evaluate({
+        turnId: id,
+        steps,
+        lastProgressed,
+        frameChangedFromTwoAgo: (oldFrame) => changed(frame, oldFrame),
+        controls: Boolean(controls),
+      })
 
-      const s1 = recentSnapshots.at(-3),
-        s2 = recentSnapshots.at(-2),
-        s3 = recentSnapshots.at(-1)
-      const isTwoCycle = Boolean(
-        !controls &&
-          steps.length === 1 &&
-          first.name === 'click' &&
-          s1 &&
-          s2 &&
-          s3 &&
-          s1.batchLen === 1 &&
-          s2.batchLen === 1 &&
-          s3.batchLen === 1 &&
-          s1.first.name === 'click' &&
-          s2.first.name === 'click' &&
-          s3.first.name === 'click' &&
-          repeated(first, s2.first) &&
-          repeated(s3.first, s1.first) &&
-          !repeated(first, s3.first) &&
-          changed(frame, s2.frame) < 0.0025,
-      )
-      const isImmediateNoOp = Boolean(
-        !controls &&
-          prev &&
-          !lastProgressed &&
-          (repeated(first, prev) ||
-            (lastBatch.length === steps.length && steps.every((a, i) => repeated(a, lastBatch[i])))),
-      )
-
-      if (hitsForbidden || isTwoCycle || isImmediateNoOp) {
-        if (++repeatStreak >= 3) {
-          repeatStreak = 0
-          forbiddenSpots = []
-        } else {
-          forbidSpot(first, 2)
-          if (isTwoCycle && prev) forbidSpot(prev, 2)
-          log('repeat', { id, ...(isTwoCycle ? { cycle: true } : {}) })
-          const summary = `#${id}: blocked repeated input`
-          recordDialogue(result)
-          lastOutcome = summary
-          const cleanForbidden = forbiddenSpots.slice(-4).map(({ name, x, y }) => ({ name, x, y }))
-          feedback = {
-            repeated: true,
-            forbiddenSpots: cleanForbidden,
-            reason: isTwoCycle
-              ? 'The last inputs cycled between two views. Avoid forbiddenSpots and reassess the current view.'
-              : 'The previous input produced no visible change near its target. Avoid forbiddenSpots and reassess the current view.',
-          }
-          wake = frame
-          continue
+      if (guard.blocked) {
+        log('repeat', { id, ...(guard.isTwoCycle ? { cycle: true } : {}) })
+        const summary = `#${id}: blocked repeated input`
+        recordDialogue(result)
+        lastOutcome = summary
+        feedback = {
+          repeated: true,
+          forbiddenSpots: guard.forbiddenSpots,
+          reason: guard.reason,
         }
-      } else {
-        repeatStreak = 0
+        wake = frame
+        continue
       }
 
-      recentSnapshots.push({ frame, first, batchLen: steps.length, turn: id })
-      if (recentSnapshots.length > 4) recentSnapshots.shift()
+      loopGuard.recordSnapshot({ frame, first, batchLen: steps.length, turnId: id })
 
       const dispatched = []
       const stopped = await execute({
@@ -402,7 +349,7 @@ export async function runVisualTask({
         record(action) {
           lastInputFrame = frame
           dispatched.push(action)
-          lastBatch = dispatched
+          loopGuard.setLastBatch(dispatched)
           inputs++
           staleStreak = 0
           log('input', { id, action })
@@ -442,17 +389,4 @@ export async function runVisualTask({
     page.off('popup', abort)
     page.off('dialog', dismiss)
   }
-}
-
-function repeated(a, b) {
-  if (!a || !b || a.name !== b.name) return false
-  if (a.name === 'click') return Math.hypot(a.x - b.x, a.y - b.y) < 12
-  if (a.name === 'type') return a.text === b.text
-  if (a.name === 'scroll')
-    return (
-      Math.hypot((a.x ?? 0) - (b.x ?? 0), (a.y ?? 0) - (b.y ?? 0)) < 15 &&
-      Math.sign(a.dy || 0) === Math.sign(b.dy || 0) &&
-      Math.sign(a.dx || 0) === Math.sign(b.dx || 0)
-    )
-  return false
 }

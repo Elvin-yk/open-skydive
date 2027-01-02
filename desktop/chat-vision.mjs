@@ -261,9 +261,10 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   const mapCanvas = bounds ? (a) => deskCanvasToScreen(a, bounds) : undefined
   const prompt = format?.instructions ?? plannerInstructions(task) + (bounds ? '\n' + canvasInstructions : '')
   const userText = format ? JSON.stringify(format.context) : requestText(task)
+  const historyTurns = format?.turns ?? (!task?.reviewing ? task?.dialogueTurns : undefined)
   if (format?.reference && !imageUriRe.test(format.reference)) throw Error('对照截图无效')
-  if (format?.turns) {
-    for (const turn of format.turns) {
+  if (historyTurns) {
+    for (const turn of historyTurns) {
       if (turn.image && !imageUriRe.test(turn.image)) throw Error('对照截图无效')
     }
   }
@@ -291,13 +292,19 @@ export async function planChatVision(provider, task, image, signal, send = fetch
       {
         role: 'system',
         content:
-          claude && format
-            ? [{ type: 'text', text: prompt, cache_control: { type: 'ephemeral' } }]
+          claude && (format || historyTurns?.length)
+            ? [
+                {
+                  type: 'text',
+                  text: format ? prompt : withScreenshotCoordinates(prompt, task.screenshotSize),
+                  cache_control: { type: 'ephemeral' },
+                },
+              ]
             : format
               ? prompt
               : withScreenshotCoordinates(prompt, task.screenshotSize),
       },
-      ...(format?.turns ?? []).flatMap((turn, idx, arr) => [
+      ...(historyTurns ?? []).flatMap((turn, idx, arr) => [
         {
           role: 'user',
           content: [
@@ -549,7 +556,7 @@ export async function planChatVision(provider, task, image, signal, send = fetch
       retriedCanvas = true
       canvasRequest.validationFeedback = 'A stroke exceeded drawingArea. Keep every stroke inside x ' +
         bounds.left + '..' + bounds.right + ' and y ' + bounds.top + '..' + bounds.bottom + ' in screenshot coordinates.'
-      baseBody.messages[1].content[0].text = JSON.stringify(canvasRequest)
+      baseBody.messages.at(-1).content[0].text = JSON.stringify(canvasRequest)
       continue
     }
     if (pending.length && (pending.length !== actions.length || pending.some((a, i) => !sameAction(a, actions[i]))))
@@ -558,6 +565,13 @@ export async function planChatVision(provider, task, image, signal, send = fetch
       if (axContext && (!axContext.active || axContext.consumed)) throw Error('无障碍观测已失效')
       combined.throwIfAborted()
       task.onStreamAction(candidate, i)
+    }
+    if (!task?.reviewing && typeof task?.recordDialogueTurn === 'function') {
+      task.recordDialogueTurn({
+        userText: bounds ? JSON.stringify(canvasRequest) : userText,
+        assistantText: text,
+        image,
+      })
     }
     return actions
   }

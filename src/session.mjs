@@ -21,6 +21,8 @@ import {
   toPoint,
   visibleOnly,
 } from './actions.mjs'
+import { sliceDesktopBatch } from './loop-policy.mjs'
+import { createTurnHistory } from './turn-history.mjs'
 import {
   assessSafetyFloor,
   evaluateApproval,
@@ -429,37 +431,8 @@ function focusName(host, focus) {
   } catch {}
 }
 
-function oneInteraction(batch) {
-  if (!batch.some(isInput)) return batch
-  const first = batch.findIndex((a) => isInput(a) || a.name === 'wait')
-  let end = first
-  if (batch[end].messageReview) return batch.slice(0, end + 1)
-  if (batch[end].name === 'click') end++
-  if (batch[end]?.key === 'primary+a' && batch[end + 1]?.name === 'type') end++
-  if (batch[end]?.name === 'type') end++
-  if (end === first) end++
-  while (batch[end]?.name === 'wait') end++
-  return batch.slice(0, end)
-}
-
 function modelBatch(batch, adaptive, before, frame, allowUnchanged = false) {
-  if (batch.slice(0, -1).some((a) => a.name === 'done')) throw Error('结束动作必须排在最后')
-  const panel = batch.findIndex((a) => a.name === 'movePanel')
-  if (panel >= 0) batch = batch.slice(0, panel + 1)
-  if (batch.at(-1)?.name === 'done' && batch.some(isInput)) batch.pop()
-  const firstAx = batch.findIndex(isAxClick)
-  let next
-  if (firstAx >= 0) {
-    const earlierBoundary = batch.slice(0, firstAx).findIndex((a) => isInput(a) || a.name === 'wait')
-    if (earlierBoundary >= 0) {
-      const beforeAx = batch.slice(0, firstAx)
-      next = adaptive ? oneInteraction(beforeAx) : beforeAx
-    } else {
-      next = batch.slice(0, firstAx + 1)
-    }
-  } else {
-    next = adaptive ? oneInteraction(batch) : batch
-  }
+  const next = sliceDesktopBatch(batch, { adaptive, isInput, isAxClick })
   if (adaptive && before != null && (frame == null || (frame === before && !allowUnchanged)) && next.some(isInput))
     throw Error('未观察到界面变化，无法确认操作结果，请检查屏幕')
   return next
@@ -620,6 +593,17 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
     recordAxDelta(delta) {
       signal.throwIfAborted()
       task.axDelta = delta ?? null
+    },
+    recordDialogueTurn(entry) {
+      signal.throwIfAborted()
+      if (!task.turnHistory) task.turnHistory = createTurnHistory()
+      task.turnHistory.record(entry)
+    },
+    get dialogueTurns() {
+      return task.turnHistory?.turns()
+    },
+    get waitWakeup() {
+      return task.waitWakeup ?? null
     },
     get axContext() {
       return task.axContext
@@ -2883,8 +2867,13 @@ export class Session {
           })
         : null
     if (a.name === 'wait') {
-      if (typeof this.host.wait === 'function') await this.host.wait(a, cfg, signal, task)
-      else await delay(a.ms, signal)
+      if (typeof this.host.wait === 'function') {
+        const res = await this.host.wait(a, cfg, signal, task)
+        task.waitWakeup = res && res.woke ? { reason: res.reason, elapsedMs: res.elapsedMs } : null
+      } else {
+        await delay(a.ms, signal)
+        task.waitWakeup = null
+      }
     } else if (cfg.dryRun && typeof this.host.perform !== 'function' && !visibleOnly.has(a.name)) {
       if (a.x != null && a.y != null) {
         this.host.previewAnnotation?.({

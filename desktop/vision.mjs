@@ -1,5 +1,7 @@
 import { keys, parseResult } from '../src/actions.mjs'
 import { buildCompactedHistoryPayload } from '../src/context-compaction.mjs'
+import { assembleAxPromptContext } from '../src/loop-policy.mjs'
+import { dedupeMemory } from '../src/turn-history.mjs'
 import { termHints } from '../src/terms.mjs'
 import { StreamError, planDeadline, requestPlan } from './action-stream.mjs'
 
@@ -94,7 +96,14 @@ export function requestText(task) {
     })
   }
   const uiControls = uiControlsFor(task)
-  const useDelta = Boolean(uiControls && task.axDelta && !task.axDelta.mode)
+  const hasDialogueTurns = Boolean(task.dialogueTurns?.length)
+  const recentTasks = dedupeMemory(task.memory, hasDialogueTurns)
+  const axPrompt = assembleAxPromptContext({
+    uiControls,
+    axDelta: task.axDelta,
+    axReadback: task.axReadback,
+    waitWakeup: task.waitWakeup,
+  })
   const hints = termHints(task.goal)
   return JSON.stringify({
     format: task.controls
@@ -108,10 +117,9 @@ export function requestText(task) {
     panel: task.config.desktop
       ? 'If the masked panel hides the target, return movePanel alone. Optional corner: top-left, top-right, bottom-left or bottom-right. Omit for the opposite corner. Inspect the next frame before acting.'
       : undefined,
-    recentTasks: task.memory,
+    ...(recentTasks !== undefined ? { recentTasks } : {}),
     practiceCanvasControls: task.controls,
-    ...(useDelta ? { uiControlsDelta: task.axDelta } : uiControls ? { uiControls } : {}),
-    ...(task.axReadback ? { lastActionReadback: task.axReadback } : {}),
+    ...axPrompt,
     currentRequest: task.goal,
     ...(hints.length && { termHints: hints }),
     ...(task.validationFeedback && { validationFeedback: task.validationFeedback }),
