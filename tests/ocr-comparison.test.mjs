@@ -56,6 +56,20 @@ test('OCR comparison keeps short unit symbols distinct from each other and bare 
   }
 })
 
+test('each OCR total requires compatible units across its columns', () => {
+  for (const [fare, fee] of [['$30 USD', '$12 CAD'], ['$30', '€12'], ['30 USD', '12 CAD'], ['30 MB', '12 Mb']]) {
+    const rows = [title, ['Local', fare, fee, '1 hour'], ['Express', fare, fee, '2 hours']]
+    assert.throws(() => evaluate(rows, spec), /consistent units/, `${fare} + ${fee}`)
+  }
+  const columns = ['Route', 'Fare', 'Fee', 'Tax']
+  const rows = [columns, ['Local', '$30', '$12 USD', '$4 CAD']]
+  const calculate = { total: [['Fare', 1], ['Fee', 1], ['Tax', 1]] }
+  const rules = { columns, calculate, limits: [], order: spec.order }
+  assert.throws(() => evaluate(rows, rules), /consistent units/)
+  rows[1][3] = '4 USD'
+  assert.equal(evaluate(rows, rules).candidates[0].values.total, 46)
+})
+
 test('a shared currency symbol cannot hide conflicting currency codes from the OCR planner', async () => {
   const rows = [title, ['Local', '$30 USD', '$12', '1 hour'], ['Express', '$28 CAD', '$8', '2 HOURS']]
   const config = { responses: 'https://example.invalid/v1/responses', token: 'test', model: 'test' }
@@ -69,10 +83,14 @@ test('a shared currency symbol cannot hide conflicting currency codes from the O
       : { comparison: spec }
     return Response.json({ choices: [{ message: { content: JSON.stringify(reply) } }] })
   }
-  await assert.rejects(textPlan(config, task, read(rows), new AbortController().signal, send), /consistent units/)
-  assert.equal(requests.length, 2)
-  assert.match(requests[1].validationFeedback.reason, /consistent units/)
-  assert.ok(requests.every((input) => !input.comparisonResult))
+  const mixedColumns = [title, ['Local', '$30 USD', '$12 CAD', '1 hour'], ['Express', '$28 USD', '$8 CAD', '2 hours']]
+  for (const source of [rows, mixedColumns]) {
+    requests.length = 0
+    await assert.rejects(textPlan(config, task, read(source), new AbortController().signal, send), /consistent units/)
+    assert.equal(requests.length, 2)
+    assert.match(requests[1].validationFeedback.reason, /consistent units/)
+    assert.ok(requests.every((input) => !input.comparisonResult))
+  }
 
   rows[2][1] = '$28 USD'
   const actions = await textPlan(config, task, read(rows), new AbortController().signal, send)

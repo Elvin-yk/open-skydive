@@ -36,6 +36,19 @@ function invalid() {
   throw Error('Comparison needs distinct aligned table columns, complete rows with consistent units, and valid limits')
 }
 
+function checkSumUnits(terms, units) {
+  const labels = new Set(terms.map(([column]) => units.get(column)).filter(Boolean))
+  // A $30 USD fare can include a $5 or 5 USD fee. Keep the qualified
+  // labels so a bare $ cannot hide a conflict between $USD and $CAD.
+  for (const label of labels) {
+    if (/^[$£€¥][A-Z]{3}$/.test(label)) {
+      labels.delete(label[0])
+      labels.delete(label.slice(1))
+    }
+  }
+  if (labels.size > 1) invalid()
+}
+
 export function compareRows(spec, targets, rows, goal) {
   const { columns, calculate = {}, limits, order } = spec ?? {}
   if (!Array.isArray(columns) || columns.length < 2 || columns.length > 8 ||
@@ -97,12 +110,14 @@ export function compareRows(spec, targets, rows, goal) {
     const name = cells[0][0].text
     if (candidates.some((candidate) => normalized(candidate.name) === normalized(name))) invalid()
     const entries = values.map(({ unit, value }, i) => {
-      if (seenUnits.has(i) && seenUnits.get(i) !== unit) invalid()
-      seenUnits.set(i, unit)
-      return [metrics[i], value]
+      const column = metrics[i]
+      if (seenUnits.has(column) && seenUnits.get(column) !== unit) invalid()
+      seenUnits.set(column, unit)
+      return [column, value]
     })
     const results = Object.fromEntries(entries)
     for (const [metric, terms] of formulas) {
+      checkSumUnits(terms, seenUnits)
       results[metric] = Number(terms.reduce((sum, [col, scale]) => sum + results[col] * scale, 0).toPrecision(13))
     }
     const eligible = limits.every(([metric, op, value]) => operators[op](results[metric], value))
