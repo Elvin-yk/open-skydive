@@ -1,7 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { modelAction, normalizeActionShape } from '../../src/actions.mjs'
+import { axInstructions } from '../../src/ax-state.mjs'
 import { dedupeMemory, extractCachedTokens } from '../../src/turn-history.mjs'
-import { sliceEvalBatch } from '../../src/loop-policy.mjs'
+import { assembleAxPromptContext, sliceEvalBatch } from '../../src/loop-policy.mjs'
 import { selectModel } from '../../desktop/config.mjs'
 import {
   isClaudeVisionModel,
@@ -73,7 +74,7 @@ function imagePoint(value, limit) {
   return Math.round((clamped * 1000) / Math.max(1, limit))
 }
 
-function normalize(raw, controls, pixels) {
+function normalize(raw, controls, pixels, axContext) {
   let a = { ...normalizeActionShape(raw) }
   if (typeof a.name === 'string') {
     const lower = a.name.trim().toLowerCase()
@@ -90,10 +91,13 @@ function normalize(raw, controls, pixels) {
     if (Number.isFinite(a.dy)) a.dy = Math.max(-1000, Math.min(1000, Math.round(a.dy)))
     if (!a.dx && !a.dy) a.dy = 320
   }
+  const hasAxTarget = Boolean(axContext && a.target != null)
   const limitX = pixels ? pixels.width : 1000
   const limitY = pixels ? pixels.height : 1000
-  for (const key of ['x', 'x2']) if (a[key] != null) a[key] = imagePoint(a[key], limitX)
-  for (const key of ['y', 'y2']) if (a[key] != null) a[key] = imagePoint(a[key], limitY)
+  if (!hasAxTarget) {
+    for (const key of ['x', 'x2']) if (a[key] != null) a[key] = imagePoint(a[key], limitX)
+    for (const key of ['y', 'y2']) if (a[key] != null) a[key] = imagePoint(a[key], limitY)
+  }
   if (Array.isArray(a.region) && a.region.length === 4) {
     a.region = [
       imagePoint(a.region[0], limitX),
@@ -136,7 +140,7 @@ function normalize(raw, controls, pixels) {
   }
   let item
   try {
-    item = modelAction(a)
+    item = modelAction(a, null, hasAxTarget ? axContext : undefined)
   } catch (error) {
     throw new InvalidPlan(error.message)
   }
@@ -164,7 +168,7 @@ export function formatReceipt(action, size, usePixels) {
   return item
 }
 
-export function decodePlan(text, controls, pixels) {
+export function decodePlan(text, controls, pixels, axContext) {
   let parsed
   try {
     parsed = envelope(text)
@@ -179,7 +183,7 @@ export function decodePlan(text, controls, pixels) {
   const normalized = []
   for (const raw of rawSlice) {
     if (controls && raw?.name === 'wait' && rawSlice.length > 1) continue
-    const a = normalize(raw, controls, pixels)
+    const a = normalize(raw, controls, pixels, axContext)
     const prev = normalized.at(-1)
     if (!controls && a.name === 'click' && prev?.name === 'click' && a.x === prev.x && a.y === prev.y) continue
     normalized.push(a)
@@ -260,12 +264,24 @@ export function visualPlanner({ config, slot, send }) {
     reference,
     referenceLabel,
     controls,
+    axContext,
+    axDelta,
+    axReadback,
+    waitWakeup,
+    axPromptActive = false,
     signal,
     checking,
     temperature = 0,
     onEarlyStep,
   }) => {
     const useFastStream = isFastFlash && !checking
+    const uiControls =
+      !checking && !controls && axContext && axDelta?.mode !== 'sparse' && typeof axContext.promptControls === 'function'
+        ? axContext.promptControls()
+        : null
+    const axPrompt = !checking
+      ? assembleAxPromptContext({ uiControls, axDelta, axReadback, waitWakeup })
+      : {}
     const coordRule = usePixels
       ? `Screenshot resolution is ${size.width} x ${size.height} pixels. Express every point (x, y) and region [left, top, right, bottom] in integer pixel coordinates on this ${size.width}x${size.height} image (x in 0..${size.width} from left, y in 0..${size.height} from top).`
       : 'Express every point (x, y) and region [left, top, right, bottom] in integer 0..1000 coordinates relative to the full latest image (0,0 top-left; 1000,1000 bottom-right).'
@@ -302,12 +318,15 @@ export function visualPlanner({ config, slot, send }) {
           ...(dedupeMemory(context.memory, Boolean(turns?.length)) ? { memory: context.memory } : {}),
           ...(context.lastOutcome ? { lastOutcome: context.lastOutcome } : {}),
           ...(feedback ? { feedback } : {}),
+          ...axPrompt,
         }
 
+    const includeAxRules = Boolean(!controls && (axPromptActive || uiControls))
     const instructions = checking
       ? verifierPrompt
       : [
           ...operatingRules,
+          ...(includeAxRules ? [axInstructions] : []),
           coordRule,
           ...(inputConstraints ? ['Input constraints: ' + JSON.stringify(inputConstraints)] : []),
           'Goal:\n' + context.goal,
@@ -321,7 +340,7 @@ export function visualPlanner({ config, slot, send }) {
         useFastStream && onEarlyStep
           ? (rawStep) => {
               try {
-                onEarlyStep(normalize(rawStep, controls, usePixels ? size : undefined))
+                onEarlyStep(normalize(rawStep, controls, usePixels ? size : undefined, axContext))
               } catch {}
             }
           : undefined,
@@ -336,7 +355,7 @@ export function visualPlanner({ config, slot, send }) {
       decode(text) {
         if (!checking) {
           return {
-            ...decodePlan(text, controls, usePixels ? size : undefined),
+            ...decodePlan(text, controls, usePixels ? size : undefined, axContext),
             userText: JSON.stringify(payloadContext),
           }
         }

@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { InvalidPlan, summarizeTurn, visualPlanner } from './plan.mjs'
 import { boxAround, buildRoiComparison, changed, createWatch, encode, sample } from './view.mjs'
 import { execute } from './input.mjs'
+import { createCdpAxCollector } from './ax-cdp.mjs'
 import { selectModel } from '../../desktop/config.mjs'
 import {
   isDeepSeekVisionModel,
@@ -10,7 +11,8 @@ import {
   isKimiVisionModel,
   usesNormalizedChatCoords,
 } from '../../desktop/chat-vision.mjs'
-import { toPoint } from '../../src/actions.mjs'
+import { createAxContext, toPoint } from '../../src/actions.mjs'
+import { diffAxObservations, readbackAxAction, waitForAxWakeup } from '../../src/ax-state.mjs'
 import { createTurnHistory } from '../../src/turn-history.mjs'
 import { createLoopGuard } from '../../src/loop-policy.mjs'
 
@@ -93,6 +95,7 @@ export async function runVisualTask({
   }
   const capture = () => sample(page, check)
   const watch = createWatch()
+  const axCollector = controls ? null : createCdpAxCollector(page)
   const started = performance.now()
   const now = () => Math.round(performance.now() - started)
 
@@ -109,6 +112,11 @@ export async function runVisualTask({
     lastWatchRegion,
     prevFrame,
     wake,
+    wakeAxObservation,
+    lastAxObservation,
+    lastDispatchedAction,
+    axPromptActive = false,
+    waitWakeup,
     lastDecisionMs,
     lastInputFrame,
     failedDone
@@ -133,9 +141,32 @@ export async function runVisualTask({
       wake = undefined
       check()
 
+      let axObservation = wakeAxObservation
+      wakeAxObservation = undefined
+      if (axObservation === undefined && axCollector) {
+        axObservation = await axCollector.snapshot()
+        check()
+      }
+      const axDelta = axObservation ? diffAxObservations(lastAxObservation, axObservation) : null
+      const axContext = axObservation ? createAxContext(axObservation) : null
+      if (axContext && axDelta?.mode !== 'sparse' && axContext.promptControls()?.length) {
+        axPromptActive = true
+      }
+      const axReadback =
+        axObservation && lastAxObservation && lastDispatchedAction
+          ? readbackAxAction(lastAxObservation, axObservation, lastDispatchedAction)
+          : null
+      lastDispatchedAction = null
+      if (axObservation) lastAxObservation = axObservation
+
       const id = ++plans
       loopGuard.pruneForbidden(id)
-      const lastProgressed = lastInputFrame ? actionProgressed(lastInputFrame, frame, loopGuard.lastBatch) : true
+      const lastProgressed =
+        axReadback?.status === 'changed' || axReadback?.status === 'disappeared'
+          ? true
+          : lastInputFrame
+            ? actionProgressed(lastInputFrame, frame, loopGuard.lastBatch)
+            : true
       const globalChange = prevFrame ? changed(prevFrame, frame) : 1
 
       const { image, size } = await encode(frame)
@@ -192,6 +223,11 @@ export async function runVisualTask({
           reference: roiRef,
           referenceLabel: roiLabel,
           controls,
+          axContext,
+          axDelta,
+          axReadback,
+          waitWakeup,
+          axPromptActive,
           signal,
           temperature,
           onEarlyStep:
@@ -230,6 +266,7 @@ export async function runVisualTask({
       log('proposal', { id, ...(result.check ? { check: result.check } : {}), actions: steps })
       if (result.memory) memory = result.memory
       feedback = undefined
+      waitWakeup = undefined
 
       if (first.name === 'done') {
         if (controls) return end('done', first.text)
@@ -292,13 +329,49 @@ export async function runVisualTask({
         watchReferenceFrame = frame
         lastWatchRegion = first.region
         const t = now()
-        const outcome = await watch(
-          frame,
-          first,
-          capture,
-          signal,
-          isFastFlash ? { padMargin: 42, heartbeatSchedule: [6000, 10000, 16000, 24000] } : undefined,
-        )
+        const watchOpts = isFastFlash ? { padMargin: 42, heartbeatSchedule: [6000, 10000, 16000, 24000] } : undefined
+        let outcome
+        if (axCollector && lastAxObservation) {
+          const race = new AbortController()
+          const onAbort = () => race.abort(signal.reason)
+          signal.addEventListener('abort', onAbort, { once: true })
+          try {
+            const visualP = watch(frame, first, capture, race.signal, watchOpts).then(
+              (res) => ({ kind: 'visual', res }),
+              (err) => ({ kind: 'error', err }),
+            )
+            const axP = waitForAxWakeup({
+              ms: first.timeoutMs ?? first.ms ?? 15000,
+              baseline: lastAxObservation,
+              snapshot: () => axCollector.snapshot(),
+              signal: race.signal,
+              pollMs: 250,
+            }).then(
+              (res) => (res?.woke ? { kind: 'ax', res } : new Promise(() => {})),
+              () => new Promise(() => {}),
+            )
+            const winner = await Promise.race([visualP, axP])
+            race.abort()
+            if (winner.kind === 'error') throw winner.err
+            if (winner.kind === 'ax') {
+              const fresh = await capture()
+              wakeAxObservation = winner.res.observation ?? null
+              waitWakeup = {
+                reason: winner.res.reason,
+                elapsedMs: winner.res.elapsedMs,
+                ...(winner.res.delta ? { delta: winner.res.delta } : {}),
+              }
+              outcome = { frame: fresh, reason: winner.res.reason }
+            } else {
+              outcome = winner.res
+            }
+          } finally {
+            signal.removeEventListener('abort', onAbort)
+            race.abort()
+          }
+        } else {
+          outcome = await watch(frame, first, capture, signal, watchOpts)
+        }
         wake = outcome.frame
         if (failedDone) failedDone.region = first.region
         const elapsed = now() - t
@@ -357,6 +430,7 @@ export async function runVisualTask({
       })
       recordDialogue(result)
       if (dispatched.length) {
+        lastDispatchedAction = dispatched.at(-1)
         const summary = summarizeTurn(
           id,
           dispatched,
@@ -388,5 +462,6 @@ export async function runVisualTask({
     page.off('framenavigated', onNavigation)
     page.off('popup', abort)
     page.off('dialog', dismiss)
+    await axCollector?.close()
   }
 }
