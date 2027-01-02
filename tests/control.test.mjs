@@ -1461,7 +1461,7 @@ test('3F-2: cross-module HTTP E2E from configureExecution -> observeDesktopFrame
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     httpRequests.push({ url: req.url, body })
     const userText =
-      body.input?.[0]?.content?.[0]?.text ??
+      body.input?.at(-1)?.content?.[0]?.text ??
       body.messages?.at(-1)?.content?.[0]?.text ??
       '{}'
     const parsed = JSON.parse(userText)

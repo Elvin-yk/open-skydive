@@ -248,11 +248,12 @@ export function visualPlanner({ config, slot, send }) {
   const provider = selectModel(config, slot)
   const usePixels = slot === 'chat' && !usesNormalizedChatCoords(provider.model)
   const isGemini = slot === 'gemini'
+  const isGlm = slot === 'chat' && isGlmVisionModel(provider.model)
   const isFastFlash =
     slot === 'chat' &&
     (isDeepSeekVisionModel(provider.model) ||
       isKimiVisionModel(provider.model) ||
-      isGlmVisionModel(provider.model) ||
+      isGlm ||
       isDoubaoVisionModel(provider.model))
   const isClaude = slot === 'chat' && isClaudeVisionModel(provider.model)
 
@@ -348,8 +349,13 @@ export function visualPlanner({ config, slot, send }) {
       reference,
       referenceLabel,
       temperature: checking ? 0 : temperature,
-      // Global fixed reasoning per model family: Gemini MINIMAL, fast Flash models thinking disabled / none, Claude adaptive default, other Chat models 'low'.
-      reasoningEffort: !isGemini && !isFastFlash && !isClaude ? 'low' : undefined,
+      // Explicit transport options per model family (no implicit caller detection in desktop/*-vision.mjs).
+      thinkingMinimal: isGemini,
+      disableThinking: isFastFlash && !isGlm,
+      reasoningEffort: isGlm ? 'none' : !isGemini && !isFastFlash && !isClaude ? 'low' : undefined,
+      responseFormat: { type: 'json_object' },
+      cacheSystemPrompt: isClaude,
+      buffered: true,
       maxTokens: isGemini ? 2048 : checking ? 900 : 1500,
       imageDetail: 'high',
       decode(text) {

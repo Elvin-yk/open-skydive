@@ -76,7 +76,7 @@ export async function planGemini(provider, task, image, signal, send = fetch, fo
   if (!key) throw Error('未配置 Gemini API 密钥')
   const model = normalizeGeminiModel(provider.model === undefined ? DEFAULT_GEMINI_MODEL : provider.model, key)
   const { mimeType, data: imgData } = splitImage(image)
-  const effortThinking = geminiThinkingConfig(model, { minimal: Boolean(format) })
+  const effortThinking = geminiThinkingConfig(model, { minimal: format?.thinkingMinimal === true })
   const historyTurns = format?.turns ?? (!task?.reviewing ? task?.dialogueTurns : undefined)
   const userText = format ? JSON.stringify(format.context) : requestText(task)
   const body = {
@@ -132,7 +132,11 @@ export async function planGemini(provider, task, image, signal, send = fetch, fo
         redirect: 'error',
         signal: combined,
       })
-    ;({ res, data, axContext } = await requestPlan(task, combined, request, { protocol: 'gemini', expiresAt, buffered: Boolean(format) }))
+    ;({ res, data, axContext } = await requestPlan(task, combined, request, {
+      protocol: 'gemini',
+      expiresAt,
+      buffered: format?.buffered ?? Boolean(format?.decode),
+    }))
   } catch (e) {
     signal?.throwIfAborted()
     if (e?.message === '无障碍观测已失效') throw e

@@ -271,28 +271,26 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   const canvasRequest = bounds ? { ...JSON.parse(userText), drawingArea: bounds } : null
   const detail = format?.imageDetail ? { detail: format.imageDetail } : {}
   const rawTemp = format?.temperature ?? 0
+  const wantDisableThinking =
+    format?.disableThinking ?? ((task.reviewing && disableThinking) || (!format && (kimi || doubao)))
+  const wantReasoningEffort =
+    format?.reasoningEffort ?? (!wantDisableThinking && glm ? 'none' : !wantDisableThinking && deepseek ? 'low' : undefined)
+  const wantResponseFormat =
+    format?.responseFormat ?? (wantDisableThinking || glm || deepseek ? { type: 'json_object' } : undefined)
+  const wantCacheSystem = claude && (format?.cacheSystemPrompt === true || Boolean(historyTurns?.length))
   const baseBody = {
     model,
     // Kimi K2.5/K3/K3.2 strictly rejects arbitrary temperatures (e.g. 0 -> HTTP 400); omit temperature so gateway uses valid model default (0.6 when thinking disabled).
     ...(kimi ? (rawTemp > 0 ? { temperature: 0.6 } : {}) : { temperature: rawTemp }),
     max_tokens: format?.maxTokens ?? (task.reviewing ? 200 : 1400),
-    ...(((format || task.reviewing) && disableThinking) || (!format && (kimi || doubao))
-      ? { thinking: { type: 'disabled' }, response_format: { type: 'json_object' } }
-      : glm
-        ? { reasoning_effort: 'none', response_format: { type: 'json_object' } }
-        : deepseek
-          ? { reasoning_effort: 'low', response_format: { type: 'json_object' } }
-          : format
-            ? {
-                ...(!claude && format.reasoningEffort ? { reasoning_effort: format.reasoningEffort } : {}),
-                response_format: { type: 'json_object' },
-              }
-            : {}),
+    ...(wantDisableThinking ? { thinking: { type: 'disabled' } } : {}),
+    ...(!wantDisableThinking && !claude && wantReasoningEffort ? { reasoning_effort: wantReasoningEffort } : {}),
+    ...(wantResponseFormat ? { response_format: wantResponseFormat } : {}),
     messages: [
       {
         role: 'system',
         content:
-          claude && (format || historyTurns?.length)
+          wantCacheSystem
             ? [
                 {
                   type: 'text',
@@ -336,11 +334,9 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     ],
   }
   const optionalParamsList = [
-    ...(disableThinking || glm
+    ...(wantDisableThinking || wantReasoningEffort || wantResponseFormat
       ? ['thinking', 'reasoning_effort', 'response_format', 'temperature']
-      : format
-        ? ['reasoning_effort', 'response_format', 'temperature']
-        : []),
+      : []),
   ]
   const optionalParams = optionalParamsList.length ? [...new Set(optionalParamsList)] : undefined
   let retriedCanvas = false
@@ -482,7 +478,7 @@ export async function planChatVision(provider, task, image, signal, send = fetch
     if (!contentFallback.trim()) throw Error('模型没有完成响应')
     return format.decode(contentFallback)
   }
-  let buffered = Boolean(format)
+  let buffered = format?.buffered ?? Boolean(format?.decode)
   let retriedLength = false
   for (;;) {
     let res, data, axContext

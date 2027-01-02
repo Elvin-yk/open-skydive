@@ -98,6 +98,15 @@ export function requestText(task) {
     axReadback: task.axReadback,
     waitWakeup: task.waitWakeup,
   })
+  const historyPayload = hasDialogueTurns
+    ? {
+        ...(task.compactedMilestones?.length ? { compactedMilestones: task.compactedMilestones } : {}),
+        ...(Array.isArray(task.history) && task.history.length ? { lastCompletedAction: task.history.at(-1) } : {}),
+      }
+    : buildCompactedHistoryPayload(task.history, {
+        milestones: task.compactedMilestones,
+        stepOffset: task.historyStepOffset,
+      })
   const hints = termHints(task.goal)
   return JSON.stringify({
     format: task.controls
@@ -117,10 +126,7 @@ export function requestText(task) {
     currentRequest: task.goal,
     ...(hints.length && { termHints: hints }),
     ...(task.validationFeedback && { validationFeedback: task.validationFeedback }),
-    ...buildCompactedHistoryPayload(task.history, {
-      milestones: task.compactedMilestones,
-      stepOffset: task.historyStepOffset,
-    }),
+    ...historyPayload,
     step: task.rounds,
   })
 }
@@ -142,6 +148,8 @@ export function responseEstimate(config, body) {
 export async function infer(config, task, image, signal, send = fetch) {
   if (!config.token) throw Error('未配置视觉模型密钥')
   const reasoning = config.effort ? { effort: config.effort } : null
+  const historyTurns = !task?.reviewing ? task?.dialogueTurns : undefined
+  const userText = requestText(task)
   const body = {
     model: config.model,
     ...(reasoning ? { reasoning } : {}),
@@ -149,10 +157,23 @@ export async function infer(config, task, image, signal, send = fetch) {
     instructions: withScreenshotCoordinates(plannerInstructions(task), task.screenshotSize),
     text: { format: { type: 'json_object' } },
     input: [
+      ...(historyTurns ?? []).flatMap((turn) => [
+        {
+          role: 'user',
+          content: [
+            { type: 'input_text', text: turn.userText },
+            ...(turn.image ? [{ type: 'input_image', image_url: turn.image, detail: 'high' }] : []),
+          ],
+        },
+        {
+          role: 'assistant',
+          content: [{ type: 'output_text', text: turn.assistantText }],
+        },
+      ]),
       {
         role: 'user',
         content: [
-          { type: 'input_text', text: requestText(task) },
+          { type: 'input_text', text: userText },
           { type: 'input_image', image_url: image, detail: 'high' },
         ],
       },
@@ -188,5 +209,9 @@ export async function infer(config, task, image, signal, send = fetch) {
     .flatMap((o) => o.content)
     .findLast((c) => c?.type === 'output_text' && c.text?.trim())?.text
   if (!result || data.status !== 'completed') throw Error('模型没有完成响应')
-  return parseResult(result, task.controls, axContext)
+  const parsed = parseResult(result, task.controls, axContext)
+  if (!task?.reviewing && typeof task?.recordDialogueTurn === 'function') {
+    task.recordDialogueTurn({ userText, assistantText: result, image })
+  }
+  return parsed
 }

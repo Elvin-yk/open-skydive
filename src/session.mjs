@@ -597,7 +597,11 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
     recordDialogueTurn(entry) {
       signal.throwIfAborted()
       if (!task.turnHistory) task.turnHistory = createTurnHistory()
-      task.turnHistory.record(entry)
+      task.turnHistory.record(
+        entry && typeof entry.assistantText === 'string'
+          ? { ...entry, assistantText: scrubAxText(entry.assistantText, task) }
+          : entry,
+      )
     },
     get dialogueTurns() {
       return task.turnHistory?.turns()

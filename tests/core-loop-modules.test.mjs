@@ -10,6 +10,7 @@ import {
 } from '../src/loop-policy.mjs'
 import { planGemini } from '../desktop/gemini-vision.mjs'
 import { planChatVision } from '../desktop/chat-vision.mjs'
+import { infer, requestText } from '../desktop/vision.mjs'
 
 const TINY_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
@@ -181,4 +182,82 @@ test('loop-policy blocks immediate no-op repeats and A<->B two-cycles, slices ev
     assembleAxPromptContext({ uiControls: [{ id: 'c1' }], axDelta: { mode: 'sparse', count: 0 } }),
     {},
   )
+})
+
+test('Responses infer() preserves multi-turn dialogueTurns, requestText trims completedActions when dialogueTurns active, and transport honors explicit options', async () => {
+  const history = createTurnHistory({ pinInitialImage: true })
+  const task = {
+    goal: 'Submit form',
+    config: { desktop: true, guide: false, speed: 'normal' },
+    history: [
+      { name: 'click', x: 100, y: 100 },
+      { name: 'type', text: 'hello' },
+    ],
+    compactedMilestones: ['step 1 done'],
+    memory: ['prev task'],
+    rounds: 1,
+    get dialogueTurns() {
+      return history.turns()
+    },
+    recordDialogueTurn(entry) {
+      history.record(entry)
+    },
+  }
+
+  // Turn 1 (no dialogueTurns yet): full completedActions preserved
+  const req1 = JSON.parse(requestText(task))
+  assert.equal(req1.completedActions.length, 2)
+  assert.deepEqual(req1.recentTasks, ['prev task'])
+
+  const bodies = []
+  const fakeResponsesSend = async (_url, init) => {
+    bodies.push(JSON.parse(init.body))
+    return new Response(
+      JSON.stringify({
+        status: 'completed',
+        output: [{ type: 'message', content: [{ type: 'output_text', text: '{"actions":[{"name":"click","x":200,"y":200}]}' }] }],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    )
+  }
+
+  const cfg = { token: 'sk-test', model: 'gpt-6.1-terra', responses: 'https://api.openai.com/v1/responses' }
+  await infer(cfg, task, TINY_PNG, new AbortController().signal, fakeResponsesSend)
+  task.rounds = 2
+  task.history.push({ name: 'click', x: 200, y: 200 })
+  await infer(cfg, task, TINY_PNG, new AbortController().signal, fakeResponsesSend)
+
+  assert.equal(bodies[0].input.length, 1)
+  assert.equal(bodies[1].input.length, 3)
+  assert.equal(bodies[1].input[0].role, 'user')
+  assert.equal(bodies[1].input[0].content.some((p) => p.type === 'input_image'), true)
+  assert.equal(bodies[1].input[1].role, 'assistant')
+  assert.equal(bodies[1].input[1].content[0].type, 'output_text')
+
+  // Turn 2 user payload trims redundant completedActions while preserving milestones and lastCompletedAction
+  const req2 = JSON.parse(bodies[1].input[2].content[0].text)
+  assert.equal(req2.completedActions, undefined)
+  assert.equal(req2.recentTasks, undefined)
+  assert.deepEqual(req2.compactedMilestones, ['step 1 done'])
+  assert.deepEqual(req2.lastCompletedAction, { name: 'click', x: 200, y: 200 })
+
+  // Explicit transport option: planGemini without thinkingMinimal keeps LOW even when format is supplied
+  let gemBody
+  await planGemini(
+    { geminiKey: 'test-key', model: 'gemini-helium' },
+    { config: { speed: 'normal' } },
+    TINY_PNG,
+    new AbortController().signal,
+    async (_url, init) => {
+      gemBody = JSON.parse(init.body)
+      return new Response(
+        JSON.stringify({
+          candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"ok":true}' }] } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    },
+    { instructions: 'sys', context: { a: 1 }, buffered: true, decode: (t) => JSON.parse(t) },
+  )
+  assert.equal(gemBody.generationConfig.thinkingConfig.thinkingLevel, 'LOW')
 })
