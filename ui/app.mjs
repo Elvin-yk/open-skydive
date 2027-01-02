@@ -450,6 +450,9 @@ function renderSlashWorkflowList() {
     row.append(runBtn, delBtn)
     listEl.append(row)
   })
+  if (document.activeElement === field) {
+    listEl.children[wfSlashIndex].scrollIntoView({ block: 'nearest', container: 'nearest' })
+  }
   syncDockLayout()
 }
 
