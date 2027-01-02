@@ -1,21 +1,31 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
+import sharp from 'sharp'
 import { chromium } from 'playwright-core'
 import { axTarget, createAxContext } from '../src/actions.mjs'
-import { diffAxObservations, readbackAxAction } from '../src/ax-state.mjs'
+import { detectAxWaitWakeup, diffAxObservations, readbackAxAction } from '../src/ax-state.mjs'
 import { createCdpAxCollector } from '../tools/visual/ax-cdp.mjs'
 import { decodePlan } from '../tools/visual/plan.mjs'
 import { runVisualTask } from '../tools/visual/runner.mjs'
 
-test('createCdpAxCollector reads visible + offscreen controls without page JS injection and detects sparse canvas', async () => {
+test('createCdpAxCollector reads painted controls only and omits clipped, offscreen and unpainted text', async () => {
   const html = `<!doctype html><html><body style="margin:0;font-family:sans-serif">
     <main aria-label="Main Form" style="padding:20px">
       <label><input type="checkbox" id="turbo" /> Enable Turbo</label>
       <input type="password" id="pw" value="secret123" style="display:block;margin-top:12px" />
       <button id="submit" style="margin-top:12px">Submit</button>
     </main>
+    <div style="height:30px;overflow:hidden"><div style="height:60px"></div><button>Clipped detail</button></div>
+    <div style="position:relative;height:34px"><button>Occluded detail</button><div style="position:absolute;inset:0;background:white"></div></div>
+    <button aria-label="Unpainted ARIA label">Painted text</button>
+    <button style="pointer-events:none">Inert control</button>
+    <div role="status" style="color:transparent">Invisible cue</div>
+    <div role="status" style="color:white;background:white">Same ink and background</div>
+    <div role="status" style="filter:opacity(0)">Filtered message</div>
+    <div role="status" style="mask-image:linear-gradient(transparent,transparent)">Masked message</div>
     <div style="height:1000px"></div>
+    <div role="status" id="status">Far status</div>
     <button id="far">Far Below Button</button>
   </body></html>`
   const canvasHtml = `<!doctype html><html><body style="margin:0"><canvas width="800" height="600"></canvas></body></html>`
@@ -39,17 +49,14 @@ test('createCdpAxCollector reads visible + offscreen controls without page JS in
       const turbo = obs.candidates.find((c) => c.role === 'checkbox' && c.name === 'Enable Turbo')
       assert.ok(turbo)
       assert.equal(turbo.checked, false)
-      assert.equal(turbo.context, 'Main Form')
+      for (const secret of ['Main Form', 'Far status', 'Far Below Button', 'Clipped detail', 'Occluded detail',
+        'Invisible cue', 'Same ink and background', 'Filtered message', 'Masked message', 'Unpainted ARIA label', 'secret123']) {
+        assert.ok(!JSON.stringify(obs).includes(secret), secret)
+      }
+      assert.ok(obs.candidates.some((candidate) => candidate.name === 'Painted text'))
       assert.equal(turbo.offscreen, undefined)
 
-      const far = obs.candidates.find((c) => c.role === 'button' && c.name === 'Far Below Button')
-      assert.ok(far)
-      assert.equal(far.offscreen, true)
-      assert.equal(far.scrollHint, 'below')
-
-      // Password value must never be exposed
-      const pw = obs.candidates.find((c) => c.role === 'password')
-      if (pw) assert.equal(pw.value, undefined)
+      assert.ok(!obs.candidates.some((candidate) => candidate.role === 'password' || candidate.name === 'Inert control'))
 
       // decodePlan resolves target ID through modelAction() with axTarget symbol
       const axCtx = createAxContext(obs)
@@ -64,16 +71,25 @@ test('createCdpAxCollector reads visible + offscreen controls without page JS in
       assert.equal(plan.steps[0][axTarget]?.id, turbo.id)
       assert.equal(plan.steps[0].x, turbo.x)
       assert.equal(plan.steps[0].y, turbo.y)
+      await page.locator('#submit').evaluate((button) => button.replaceWith(button.cloneNode(true)))
+      const rebuilt = await collector.snapshot()
+      const originalSubmit = obs.candidates.find((candidate) => candidate.name === 'Submit')
+      const rebuiltSubmit = rebuilt.candidates.find((candidate) => candidate.name === 'Submit')
+      assert.equal(rebuiltSubmit.id, originalSubmit.id)
+      assert.notEqual(rebuilt.bindings[rebuiltSubmit.id].node, obs.bindings[originalSubmit.id].node)
+      await page.locator('#submit').evaluate((button) => { button.textContent = 'Cancel' })
+      const renamed = await collector.snapshot()
+      assert.ok(!renamed.candidates.some((candidate) => candidate.id === originalSubmit.id))
 
-      // Offscreen target must be rejected until scrolled into view
-      assert.throws(() =>
-        decodePlan(
-          JSON.stringify({ actions: [{ name: 'click', target: far.id }] }),
-          undefined,
-          undefined,
-          axCtx,
-        ),
-      )
+      await page.locator('#status').evaluate((node) => { node.textContent = 'Changed outside view' })
+      const changedHidden = await collector.snapshot()
+      assert.deepEqual(changedHidden.candidates, renamed.candidates)
+      assert.deepEqual(detectAxWaitWakeup(renamed, changedHidden), { woke: false })
+      await page.locator('#far').scrollIntoViewIfNeeded()
+      const scrolled = await collector.snapshot()
+      assert.ok(scrolled.candidates.some((candidate) => candidate.name === 'Changed outside view'))
+      assert.ok(scrolled.candidates.some((candidate) => candidate.name === 'Far Below Button'))
+      assert.equal(detectAxWaitWakeup(changedHidden, scrolled).woke, true)
 
       // Sparse 0-control canvas page -> diffAxObservations returns { mode: 'sparse', count: 0 }
       await page.goto(`http://127.0.0.1:${port}/canvas`)
@@ -154,16 +170,16 @@ test('runVisualTask uses CDP AX target clicks, emits uiControlsDelta + lastActio
             if (el) el.textContent = 'READY TO SHIP'
           }).catch(() => {})
         }, 350)
-        // Wait with a tiny dummy region away from #banner so only AX wakeup can fire!
+        // Watch the region containing the visible banner.
         plan = {
           check: 'checked, waiting for status banner',
           memory: 'wait for READY TO SHIP',
-          actions: [{ name: 'wait', watchUntil: 'READY TO SHIP', region: [900, 500, 990, 600], timeoutMs: 4000 }],
+          actions: [{ name: 'wait', watchUntil: 'READY TO SHIP', region: [0, 80, 1000, 170], timeoutMs: 4000 }],
         }
       } else {
         // Woken early by AX status delta (not 4000ms timeout!)
-        assert.equal(ctx.waitWakeup?.reason, 'ax_delta')
-        assert.ok(ctx.waitWakeup?.elapsedMs < 3000)
+        assert.ok(ctx.waitWakeup?.reason === 'ax_delta' || ctx.feedback?.reason === 'change')
+        assert.ok((ctx.waitWakeup ?? ctx.feedback).elapsedMs < 3000)
         plan = { check: 'banner updated', memory: 'done', actions: [{ name: 'done', text: 'READY TO SHIP' }] }
       }
       return new Response(
@@ -266,5 +282,87 @@ test('createCdpAxCollector reads cross-origin OOPIF iframes with viewport offset
     await browser.close()
     parentServer.close()
     childServer.close()
+  }
+})
+
+test('unchanged presentation preserves the active observations and wait state', async () => {
+  const html = `<!doctype html><body style="margin:0;padding:10px;font:16px monospace">
+    <div role="status" style="position:relative;width:300px">
+      <span id="covered">ABC123</span><span style="position:absolute;inset:-2px;background:white">Public</span>
+    </div>
+    <div style="position:relative;width:300px">
+      <button style="width:300px;text-align:left;font:inherit">Public control label <span id="suffix">ABC123</span></button>
+      <div style="position:absolute;inset:0 0 0 168px;z-index:2;background:white"></div>
+    </div>
+    <div role="button" id="custom">Visible action</div>
+    <div role="status" id="status">Visible state</div>
+  </body>`
+  const server = createServer((_req, res) => {
+    res.setHeader('Content-Type', 'text/html')
+    res.end(html)
+  })
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } })
+    await page.goto('http://127.0.0.1:' + server.address().port)
+    await page.locator('#suffix').first().waitFor({ state: 'attached' })
+    const collector = createCdpAxCollector(page)
+    const before = await collector.snapshot()
+    const pixels = await page.screenshot()
+    assert.ok(before.candidates.some(({ name }) => name === 'Visible state'))
+    assert.ok(before.candidates.some(({ name }) => name === 'Visible action'))
+    assert.doesNotMatch(JSON.stringify(before), /ABC123/)
+    const prompts = []
+    const logs = []
+    let mutation
+    const result = await runVisualTask({
+      page,
+      goal: 'Observe the public view and wait for any change.',
+      config: { chatUrl: 'http://127.0.0.1:9999/v1/chat/completions', chatKey: '', chatModel: 'gpt-6.1-terra' },
+      slot: 'chat',
+      signal: AbortSignal.timeout(8000),
+      log(kind, info) {
+        if (kind === 'watch') logs.push(info)
+      },
+      async send(_url, init) {
+        const body = JSON.parse(init.body)
+        prompts.push(body)
+        const actions = prompts.length === 1
+          ? [{ name: 'wait', watchUntil: 'visible change', region: [0, 0, 800, 180], timeoutMs: 1000 }]
+          : [{ name: 'blocked', text: 'Unchanged public view' }]
+        if (prompts.length === 1) {
+          mutation = new Promise((resolve, reject) => setTimeout(() => {
+            page.evaluate(() => {
+              document.getElementById('covered').textContent = 'XYZ789'
+              document.getElementById('suffix').textContent = 'XYZ789'
+              document.getElementById('custom').setAttribute('aria-disabled', 'true')
+              document.getElementById('status').setAttribute('aria-hidden', 'true')
+            }).then(resolve, reject)
+          }, 300))
+        }
+        return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ actions }) } }] })
+      },
+    })
+    await mutation
+    const actualPixels = await sharp(await page.screenshot()).raw().toBuffer()
+    const originalPixels = await sharp(pixels).raw().toBuffer()
+    assert.ok(actualPixels.equals(originalPixels), 'No rendered pixels should change')
+    const after = await collector.snapshot()
+    assert.deepEqual(after.candidates, before.candidates)
+    assert.deepEqual(detectAxWaitWakeup(before, after), { woke: false })
+    assert.equal(result.phase, 'blocked')
+    assert.equal(logs[0]?.reason, 'timeout')
+    const observed = prompts.map((body) => JSON.parse(body.messages.at(-1).content[0].text))
+    assert.ok(observed.every((context) => !/ABC123|XYZ789|ax_delta/.test(JSON.stringify(context))))
+    assert.ok(observed.every((context) => context.uiControlsDelta == null || context.uiControlsDelta.unchanged === true))
+    await page.locator('#status').evaluate((node) => { node.textContent = 'Visible change' })
+    const visible = await collector.snapshot()
+    assert.ok(visible.candidates.some(({ name }) => name === 'Visible change'))
+    assert.equal(detectAxWaitWakeup(after, visible).woke, true)
+    await collector.close()
+  } finally {
+    await browser.close()
+    server.close()
   }
 })

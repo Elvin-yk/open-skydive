@@ -1085,5 +1085,5 @@ export async function planCli(provider, task, image, signal, options = {}) {
   if (view.axContext && !view.axContext.active) throw new StalePlan('ax')
   const cleaned = cleanJsonText(raw)
   if (!cleaned) throw codedError('invalid')
-  return parseResult(cleaned, task.controls, view.axContext, undefined, { requireAxObservationId: true })
+  return parseResult(cleaned, null, view.axContext, undefined, { requireAxObservationId: true })
 }

@@ -611,24 +611,24 @@ test('offline deterministic Bengali and Hindi commands work locally while cancel
   assert.deepEqual(shortcut('अगला पेज'), { name: 'key', key: 'pagedown' })
   assert.deepEqual(shortcut('अनडू'), { name: 'key', key: 'primary+z' })
 
-  assert.deepEqual(planLocal('নিচে স্ক্রোল করুন।', null, { voice: true }), [
+  assert.deepEqual(planLocal('নিচে স্ক্রোল করুন।', { voice: true }), [
     { name: 'scroll', dy: 380 },
     { name: 'done', text: '已完成' },
   ])
-  assert.deepEqual(planLocal('कृपया नीचे स्क्रॉल करें।', null, { voice: true }), [
+  assert.deepEqual(planLocal('कृपया नीचे स्क्रॉल करें।', { voice: true }), [
     { name: 'scroll', dy: 380 },
     { name: 'done', text: '已完成' },
   ])
 
   for (const stopPhrase of ['থামুন', 'বাতিল করুন', 'रुकें', 'रद्द करें']) {
     assert.equal(withdrawn(stopPhrase), true)
-    assert.throws(() => planLocal(stopPhrase, null, { voice: true }), /撤回/)
+    assert.throws(() => planLocal(stopPhrase, { voice: true }), /撤回/)
   }
 
   // Open-ended natural-language Bengali/Hindi commands are NOT guessed offline;
   // they require an explicitly authorized vision model.
-  assert.throws(() => planLocal('ব্রাউজার খুলুন এবং খবর দেখান', null, { voice: true }), /视觉模型/)
-  assert.throws(() => planLocal('ब्राउज़र खोलें और समाचार दिखाएं', null, { voice: true }), /视觉模型/)
+  assert.throws(() => planLocal('ব্রাউজার খুলুন এবং খবর দেখান', { voice: true }), /视觉模型/)
+  assert.throws(() => planLocal('ब्राउज़र खोलें और समाचार दिखाएं', { voice: true }), /视觉模型/)
 
   // Regression #7: Devanagari multi-codepoint sequences after NFC normalization.
   for (const form of ['NFC', 'NFD']) {
@@ -638,7 +638,7 @@ test('offline deterministic Bengali and Hindi commands work locally while cancel
     assert.deepEqual(shortcut('सब चुनें'.normalize(form)), { name: 'key', key: 'primary+a' })
     assert.equal(withdrawn('मत करें'.normalize(form)), true)
     assert.equal(withdrawn('मत करो'.normalize(form)), true)
-    assert.throws(() => planLocal('मत करें'.normalize(form), null, { voice: true }), /撤回/)
+    assert.throws(() => planLocal('मत करें'.normalize(form), { voice: true }), /撤回/)
   }
 })
 

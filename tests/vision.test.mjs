@@ -79,7 +79,7 @@ test('default model and plain or four-digit DeepSeek Flash IDs route primary slo
   }
 })
 
-test('Responses primary projects only safe uiControls, keeps private fields local, and omits AX on canvas/reviewer/empty', async () => {
+test('Responses primary projects only safe uiControls, keeps private fields local, and omits AX for reviewers and empty observations', async () => {
   const ALLOW_ONCE = 'ALLOW_ONCE_LABEL_111'
   const PRIVATE_OBS = 'PRIVATE_OBS_901'
   const PRIVATE_WIN = 'pid:42:win:PRIVATE_WIN_902'
@@ -150,10 +150,9 @@ test('Responses primary projects only safe uiControls, keeps private fields loca
     )
   }
 
-  // Canvas controls, reviewer mode, and empty-candidate observations omit uiControls and AX prompt.
+  // Reviewer mode and empty-candidate observations omit uiControls and the AX prompt.
   const emptyCtx = createAxContext({ ...obs, candidates: [], bindings: {} })
   for (const variant of [
-    { ...task, controls: { dusk: { x: 100, y: 100 } }, axContext },
     { ...task, reviewing: true, axContext },
     { ...task, axContext: emptyCtx },
     { ...task },

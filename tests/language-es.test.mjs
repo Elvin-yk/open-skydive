@@ -197,43 +197,6 @@ test('Spanish voice intents, safety filters, local shortcuts, and repairs work a
   assert.equal(pendingRepair('perdón', 1000, 0), true)
 })
 
-test('mar selects the sea theme only as a separate word', () => {
-  const anchors = { sea: { x: 100, y: 120 }, forest: { x: 800, y: 120 } }
-  for (const text of ['Mark the forest theme', 'Marca el tema bosque', 'Marcá el tema bosque']) {
-    const [action] = planLocal(text, anchors)
-    assert.equal(action.name, 'mark', text)
-    assert.equal(action.x, anchors.forest.x, text)
-  }
-  assert.equal(planLocal('Cambia a mar', anchors)[0].x, anchors.sea.x)
-})
-
-test('Spanish demo runs all three steps (theme, title, and Favorite ring) via planLocal', async () => {
-  const es = await loadLanguage('es-419')
-  const anchors = {
-    dusk: { x: 120, y: 120 },
-    forest: { x: 160, y: 120 },
-    title: { x: 300, y: 200 },
-    star: { x: 420, y: 120 },
-  }
-  const sunsetPrompt = [es.t('把配色换成日落'), es.t('把标题改成 Golden Hour'), es.t('圈出收藏按钮')].join(' y luego ')
-  const sunsetActions = planLocal(sunsetPrompt, anchors)
-  assert.deepEqual(
-    sunsetActions.map((a) => (a.name === 'type' ? `${a.name}:${a.text}` : a.name)),
-    ['click', 'click', 'key', 'type:Golden Hour', 'mark', 'done'],
-  )
-  assert.equal(sunsetActions[0].x, anchors.dusk.x)
-  assert.equal(sunsetActions[4].x, anchors.star.x)
-
-  const forestPrompt = [es.t('把配色换成森林'), es.t('把标题改成 Pine Trails'), es.t('圈出收藏按钮')].join(' y luego ')
-  const forestActions = planLocal(forestPrompt, anchors)
-  assert.deepEqual(
-    forestActions.map((a) => (a.name === 'type' ? `${a.name}:${a.text}` : a.name)),
-    ['click', 'click', 'key', 'type:Pine Trails', 'mark', 'done'],
-  )
-  assert.equal(forestActions[0].x, anchors.forest.x)
-  assert.equal(forestActions[4].x, anchors.star.x)
-})
-
 test('ordinary uses of "para" do not cancel commands while standalone stops still do', () => {
   for (const innocent of [
     'Busca un vuelo para mañana',

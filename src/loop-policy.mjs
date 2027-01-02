@@ -1,6 +1,8 @@
 // Pure JS, zero Electron / zero Playwright loop policy shared by
 // desktop planning (src/session.mjs, desktop/vision.mjs) and visual runner (tools/visual/runner.mjs, plan.mjs).
 
+import { isUndoAction } from './turn-history.mjs'
+
 const POINTER_ACTIONS = new Set(['click', 'doubleClick', 'rightClick', 'move', 'drag', 'scroll'])
 
 export function actionsMatchForLoop(a, b, { clickRadius = 12, scrollRadius = 15 } = {}) {
@@ -17,6 +19,10 @@ export function actionsMatchForLoop(a, b, { clickRadius = 12, scrollRadius = 15 
   return false
 }
 
+export function actionMadeProgress({ readback, visualChanged = false } = {}) {
+  return visualChanged || readback?.status === 'changed' || readback?.status === 'disappeared'
+}
+
 export function createLoopGuard({
   spotRadius = 14,
   clickRadius = 12,
@@ -27,13 +33,15 @@ export function createLoopGuard({
   let forbiddenSpots = []
   let repeatStreak = 0
   let lastBatch = []
+  let scene = 0
+  let lastBatchScene = 0
   const recentSnapshots = []
 
   const forbidSpot = (action, turnId, ttl = 2) => {
     if (action?.name !== 'click') return
-    const existing = forbiddenSpots.find((p) => Math.hypot(action.x - p.x, action.y - p.y) < spotRadius)
+    const existing = forbiddenSpots.find((p) => p.scene === scene && Math.hypot(action.x - p.x, action.y - p.y) < spotRadius)
     if (existing) existing.untilTurn = Math.max(existing.untilTurn, turnId + ttl)
-    else forbiddenSpots.push({ name: 'click', x: action.x, y: action.y, untilTurn: turnId + ttl })
+    else forbiddenSpots.push({ name: 'click', x: action.x, y: action.y, untilTurn: turnId + ttl, scene })
   }
 
   return {
@@ -48,6 +56,12 @@ export function createLoopGuard({
     },
     setLastBatch(batch) {
       lastBatch = Array.isArray(batch) ? batch : []
+      lastBatchScene = scene
+    },
+    observeWait(progressed) {
+      if (!progressed) return
+      scene++
+      repeatStreak = 0
     },
     evaluate({ turnId, steps, lastProgressed = true, frameChangedFromTwoAgo = null, controls = false }) {
       const first = steps?.[0]
@@ -58,7 +72,7 @@ export function createLoopGuard({
       const prev = lastBatch.at(-1)
       const hitsForbidden =
         first.name === 'click' &&
-        forbiddenSpots.some((p) => Math.hypot(first.x - p.x, first.y - p.y) < spotRadius)
+        forbiddenSpots.some((p) => p.scene === scene && Math.hypot(first.x - p.x, first.y - p.y) < spotRadius)
 
       const s1 = recentSnapshots.at(-3)
       const s2 = recentSnapshots.at(-2)
@@ -74,6 +88,9 @@ export function createLoopGuard({
           s1 &&
           s2 &&
           s3 &&
+          s1.scene === scene &&
+          s2.scene === scene &&
+          s3.scene === scene &&
           s1.batchLen === 1 &&
           s2.batchLen === 1 &&
           s3.batchLen === 1 &&
@@ -88,20 +105,17 @@ export function createLoopGuard({
       const isImmediateNoOp = Boolean(
         prev &&
           !lastProgressed &&
+          (lastBatchScene === scene || first.name === 'type') &&
           (actionsMatchForLoop(first, prev, { clickRadius }) ||
             (lastBatch.length === steps.length &&
               steps.every((a, i) => actionsMatchForLoop(a, lastBatch[i], { clickRadius })))),
       )
 
       if (hitsForbidden || isTwoCycle || isImmediateNoOp) {
-        if (++repeatStreak >= maxRepeatStreak) {
-          repeatStreak = 0
-          forbiddenSpots = []
-          return { blocked: false, isTwoCycle, forbiddenSpots: [] }
-        }
+        repeatStreak = Math.min(repeatStreak + 1, maxRepeatStreak)
         forbidSpot(first, turnId, 2)
         if (isTwoCycle && prev) forbidSpot(prev, turnId, 2)
-        const cleanForbidden = forbiddenSpots.slice(-4).map(({ name, x, y }) => ({ name, x, y }))
+        const cleanForbidden = forbiddenSpots.filter((p) => p.scene === scene).slice(-4).map(({ name, x, y }) => ({ name, x, y }))
         return {
           blocked: true,
           isTwoCycle,
@@ -115,14 +129,14 @@ export function createLoopGuard({
       return { blocked: false, isTwoCycle: false, forbiddenSpots: [] }
     },
     recordSnapshot({ frame, first, batchLen, turnId }) {
-      recentSnapshots.push({ frame, first, batchLen, turn: turnId })
+      recentSnapshots.push({ frame, first, batchLen, turn: turnId, scene })
       if (recentSnapshots.length > maxSnapshots) recentSnapshots.shift()
     },
   }
 }
 
 export function sliceEvalBatch(normalized, { controls = false, maxLiveSteps = 10, maxStableSteps = 6, isAxClick } = {}) {
-  const boundaryIdx = normalized.findIndex((a) => a.name === 'wait' || a.name === 'done')
+  const boundaryIdx = normalized.findIndex((a) => a.name === 'wait' || a.name === 'done' || isUndoAction(a))
   const steps =
     boundaryIdx === 0 ? [normalized[0]] : boundaryIdx > 0 ? normalized.slice(0, boundaryIdx) : normalized.slice()
 

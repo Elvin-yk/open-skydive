@@ -15,7 +15,7 @@ import {
   resolveCodexCandidates as resolveBootstrapCandidates,
 } from './codex-bootstrap.mjs'
 import { StalePlan } from '../src/planning-turn.mjs'
-import { isolatedPlannerView, plannerInstructions, requestText, withScreenshotCoordinates } from './vision.mjs'
+import { actionViewImages, isolatedPlannerView, plannerInstructions, requestText, withScreenshotCoordinates } from './vision.mjs'
 
 const execFileAsync = promisify(execFileCb)
 
@@ -910,10 +910,11 @@ function selectTargetModel(modelsData, requestedModel, effort) {
 
 async function runIsolatedTurn(
   server,
-  { model, effort = 'low', baseInstructions, promptText, image, outputSchema, signal, timeoutMs = 45000, handoff, beforeSend },
+  { model, effort = 'low', baseInstructions, promptText, image, referenceImages = [], outputSchema, signal, timeoutMs = 45000, handoff, beforeSend },
 ) {
   signal?.throwIfAborted()
   const imageUrl = validateImageDataUrl(image)
+  const earlier = referenceImages.map(validateImageDataUrl)
   const timeout = AbortSignal.timeout(timeoutMs)
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
 
@@ -1057,6 +1058,7 @@ async function runIsolatedTurn(
             ...(model ? { model } : {}),
             input: [
               { type: 'text', text: promptText },
+              ...earlier.map((url) => ({ type: 'image', url, detail: 'high' })),
               { type: 'image', url: imageUrl, detail: 'high' },
             ],
           },
@@ -1200,6 +1202,7 @@ export function createCodexRuntime({
             if (view.axContext && !view.axContext.active) throw new StalePlan('ax')
           },
           image,
+          referenceImages: actionViewImages(view, image),
           outputSchema: ACTION_OUTPUT_SCHEMA,
           signal,
         })
@@ -1223,7 +1226,8 @@ export function createCodexRuntime({
     if (myGen !== generation) throw codedError('cancelled')
     if (!text || !text.trim()) throw codedError('invalid')
     if (view.axContext && !view.axContext.active) throw new StalePlan('ax')
-    return parseResult(normalizeStructuredActions(text), task.controls, view.axContext, undefined, { requireAxObservationId: true })
+    task.recordSharedFrame?.(image)
+    return parseResult(normalizeStructuredActions(text), null, view.axContext, undefined, { requireAxObservationId: true })
   }
 
   return { plan, close }

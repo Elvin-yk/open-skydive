@@ -21,8 +21,9 @@ import {
   toPoint,
   visibleOnly,
 } from './actions.mjs'
-import { sliceDesktopBatch } from './loop-policy.mjs'
-import { createTurnHistory } from './turn-history.mjs'
+import { axPromptObservation, diffAxPromptObservations } from './ax-state.mjs'
+import { actionMadeProgress, sliceDesktopBatch } from './loop-policy.mjs'
+import { createActionEvidence, createTurnHistory } from './turn-history.mjs'
 import {
   assessSafetyFloor,
   evaluateApproval,
@@ -569,6 +570,7 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
     ...(task.unresolvedInput && { unresolvedInput: task.unresolvedInput }),
     inputAt: task.inputAt,
     priorEvidence: task.priorEvidence,
+    lastInputAction: task.lastInputAction,
     ...(task.validationFeedback && { validationFeedback: task.validationFeedback }),
     recordEvidence(value) {
       signal.throwIfAborted()
@@ -581,9 +583,9 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
       const ctx = createAxContext(observation)
       task.axContext = ctx
       task.lastAxObservation = observation
-      if (ctx.promptControls({ allowReadOnly: config.guide === true })?.length) {
-        task.axPromptActive = true
-      }
+      const promptObservation = axPromptObservation(ctx, { allowReadOnly: config.guide === true })
+      task.axDelta = task.turnHistory?.hasAxBase() ? diffAxPromptObservations(task.lastAxPrompt, promptObservation) : null
+      if (promptObservation) task.axPromptActive = true
       if (!task.axLabels) task.axLabels = new Set()
       for (const label of ctx.exposedLabels()) task.axLabels.add(label)
       if (turn) turn.axContext = ctx
@@ -593,13 +595,32 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
       signal.throwIfAborted()
       task.axReadback = readback ?? null
     },
-    recordAxDelta(delta) {
+    recordSharedFrame(image) {
       signal.throwIfAborted()
-      task.axDelta = delta ?? null
+      if (!config.desktop || config.guide || config.dryRun || !image) return
+      task.sharedFrame = { frame: rounds, image }
+      task.actionEvidence?.observed(task.sharedFrame, {
+        progressed: actionMadeProgress({
+          readback: task.axReadback,
+          visualChanged: task.priorEvidence && task.evidence && host.hasVisibleProgress
+            ? host.hasVisibleProgress(task.priorEvidence, task.evidence, task.lastInputAction)
+            : false,
+        }),
+      })
+    },
+    get actionViews() {
+      const evidence = task.actionEvidence
+      if (!evidence) return []
+      return [evidence.copiedView(), ...evidence.intermediateViews().slice(-2)].filter(Boolean).sort((a, b) => a.frame - b.frame)
     },
     recordDialogueTurn(entry) {
       signal.throwIfAborted()
+      planTask.recordSharedFrame(entry?.image)
       if (!task.turnHistory) task.turnHistory = createTurnHistory()
+      const { uiControls, uiControlsDelta } = JSON.parse(entry.userText)
+      task.lastAxPrompt = uiControls || uiControlsDelta
+        ? axPromptObservation(task.axContext, { allowReadOnly: config.guide === true })
+        : null
       task.turnHistory.record(
         entry && typeof entry.assistantText === 'string'
           ? { ...entry, assistantText: scrubAxText(entry.assistantText, task) }
@@ -769,22 +790,7 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
   return next
 }
 
-function findCanvasTargetAt(a, anchors) {
-  if (!anchors || a.x == null || a.y == null) return ''
-  let best = ''
-  let bestDist = 45
-  for (const [key, pos] of Object.entries(anchors)) {
-    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y)) continue
-    const d = Math.hypot(a.x - pos.x, a.y - pos.y)
-    if (d <= bestDist) {
-      bestDist = d
-      best = key
-    }
-  }
-  return best
-}
-
-function buildRecordedStep(a, approvalContext, cfg, host) {
+function buildRecordedStep(a, approvalContext, cfg) {
   const target =
     approvalContext.axBinding?.name ||
     approvalContext.axCandidate?.name ||
@@ -822,15 +828,13 @@ function buildRecordedStep(a, approvalContext, cfg, host) {
           isSensitiveLabel(a.messageReview.recipient))),
   )
   if (sensitive) return { name: a.name, sensitiveFocused: true }
-  const canvasTarget = !cfg.desktop ? findCanvasTargetAt(a, host.anchors?.()) : ''
   const positionedScroll = cfg.desktop && a.name === 'scroll' && a.x != null
   const recordedTarget = positionedScroll ? approvalContext.observedLabel || approvalContext.ocrTarget : target
   return {
     name: a.name,
-    ...(recordedTarget ? { target: recordedTarget } : canvasTarget ? { target: canvasTarget } : {}),
+    ...(recordedTarget ? { target: recordedTarget } : {}),
     ...(!positionedScroll && role ? { role } : {}),
     ...(!positionedScroll && context ? { context } : {}),
-    ...(canvasTarget ? { canvasTarget } : {}),
     ...(a.expectedEffect ? { expectedEffect: a.expectedEffect } : {}),
     ...(a.x != null && a.y != null ? { relativePos: { x: a.x, y: a.y } } : {}),
     ...(a.x2 != null && a.y2 != null ? { relativeEnd: { x: a.x2, y: a.y2 } } : {}),
@@ -2107,10 +2111,12 @@ export class Session {
         task.history.length > 0 &&
         a.name !== 'done'
       ) {
-        const visibleChanged =
-          task.priorEvidence && task.evidence && this.host.hasVisibleProgress
-            ? this.host.hasVisibleProgress(task.priorEvidence, task.evidence, task.history.at(-1))
-            : task.before != null && task.frame !== task.before
+        const visibleChanged = actionMadeProgress({
+          readback: task.axReadback,
+          visualChanged: task.priorEvidence && task.evidence && this.host.hasVisibleProgress
+            ? this.host.hasVisibleProgress(task.priorEvidence, task.evidence, task.lastInputAction)
+            : task.before != null && task.frame !== task.before,
+        })
         const stallVerdict = task.progress.evaluateProposal([a, ...task.pending.slice(1)], {
           focus: task.focus,
           frameHash: task.frame,
@@ -2176,7 +2182,7 @@ export class Session {
           name: wf.name,
           index: wf.index,
           total: wf.steps.length,
-          target: step.target || step.canvasTarget || step.name,
+          target: step.target || step.name,
         },
       })
       signal.throwIfAborted()
@@ -2291,7 +2297,7 @@ export class Session {
     signal.throwIfAborted()
     if (!task.local) task.activity.route = cfg.mode
     if (!task.local) task.turn = new PlanningTurn(signal, this.host.timing)
-    if (task.local) return quick ?? planLocal(task.goal, this.host.anchors?.(), { voice: task.voice })
+    if (task.local) return quick ?? planLocal(task.goal, { voice: task.voice })
     return modelPlan(this.host, task, cfg, this.memory, task.turn.signal, {
       focus,
       inputHeld: () => this.voiceHold?.task === task,
@@ -2305,10 +2311,12 @@ export class Session {
     task.pending = next
     if (!task.pending.length) throw Error('没有可执行的动作')
     if (!task.local && !task.workflow && task.progress && cfg.desktop && task.frame != null) {
-      const visibleChanged =
-        task.priorEvidence && task.evidence && this.host.hasVisibleProgress
-          ? this.host.hasVisibleProgress(task.priorEvidence, task.evidence, task.history.at(-1))
-          : task.before != null && task.frame !== task.before
+      const visibleChanged = actionMadeProgress({
+        readback: task.axReadback,
+        visualChanged: task.priorEvidence && task.evidence && this.host.hasVisibleProgress
+          ? this.host.hasVisibleProgress(task.priorEvidence, task.evidence, task.lastInputAction)
+          : task.before != null && task.frame !== task.before,
+      })
       const obsVerdict = task.progress.recordObservation({
         round: task.rounds,
         focus: task.focus,
@@ -2377,7 +2385,7 @@ export class Session {
       const appName = focusNow != null ? focusName(this.host, focusNow) : ''
       this.lastCompletedTask = {
         desktop: Boolean(cfg.desktop),
-        scope: cfg.desktop ? 'desktop' : 'canvas',
+        scope: cfg.desktop ? 'desktop' : 'any',
         appHint: appName || '',
         steps: task.recordedSteps.slice(),
       }
@@ -2987,6 +2995,12 @@ export class Session {
       this.host.invalidateControlNumbers?.('scroll')
     }
     if (!task.local && task.inputInFlight) {
+      task.lastInputAction = a
+      if (task.sharedFrame) {
+        task.actionEvidence ??= createActionEvidence()
+        task.actionEvidence.dispatched(a, task.sharedFrame)
+      }
+      task.waitWakeup = null
       task.priorEvidence = task.evidence
       task.before = task.frame
       task.unchangedConsecutive = task.unchangedTurn ? (task.unchangedConsecutive ?? 0) + 1 : 0
@@ -3050,7 +3064,7 @@ export class Session {
         if (task.recordingApp === undefined) task.recordingApp = app || null
         else if (task.recordingApp !== app) task.recordingApp = null
       }
-      task.recordedSteps.push(buildRecordedStep(a, approvalContext, cfg, this.host))
+      task.recordedSteps.push(buildRecordedStep(a, approvalContext, cfg))
     }
     task.inputInFlight = null
     task.inputProgress = null

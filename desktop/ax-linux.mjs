@@ -1,3 +1,4 @@
+import { createAxIds } from '../src/ax-state.mjs'
 import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { projectWindowBounds } from '../src/viewport.mjs'
@@ -652,7 +653,7 @@ function validateParents(
 
 function selectCandidates(
   discovered,
-  { maxNodes, maxPromptChars, pid, winInfo, stats },
+  { maxNodes, maxPromptChars, pid, winInfo, stats, idFor },
 ) {
   const nameCounts = new Map()
   const sigCounts = new Map()
@@ -693,7 +694,9 @@ function selectCandidates(
       break
     }
     const d = eligible[i]
-    const id = 'c' + (candidates.length + 1)
+    const id = d.uniqueNativeId
+      ? idFor(d.role, d.uniqueNativeId)
+      : idFor(d.role, normKey(d.name), normKey(d.context))
     const candidate = {
       id,
       role: d.role,
@@ -737,6 +740,7 @@ export function createLinuxAxReader(
   now = () => performance.now(),
 ) {
   let closed = false
+  const idsForSnapshot = createAxIds()
 
   function makeBudget(startedAt, budgetMs) {
     const deadline = startedAt + budgetMs
@@ -1110,6 +1114,7 @@ export function createLinuxAxReader(
             pid: targetPid,
             winInfo,
             stats,
+            idFor: idsForSnapshot(winInfo.windowId),
           })
       if (sensitiveBoundaryUnknown) stats.exported = 0
       return finish({
@@ -1120,6 +1125,7 @@ export function createLinuxAxReader(
           capturedAt: startedAt,
           scope: {
             area: { ...area },
+            windowRect: { ...winInfo.windowRect },
             panels: panelRects.map((p) => ({ ...p })),
             display: request.display ? { ...request.display } : null,
           },

@@ -268,33 +268,18 @@ test('local commands work in English and Chinese', () => {
   })
   assert.deepEqual(planLocal('圈出 500,500 白色 标题')[0].color, 'white')
   assert.deepEqual(planLocal('圈出 500,500 黑色 标题')[0].color, 'black')
-  const anchors = {
-    forest: { x: 240, y: 880, width: 60, height: 32 },
-    title: { x: 300, y: 350 },
-  }
-  assert.deepEqual(planLocal('把配色换成松林', anchors)[0], {
-    name: 'click',
-    x: 240,
-    y: 880,
-  })
-  assert.deepEqual(
-    planLocal('把标题改成 12,34', anchors).map((a) => a.name),
-    ['click', 'key', 'type', 'done'],
-  )
-  assert.equal(planLocal('把标题改成 12,34', anchors)[2].text, '12,34')
-  assert.throws(() => planLocal('未知动作 绿色 200,450', anchors))
+  assert.throws(() => planLocal('未知动作 绿色 200,450'))
   assert.throws(() => planLocal('press', {}))
 })
 test('colored arrows keep both endpoints, quoted titles and the whole-command guard', () => {
-  const anchors = { forest: { x: 200, y: 800 }, title: { x: 300, y: 200 } }
   for (const [text, color] of [
     ['用绿色画箭头 从10，20到30，40', 'green'],
     ['draw a white arrow from 10,20 to 30,40', 'white'],
     ['black arrow 10,20 30,40', 'black'],
   ]) {
-    assert.deepEqual(planLocal(text, anchors)[0], { name: 'arrow', x: 10, y: 20, x2: 30, y2: 40, color })
+    assert.deepEqual(planLocal(text)[0], { name: 'arrow', x: 10, y: 20, x2: 30, y2: 40, color })
   }
-  assert.equal(planLocal('把标题改成“箭头 10,20 30,40”', anchors)[2].text, '箭头 10,20 30,40')
+  assert.equal(planLocal('输入“箭头 10,20 30,40”')[0].text, '箭头 10,20 30,40')
   assert.equal(planLocal('mark 500,500 Whiteboard')[0].color, 'blue')
   assert.equal(planLocal('圈出 500,500 空白处')[0].color, 'blue')
   for (const text of [
@@ -306,7 +291,7 @@ test('colored arrows keep both endpoints, quoted titles and the whole-command gu
     'draw red arrow 10,20 1010,40',
   ]) {
     assert.throws(() => planLocal(text))
-    assert.throws(() => planLocal(text, anchors))
+    assert.throws(() => planLocal(text))
   }
 })
 
@@ -576,45 +561,8 @@ test('withdrawal cancels older reviews and never treats quoted literals as comma
   }
 })
 
-test('a misheard Mandarin theme correction selects only the replacement on the practice canvas', async () => {
-  const anchors = { dusk: { x: 10, y: 20 }, forest: { x: 40, y: 50 }, sea: { x: 70, y: 80 }, title: { x: 90, y: 95 } }
-  const { session, actions } = harness({ anchors: () => anchors }, { mode: 'local', desktop: false })
-  const phrase = '把配色改成日落， 部队改成森林'
-  await session.submit(phrase, { voice: true })
-  assert.deepEqual(actions, [{ name: 'click', ...anchors.forest }])
-  const plan = (s) => planLocal(s, anchors, { voice: true })
-  assert.deepEqual(plan('把主题换成森林，部队，改为海蓝。')[0], { name: 'click', ...anchors.sea })
-  assert.deepEqual(plan('把颜色改成日落不对改成森林')[0], { name: 'click', ...anchors.forest })
-  for (const tail of ['', '改成', '改成未知', '改成森林或海蓝', '改成森林，算了取消', '改成森林，别改了']) {
-    assert.throws(() => plan('把配色改成日落，部队' + tail))
-  }
-  assert.throws(() => planLocal(phrase, null, { voice: true }))
-  assert.deepEqual(plan('输入“' + phrase + '”')[0], { name: 'type', text: phrase })
-  assert.equal(plan('把标题改成部队')[2].text, '部队')
-})
-
-test('a spoken Forest correction split into two words clicks only the practice swatch', async () => {
-  const anchors = { dusk: { x: 10, y: 20 }, forest: { x: 40, y: 50 }, title: { x: 90, y: 95 } }
-  const { session, actions } = harness({ anchors: () => anchors }, { mode: 'local', desktop: false })
-  const edit = amendSpeech('Click Sunset, actually click for rest.')
-  assert.equal(edit.revised, true)
-  await session.submit(edit.text, { voice: true })
-  assert.deepEqual(actions, [{ name: 'click', ...anchors.forest }])
-  const plan = text => planLocal(text, anchors, { voice: true })
-  assert.deepEqual(plan('Click For Rest.')[0], { name: 'click', ...anchors.forest })
-  assert.throws(() => planLocal('click for rest', anchors))
-  assert.deepEqual(planLocal('click for rest', null, { voice: true })[0], {
-    name: 'locate', gesture: 'click', label: 'for rest',
-  })
-  for (const text of ['click for rest later', 'click for rest, cancel', 'click for rest if ready', 'click for rest?'])
-    assert.throws(() => plan(text), text)
-  assert.equal(plan('Type click for rest')[0].text, 'click for rest')
-  assert.equal(plan('Change title to for rest')[2].text, 'for rest')
-})
-
-test('a spoken withdrawal leaves the practice swatch alone and preserves literal text', async () => {
-  const anchors = { dusk: { x: 10, y: 20 }, title: { x: 40, y: 50 } }
-  const { session, actions } = harness({ anchors: () => anchors }, { mode: 'local', desktop: false })
+test('a spoken withdrawal dispatches no input and preserves literal text', async () => {
+  const { session, actions } = harness({}, { mode: 'local', desktop: false })
   for (const phrase of [
     '把配色改成日落，别改了',
     '把配色换成日落不换了',
@@ -624,24 +572,18 @@ test('a spoken withdrawal leaves the practice swatch alone and preserves literal
     assert.deepEqual(actions, [], phrase)
     assert.equal(session.state.phase, 'idle')
   }
-  await session.submit('把配色改成日落', { voice: true })
-  assert.deepEqual(actions, [{ name: 'click', ...anchors.dusk }])
   for (const [prompt, literal] of [
     ['输入别改了', '别改了'],
     ['输入今天很好，别改了', '今天很好，别改了'],
     ['输入把时间改成明天不改了', '把时间改成明天不改了'],
     ['输入“把配色改成日落，别改了”', '把配色改成日落，别改了'],
-    ['把标题改成别改了', '别改了'],
   ]) {
-    const plan = planLocal(prompt, anchors, { voice: true })
+    const plan = planLocal(prompt, { voice: true })
     assert.deepEqual(plan.find((a) => a.name === 'type'), { name: 'type', text: literal }, prompt)
   }
 })
 
-test('offline grammar keeps practice suggestions and complete multi-step commands', () => {
-  const anchors = { forest: { x: 10, y: 20 }, title: { x: 40, y: 50 } }
-  assert.deepEqual(planLocal('把配色换成松林', anchors)[0], { name: 'click', ...anchors.forest })
-  assert.equal(planLocal('换成松林，然后把标题改成 远山', anchors)[3].text, '远山')
+test('offline grammar executes complete multi-step commands', () => {
   assert.deepEqual(planLocal('move 10,20; wait 200; drag 10,20 to 30,40').slice(0, -1), [
     { name: 'move', x: 10, y: 20 },
     { name: 'wait', ms: 200 },

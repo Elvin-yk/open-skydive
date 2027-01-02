@@ -328,33 +328,6 @@ test('compatible chat accepts SSE, plain JSON or one explicit unsupported-parame
   }
 })
 
-test('canvas control IDs bind the same local point in the preview and the validated full interaction', async () => {
-  const seen = []
-  const field = { name: 'click', target: 'title', x: 1, y: 2 }
-  const edit = [
-    { name: 'key', key: 'primary+a' },
-    { name: 'type', text: '松林 } ] “笔记”' },
-  ]
-  const trace = { controls: { title: click }, onStreamAction: (candidate) => seen.push(candidate) }
-  const source = live()
-  const pending = run(() => source.response, trace)
-  const full = JSON.stringify({ actions: [field, ...edit] })
-  const at = full.indexOf('},{') + 2
-  source.push(
-    'data: {"choices":\r\ndata: ' + JSON.stringify([{ delta: { content: full.slice(0, at) } }]) + '}\r\n\r\n',
-  )
-  await new Promise((resolve) => setImmediate(resolve))
-  assert.deepEqual(seen, [click])
-  assert.equal(source.cancelled(), false)
-  source.push((event(full.slice(at), 'stop') + done).replaceAll('\r\n', '\r'))
-  assert.deepEqual(await pending, [click, ...edit])
-  assert.deepEqual(seen, [click, ...edit])
-  const unknown = JSON.stringify({ actions: [{ ...field, target: 'constructor' }] })
-  for (const response of [sse(event(unknown, 'stop') + done), json(unknown)])
-    await assert.rejects(run(() => response, trace))
-  assert.deepEqual(seen, [click, ...edit])
-})
-
 const packet = (event) => 'data: ' + JSON.stringify(event) + '\n\n'
 const textDelta = { type: 'response.output_text.delta', delta: body }
 const textBlock = { type: 'content_block_delta', delta: { type: 'text_delta', text: body } }

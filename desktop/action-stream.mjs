@@ -636,7 +636,7 @@ export async function requestPlan(
         return { res }
       }
       const data = stream
-        ? await readCompletion(res, signal, notify, { protocol, resolveTag, controls: task.controls, ax: axContext, mapCanvas })
+        ? await readCompletion(res, signal, notify, { protocol, resolveTag, ax: axContext, mapCanvas })
         : await res.json()
       signal.throwIfAborted()
       finish(data?.usage ?? geminiUsage(data?.usageMetadata))

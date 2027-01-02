@@ -96,17 +96,17 @@ try {
   const workflow = async (op, data) => checkedWorkflowResult(op, await ipc(op, data))
   const saved = await workflow('workflowSave', {
     version: 1,
-    name: 'Poster title',
-    scope: 'canvas',
+    name: 'Reusable text',
+    scope: 'any',
     params: [{ name: 'title', label: 'Title', defaultValue: '', required: true }],
-    steps: [{ name: 'type', target: 'title', text: '{{title}}' }],
+    steps: [{ name: 'type', text: '{{title}}' }],
   })
   assert.equal((await workflow('workflowList'))[0].id, saved.id)
-  await $('#prompt').fill('/Poster')
+  await $('#prompt').fill('/Reusable')
   assert(await $('#wfPopover').isVisible())
   await $('.wfSlashRunBtn').first().click()
   const parameter = $('#wfParamFields input')
-  await parameter.fill('Green Valley', { timeout: 5000 })
+  await parameter.fill('Sample heading', { timeout: 5000 })
   await $('#wfParamSubmit').click()
   await wait('done', 7000)
   assert.equal((await workflow('workflowDelete', saved.id)).removed, true)

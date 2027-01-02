@@ -11,10 +11,10 @@ const moved = { ...button, x: 550 }
 const command = { label: button.text, gesture: 'click' }
 const controller = new AbortController()
 
-async function modelClick(labels, click, controls) {
+async function modelClick(labels, click) {
   return textPlan(
     { responses: 'https://example.invalid/v1/responses', token: 'test', model: 'test' },
-    { goal: button.text, config: {}, memory: [], history: [], controls },
+    { goal: button.text, config: {}, memory: [], history: [] },
     labels,
     controller.signal,
     async () =>
@@ -36,9 +36,7 @@ test('model OCR clicks bind to a unique observed label and cannot bypass approva
     await assert.rejects(modelClick([button], { name, x: 2, y: 3 }), /未找到/)
     await assert.rejects(modelClick([button, moved], { name, target: 't0' }), /多个/)
   }
-  const [canvas] = await modelClick(null, { name: 'click', target: 'dusk' }, { dusk: button })
-  assert.equal(canvas[ocrTarget], undefined)
-  assert.equal(action({ ...canvas, ocrTarget: 'fake' })[ocrTarget], undefined)
+  assert.equal(action({ name: 'click', x: 400, y: 200, ocrTarget: 'fake' })[ocrTarget], undefined)
 })
 
 test('text planner asks for a fresh proposal after an ambiguous OCR click', async () => {

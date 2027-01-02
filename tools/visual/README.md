@@ -2,8 +2,7 @@
 
 The [Playwright adapter](launcher.mjs) runs the source visual agent in a
 disposable Chrome profile. It reads the official prompt file unchanged,
-derives permitted keys from the supplied game guide, and sends screenshots
-to Gemini. The [planner and verifier](plan.mjs) and [input loop](runner.mjs)
+derives permitted keys from the supplied game guide, and uses GPT-6.1 Terra with `reasoning.effort=none` through the official Responses API usage proxy. The [planner and verifier](plan.mjs) and [input loop](runner.mjs)
 use the same code as the local simulator. The browser run uses Playwright
 for tab capture and input and runs independently of the Electron desktop app.
 
@@ -26,9 +25,9 @@ node tools/visual/launcher.mjs open
 2. Keep only the test tab open and share that tab. The site records video
    and inputs. The agent acts without asking for confirmation. Keep personal
    accounts and unrelated content out of the profile.
-3. In a second terminal, set `GEMINI_API_KEY` in the environment or in the
-   checkout's ignored `.env`. The default `GEMINI_MODEL` is `gemini-helium`.
-   Model calls can incur charges. Keep keys out of the TOML file.
+3. In a second terminal, set `OPENAI_API_KEY` in the launcher's environment.
+   This uses standard API billing. The agent requires the loopback proxy.
+   Keep the key out of the TOML file.
 4. Copy the site's [official launcher command](https://github.com/RealtimeAgents/Realtime-Bench/tree/main/examples/desktop_agents).
    Replace the value of `--agent` with the quoted TOML path printed in the
    first terminal. Go to the first task and run the command. Leave **Start
@@ -37,7 +36,7 @@ node tools/visual/launcher.mjs open
 ## Check the trajectory
 
 The generated TOML enables `trajectory = true`. The launcher's `usage_proxy`
-forwards both planning and verification calls to Gemini. **After each task
+forwards both planning and verification to `https://api.openai.com/v1/responses`. **After each task
 the launcher sends prompts, screenshots and model responses to the
 Realtime-Bench team, even for runs you never submit for review.** Keep
 the command, run links and output directory private.
@@ -49,6 +48,22 @@ The default `desktop-agent-runs/` folder contains each task's `prompt.txt`,
 `output.log`. The site grades the run. Save the results before closing
 Chrome, which removes the temporary profile and TOML.
 
+Verify API access and trajectory upload with one official task before a
+leaderboard run. A local benchmark result does not confirm API access or
+upload on the test site.
+
 For leaderboard review, complete three full runs with the same agent, model
 and commit, starting each next run from the results page. Include the commit
 hash and a link to this adapter when submitting for review.
+
+
+## Local preview regression
+
+`evaluateLocal` in [local-eval.mjs](local-eval.mjs) accepts an existing
+loopback preview server, a directory of upstream task instructions, an
+explicit list of task IDs, and a model transport supplied by the caller.
+It uses the same browser viewport, prompt and runner as the launcher.
+The browser can access only its preview UI resources. The controller reads
+the grade after the fixed time limit and after closing the agent page.
+The output contains local events, frames, per-task request counts and
+independent grades. It is separate from official site trajectories.

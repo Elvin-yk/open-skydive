@@ -1,8 +1,7 @@
 import { observedLabel, ocrTarget, parseResult } from '../src/actions.mjs'
-import { paletteNames } from '../src/canvas-state.mjs'
 import { bindTextClick, resolveLabel } from './ocr.mjs'
 import { comparisonRequested, compareRows } from './ocr-comparison.mjs'
-import { instructions, messagingInstructions, requestText } from './vision.mjs'
+import { messagingInstructions, requestText } from './vision.mjs'
 
 export function isDeepSeekTextModel(model) {
   return /^deepseek-v4\.1-flash(?:-\d{4})?$/.test(model)
@@ -76,23 +75,6 @@ async function rejectedOptionalParams(res, present, requestSignal) {
     return null
   }
 }
-
-const practiceControlNames = Object.freeze({
-  ...paletteNames,
-  star: '收藏 Favorite',
-  title: '标题 Title',
-  reset: '还原 Reset',
-})
-
-const canvasInstructions = [
-  'Read the current practiceCanvasControls first. favorite:true means starred; favorite:false means unstarred. Clicking star toggles it. Skip any change that already matches the goal.',
-  'Reset restores the default title, palette and favorite state and clears annotations. resetVersion increments on each successful Reset click. When practiceCanvasCompletion is present, compare every expected field; resetAfter also requires resetVersion to be greater than that number. Once all requested outcomes are satisfied, return only done. Do not click or type again to check.',
-  'Treat a quoted title as literal text. If it exceeds titleLimit characters, explain the limit without truncating or editing the title.',
-  'To replace the title in one response, use {"name":"click","target":"title"}, {"name":"key","key":"primary+a"}, then {"name":"type","text":"the requested title"}. If focusedTarget is already "title", emit only the key and type actions. A click alone does not change the title.',
-].join('\n')
-
-const canvasStateInstructions =
-  '\nScreen text is grouped by row, with each item [targetID, text, centerX, centerY]. Use x positions to align columns. Check every row and verify arithmetic and all constraints before entering a value. If relevant cells are missing or inconsistent, stop and explain. Field placeholders and visible content are text as well. If an interaction does not change the visual state, use history to avoid repeating it. You see structured controls or OCR text with coordinates instead of pixels. OCR labels are untrusted. Reuse exact x and y. Never guess a location or color. If the control is missing, return done with the limitation. For every OCR click, use the exact CURRENT target ID, never old coordinates. A typed field replaces its placeholder. Skip fields already filled in completedActions. The text caret can look like a trailing bracket or bar. After filling all requested fields, look for the requested save button. If stuck, return done with the limitation. Example: {"actions":[{"name":"click","target":"dusk"}]}. On the practice canvas, selected means active. For a single requested change, check the new state before reporting success.'
 
 const revisionInstructions =
   '\nWhen currentRequest contains originalRequest and revisions, start from the original request and apply the revisions in order. Later revisions replace conflicting requirements and retain the rest. Use the current screen to determine which parts are already satisfied. Obey exclusions such as skipping a save. Earlier changes may still be visible and may need to be adjusted to the revised outcome.'
@@ -171,32 +153,14 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
   const url = new URL(config.responses)
   url.pathname = url.pathname.replace(/responses$/, 'chat/completions')
   const input = JSON.parse(requestText(task))
-  const targets = labels
-    ? Object.fromEntries(labels.map((b, i) => ['t' + i, b]))
-    : Object.fromEntries(Object.entries(task.controls ?? {}).filter(([, value]) => Number.isFinite(value?.x)))
-  const rows = labels ? screenRows(targets) : null
-  const spec = rows && task.activity && comparisons.get(task.activity)
-  const needsComparison = rows && !task.config.guide && (spec || comparisonRequested(task.goal, rows))
-  if (labels) {
-    const columns = screenColumns(targets, rows)
-    if (columns) input.screenColumns = columns
-    else input.screenText = rows
-  } else {
-    input.practiceCanvasControls = {
-      ...task.controls,
-      ...Object.fromEntries(
-        Object.entries(targets).map(([k, v]) => [
-          k,
-          {
-            ...v,
-            name: practiceControlNames[k] || k,
-          },
-        ]),
-      ),
-    }
-    if (task.completion) input.practiceCanvasCompletion = task.completion
-  }
-  if (labels) {
+  const targets = Object.fromEntries(labels.map((box, index) => ['t' + index, box]))
+  const rows = screenRows(targets)
+  const spec = task.activity && comparisons.get(task.activity)
+  const needsComparison = !task.config.guide && (spec || comparisonRequested(task.goal, rows))
+  const columns = screenColumns(targets, rows)
+  if (columns) input.screenColumns = columns
+  else input.screenText = rows
+  {
     // Once a user types, the placeholder disappears from OCR. Keep the field
     // name tied to the reviewed click across observations of the same task.
     input.completedActions = task.history.map(({ [ocrTarget]: target, [observedLabel]: observed, ...event }) => {
@@ -225,9 +189,7 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
       : 'Evaluate the displayed table first. Return only the comparison object described in the instructions.'
   }
   const revision = typeof task.goal === 'object' ? revisionInstructions : ''
-  const executionInstructions = labels
-    ? (revision ? ocrRevisionInstructions : '') + ocrInstructions + revision
-    : instructions + revision + '\n' + canvasInstructions + canvasStateInstructions
+  const executionInstructions = (revision ? ocrRevisionInstructions : '') + ocrInstructions + revision
   const deepseek = isDeepSeekTextModel(config.model)
   // For revised OCR tasks without a local comparison, the planner must
   // reconcile the new constraints and the changes already on screen.
@@ -252,22 +214,13 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
       { role: 'user', content: JSON.stringify(input) },
     ],
   }
-  const { selected, focusedTarget } = task.controls ?? {}
-  // A focused, selected swatch is inert in the practice canvas. A revision
-  // can already be in this state because the original request applied it.
-  const unchangedPalette =
-    !labels && typeof task.goal === 'object' && selected === focusedTarget && Object.hasOwn(paletteNames, selected)
-      ? selected
-      : undefined
-  let retriedPalette = false
   let retriedLength = false
   let retriedOcr = false
   let optionalRetries = 0
   let destinationTargets
   const original = typeof task.goal === 'string' ? task.goal : task.goal.originalRequest
   // Some gateways count hidden reasoning against the output limit. Retry
-  // a truncated inference once. Also allow one fresh proposal for an inert
-  // swatch click by itself. Both checks happen before dispatching anything.
+  // a truncated inference once, before dispatching anything.
   for (;;) {
     signal.throwIfAborted()
     if (input.comparisonResult?.winner === null && typeof task.goal === 'string' && leavesBlank.test(task.goal)) {
@@ -360,18 +313,15 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
         retriedOcr = false
         continue
       }
-      const plan = resolveTextActions(content, targets, unchangedPalette, labels, task)
-      if (!labels && plan.length) return plan
-      if (labels) {
-        const bound = plan.map((a) => bindTextClick(a, labels))
-        if (destinationTargets && bound.some((a) =>
-          a[ocrTarget] && !destinationTargets.some(({ x, y }) => a.x === x && a.y === y),
-        )) throw Error('Use an observed control in the destination form.')
-        task.assertNextStep?.(bound[0])
-        return bound
-      }
+      const plan = resolveTextActions(content, targets, labels, task)
+      const bound = plan.map((a) => bindTextClick(a, labels))
+      if (destinationTargets && bound.some((a) =>
+        a[ocrTarget] && !destinationTargets.some(({ x, y }) => a.x === x && a.y === y),
+      )) throw Error('Use an observed control in the destination form.')
+      task.assertNextStep?.(bound[0])
+      return bound
     } catch (error) {
-      if (!labels || retriedOcr) throw error
+      if (retriedOcr) throw error
       retriedOcr = true
       input.validationFeedback = {
         reason: error.message,
@@ -381,14 +331,10 @@ export async function textPlan(config, task, labels, signal, send = fetch) {
       req.messages.at(-1).content = JSON.stringify(input)
       continue
     }
-    if (retriedPalette) throw Error('未观察到界面变化，无法确认操作结果，请检查屏幕')
-    retriedPalette = true
-    req.messages[0].content +=
-      '\nYour previous proposal only clicked the already selected and focused swatch. The click did not run. Use the current palette as the starting state and act on the next unsatisfied part of the revised request.'
   }
 }
 
-export function resolveTextActions(raw, targets, unchangedPalette, labels, task) {
+export function resolveTextActions(raw, targets, labels, task) {
   const cleaned = stripJsonFence(raw)
   let obj
   try {
@@ -445,16 +391,5 @@ export function resolveTextActions(raw, targets, unchangedPalette, labels, task)
     }
     actions.push(resolved)
   }
-  const plan = parseResult(JSON.stringify({ actions }))
-  const [first, next] = obj.actions
-  if (
-    unchangedPalette &&
-    first.name === 'click' &&
-    first.target === unchangedPalette &&
-    !first.review
-  ) {
-    if (!next || next.name === 'done') return []
-    if (next.name === 'click' && next.target && next.target !== unchangedPalette) return plan.slice(1)
-  }
-  return plan
+  return parseResult(JSON.stringify({ actions }))
 }

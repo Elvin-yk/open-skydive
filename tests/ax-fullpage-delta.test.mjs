@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { createMacAxReader } from '../desktop/ax-macos.mjs'
 import { createWindowsAxReader, WIN_CONTROL_TYPE } from '../desktop/ax-windows.mjs'
 import { diffAxObservations } from '../desktop/ax.mjs'
-import { createAxContext } from '../src/actions.mjs'
+import { axPromptObservation, createAxIds, diffAxPromptObservations } from '../src/ax-state.mjs'
+import { createAxContext, modelAction } from '../src/actions.mjs'
 import { requestText, uiControlsFor } from '../desktop/vision.mjs'
 
 function makeObs({
@@ -35,7 +36,7 @@ function makeObs({
 
 import { makeFakeAxApi } from '../tools/ax-test-helpers.mjs'
 
-test('macOS AX reader enables AXEnhancedUserInterface for browsers, reads offscreen AXWebArea controls, and keeps page titles & passwords redacted', () => {
+test('macOS AX reader enables AXEnhancedUserInterface for browsers, excludes offscreen AXWebArea controls, and keeps page titles & passwords redacted', () => {
   let enhancedCalls = 0
   const nodes = new Map([
     ['app', { AXRole: 'AXApplication' }],
@@ -75,10 +76,10 @@ test('macOS AX reader enables AXEnhancedUserInterface for browsers, reads offscr
   const clippedAbove = list.find((c) => c.name === 'Clipped Top Nav')
   const clippedBelow = list.find((c) => c.name === 'Clipped Footer Action')
   assert.ok(vis && !vis.offscreen)
-  assert.ok(above && above.offscreen === true && above.scrollHint === 'above')
-  assert.ok(below && below.offscreen === true && below.scrollHint === 'below')
-  assert.ok(clippedAbove && clippedAbove.offscreen === true && clippedAbove.scrollHint === 'above')
-  assert.ok(clippedBelow && clippedBelow.offscreen === true && clippedBelow.scrollHint === 'below')
+  assert.equal(above, undefined)
+  assert.equal(below, undefined)
+  assert.equal(clippedAbove, undefined)
+  assert.equal(clippedBelow, undefined)
 
   // AXWebArea title must never leak as context, and password must never appear in candidates
   const raw = JSON.stringify(list)
@@ -86,15 +87,14 @@ test('macOS AX reader enables AXEnhancedUserInterface for browsers, reads offscr
   assert.ok(!raw.includes('Secret Password'))
   assert.equal(res.observation.protectedRects.length, 1)
 
-  // Offscreen controls appear in promptControls() for visibility, but lookup() refuses direct clicks
+  // The execution context contains only controls from the visible region
   const ctx = createAxContext(res.observation)
   assert.ok(ctx.lookup(vis.id))
-  assert.equal(ctx.lookup(below.id), null)
   const prompted = ctx.promptControls()
-  assert.ok(prompted.some((c) => c.name === 'Footer Checkout' && c.offscreen === true && c.scrollHint === 'below'))
+  assert.ok(!prompted.some((c) => c.name === 'Footer Checkout'))
 })
 
-test('Windows UIA reader exports offscreen DOCUMENT controls within window bounds while protecting passwords', () => {
+test('Windows UIA reader excludes offscreen DOCUMENT controls while protecting passwords', () => {
   const nodes = new Map([
     ['win', { controlType: WIN_CONTROL_TYPE.WINDOW, processId: 2222, hwnd: '100', rect: { x: 0, y: 0, width: 1000, height: 700 }, isEnabled: true, isOffscreen: false, children: ['doc'] }],
     ['doc', { controlType: WIN_CONTROL_TYPE.DOCUMENT, processId: 2222, name: 'Confidential Page', rect: { x: 0, y: 80, width: 1000, height: 620 }, isEnabled: true, isOffscreen: false, children: ['b1', 'b2', 'pwd'] }],
@@ -131,7 +131,7 @@ test('Windows UIA reader exports offscreen DOCUMENT controls within window bound
   assert.equal(res.ok, true)
   const list = res.observation.candidates
   assert.ok(list.some((c) => c.name === 'Save' && !c.offscreen))
-  assert.ok(list.some((c) => c.name === 'Bottom Confirm' && c.offscreen === true && c.scrollHint === 'below'))
+  assert.ok(!list.some((c) => c.name === 'Bottom Confirm'))
   assert.ok(!JSON.stringify(list).includes('Confidential Page'))
   assert.ok(!JSON.stringify(list).includes('Pin'))
   assert.equal(res.observation.protectedRects.length, 1)
@@ -195,4 +195,48 @@ test('diffAxObservations emits compact uiControlsDelta, detects sparse canvas fa
   assert.equal(deltaPayload.uiControls, undefined)
 
   assert.equal(uiControlsFor({ config: { desktop: true, guide: false }, axContext: axCtx, axDelta: sparse }), null)
+})
+
+test('prompt AX deltas only expose current bindings after the same budget and scope checks', () => {
+  const candidates = Array.from({ length: 37 }, (_, i) => ({
+    id: 'c' + (i + 1), role: 'button', name: `Control ${i + 1} ${'x'.repeat(68)}`, x: 100, y: (i + 1) * 24,
+  }))
+  const prior = createAxContext(makeObs({ observationId: 'first', candidates: candidates.slice(0, 36) }))
+  const next = createAxContext(makeObs({ observationId: 'second', candidates }))
+  const exposed = axPromptObservation(next)
+  assert.ok(exposed.candidates.length < 36)
+  assert.equal(diffAxObservations(makeObs({ candidates: candidates.slice(0, 36) }), makeObs({ candidates })).added[0].id, 'c37')
+  assert.deepEqual(diffAxPromptObservations(axPromptObservation(prior), exposed), {
+    unchanged: true, totalCount: exposed.candidates.length,
+  })
+  assert.throws(() => modelAction({ name: 'click', target: 'c37' }, null, next), /未知或已失效/)
+
+  const earlier = axPromptObservation(prior)
+  prior.invalidate()
+  const shifted = createAxContext(makeObs({ observationId: 'third', candidates: candidates.slice(1) }))
+  const latest = axPromptObservation(shifted)
+  const incremental = diffAxPromptObservations(earlier, latest)
+  assert.deepEqual(incremental.removed, ['c1'])
+  assert.equal(incremental.added.length, 1)
+  const chosen = incremental.added[0].id
+  const click = modelAction({ name: 'click', target: chosen, observationId: 'third' }, null, shifted)
+  assert.equal(click.y, shifted.lookup(chosen).candidate.y)
+  assert.throws(() => modelAction({ name: 'click', target: chosen, observationId: 'second' }, null, shifted), /观测标识/)
+})
+
+test('AX IDs survive insertions and reorder, and a removed control never aliases a new control', () => {
+  const nextSnapshot = createAxIds()
+  const first = nextSnapshot('window')
+  const one = first('native', 1)
+  const two = first('native', 2)
+  const second = nextSnapshot('window')
+  assert.equal(second('native', 2), two)
+  const three = second('native', 3)
+  assert.equal(second('native', 1), one)
+  assert.notEqual(three, one)
+  const third = nextSnapshot('window')
+  assert.equal(third('native', 2), two)
+  const fourth = nextSnapshot('window')
+  assert.notEqual(fourth('native', 1), one)
+  assert.notEqual(nextSnapshot('new window')('native', 2), two)
 })

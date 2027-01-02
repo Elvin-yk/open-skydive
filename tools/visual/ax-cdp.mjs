@@ -1,6 +1,7 @@
-// Thin CDP Accessibility Tree adapter for Playwright pages (tools/visual/*).
-// Zero JS injected into the target page; emits the exact Observation shape
-// consumed by src/actions.mjs (createAxContext) and src/ax-state.mjs.
+// Project rendered controls into the shared AX observation format. CDP layout
+// and hit tests operate without injecting JavaScript into the target page.
+
+import { createAxIds } from '../../src/ax-state.mjs'
 
 const INTERACTIVE_ROLES = new Set([
   'button',
@@ -24,25 +25,6 @@ const INTERACTIVE_ROLES = new Set([
   'alert',
 ])
 
-const CONTEXT_ROLES = new Set([
-  'dialog',
-  'alertdialog',
-  'region',
-  'navigation',
-  'main',
-  'form',
-  'list',
-  'listitem',
-  'table',
-  'row',
-  'group',
-  'tabpanel',
-  'menu',
-  'toolbar',
-  'complementary',
-  'article',
-])
-
 const ROLE_ALIASES = Object.freeze({
   searchbox: 'textbox',
   menuitemcheckbox: 'checkbox',
@@ -51,196 +33,267 @@ const ROLE_ALIASES = Object.freeze({
 })
 
 const MAX_CANDIDATES = 160
+const nativeRoles = {
+  A: 'link', BUTTON: 'button', SELECT: 'combobox', TEXTAREA: 'textbox', SUMMARY: 'button',
+}
+const inputRoles = {
+  checkbox: 'checkbox', radio: 'radio', range: 'slider', number: 'spinbutton', search: 'textbox',
+  submit: 'button', button: 'button', reset: 'button', image: 'button',
+}
 
 function cleanText(value, limit = 80) {
   if (typeof value !== 'string') return ''
   return value.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, limit)
 }
 
-function collectNodeText(node, byId, limit = 80) {
-  const direct = cleanText(node?.name?.value, limit)
-  if (direct) return direct
-  if (!Array.isArray(node?.childIds) || !node.childIds.length) return ''
-  const parts = []
-  for (const cid of node.childIds) {
-    const child = byId.get(cid)
-    if (!child || child.ignored) continue
-    const role = String(child.role?.value || '').toLowerCase()
-    if (role === 'statictext' || role === 'inlinetextbox') {
-      const t = cleanText(child.name?.value, limit)
-      if (t) parts.push(t)
-    }
-  }
-  return cleanText(parts.join(' '), limit)
+const styles = [
+  'visibility', 'opacity', 'overflow-x', 'overflow-y', 'clip-path', 'content-visibility',
+  'color', 'appearance', 'outline-style', 'background-color', 'background-image', 'filter',
+  'mask-image', 'clip', '-webkit-text-fill-color',
+]
+const snapshotOptions = { computedStyles: styles, includePaintOrder: true }
+
+function rgb(value) {
+  const match = /^rgba?\(([^)]+)\)$/.exec(value ?? '')
+  return match ? match[1].split(',').map(Number) : null
 }
 
-function propMap(node) {
-  const map = Object.create(null)
-  if (!Array.isArray(node?.properties)) return map
-  for (const p of node.properties) {
-    if (p?.name) map[p.name] = p.value?.value
-  }
-  return map
+function contrast(ink, background) {
+  return Math.max(...ink.slice(0, 3).map((channel, index) => Math.abs(channel - background[index])))
 }
 
-function nearestContext(node, byId) {
-  let cur = node?.parentId ? byId.get(node.parentId) : null
-  for (let depth = 0; cur && depth < 8; depth++) {
-    const role = String(cur.role?.value || '').toLowerCase()
-    const name = cleanText(cur.name?.value, 60)
-    if (name && CONTEXT_ROLES.has(role)) return name
-    cur = cur.parentId ? byId.get(cur.parentId) : null
-  }
-  return ''
+function contains(outer, inner) {
+  return inner.x >= outer.x && inner.y >= outer.y &&
+    inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height
 }
 
-function collectLayoutBoxes(snap, baseOffset = [0, 0], docIndexOffset = 0) {
-  const docs = Array.isArray(snap?.documents) ? snap.documents : []
-  const strings = Array.isArray(snap?.strings) ? snap.strings : []
-  const frameOffsets = new Map()
+function overlaps(a, b) {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+}
+
+function collectLayoutBoxes(snap, viewport, frame, docIndexOffset = 0) {
+  const frameRects = new Map([[0, frame ?? { x: 0, y: 0, ...viewport }]])
   const boxesByDoc = new Map()
-
-  for (let di = 0; di < docs.length; di++) {
-    const doc = docs[di]
-    const scrollX = Number(doc?.scrollOffsetX) || 0
-    const scrollY = Number(doc?.scrollOffsetY) || 0
-    const [parentOffX, parentOffY] = frameOffsets.get(di) ?? baseOffset
-    const backendIds = doc?.nodes?.backendNodeId ?? []
-    const nodeIndices = doc?.layout?.nodeIndex ?? []
-    const bounds = doc?.layout?.bounds ?? []
-    const rectByNodeIdx = new Map()
-    const rectByBackend = new Map()
-
-    for (let i = 0; i < nodeIndices.length; i++) {
-      const ni = nodeIndices[i]
-      const b = bounds[i]
-      if (!Array.isArray(b) || b.length < 4) continue
-      const vx = parentOffX + b[0] - scrollX
-      const vy = parentOffY + b[1] - scrollY
-      const vw = b[2]
-      const vh = b[3]
-      const rect = { x: vx, y: vy, width: vw, height: vh }
-      rectByNodeIdx.set(ni, rect)
-      const bid = backendIds[ni]
-      if (bid) rectByBackend.set(bid, rect)
+  const strings = snap.strings ?? []
+  for (const [di, doc] of (snap.documents ?? []).entries()) {
+    const scope = frameRects.get(di)
+    if (!scope) continue
+    const { nodes, layout, textBoxes } = doc
+    const { parentIndex, backendNodeId, nodeName } = nodes
+    const clickable = new Set(nodes.isClickable?.index ?? [])
+    const checked = new Set(nodes.inputChecked?.index ?? [])
+    const byIndex = new Map()
+    const painted = []
+    const translate = ([x, y, width, height]) => ({
+      x: scope.x + x - (doc.scrollOffsetX || 0),
+      y: scope.y + y - (doc.scrollOffsetY || 0),
+      width,
+      height,
+    })
+    for (const [layoutIndex, ni] of layout.nodeIndex.entries()) {
+      const [
+        visibility, opacity, overflowX, overflowY, clipPath, content, color, appearance, outline,
+        background, backgroundImage, filter, mask, clip, textFill,
+      ] = (layout.styles[layoutIndex] ?? []).map((style) => strings[style])
+      const rect = translate(layout.bounds[layoutIndex])
+      const box = {
+        rect, visibility, opacity, overflowX, overflowY, clipPath, content, color, appearance, outline,
+        background, backgroundImage, filter, mask, clip, textFill,
+        tag: strings[nodeName[ni]], texts: [], descendants: new Set([backendNodeId[ni]]),
+        order: layout.paintOrders?.[layoutIndex],
+      }
+      byIndex.set(ni, box)
+      if (rect.width > 0 && rect.height > 0) painted.push({ ni, box })
     }
-
-    const contentDocs = doc?.nodes?.contentDocumentIndex
-    if (contentDocs && Array.isArray(contentDocs.index) && Array.isArray(contentDocs.value)) {
-      for (let i = 0; i < contentDocs.index.length; i++) {
-        const hostNodeIdx = contentDocs.index[i]
-        const childDocIdx = contentDocs.value[i]
-        const hostRect = rectByNodeIdx.get(hostNodeIdx)
-        if (hostRect && Number.isInteger(childDocIdx)) {
-          frameOffsets.set(childDocIdx, [hostRect.x, hostRect.y])
+    function uncut(ni, rect) {
+      if (!contains(scope, rect)) return false
+      for (let i = ni; i >= 0; i = parentIndex[i]) {
+        const box = byIndex.get(i)
+        if (!box) continue
+        if (
+          (box.visibility && box.visibility !== 'visible') || Number(box.opacity ?? 1) < 0.1 ||
+          (box.clipPath && box.clipPath !== 'none') || (box.clip && box.clip !== 'auto') ||
+          (box.filter && box.filter !== 'none') || (box.mask && box.mask !== 'none') ||
+          box.content === 'hidden'
+        ) return false
+        if (i === ni || box.tag === 'HTML' || box.tag === 'BODY') continue
+        if (box.overflowX && box.overflowX !== 'visible' &&
+            (rect.x < box.rect.x || rect.x + rect.width > box.rect.x + box.rect.width)) return false
+        if (box.overflowY && box.overflowY !== 'visible' &&
+            (rect.y < box.rect.y || rect.y + rect.height > box.rect.y + box.rect.height)) return false
+      }
+      return true
+    }
+    // A second paint box that could cover any part of the rectangle is
+    // sufficient to fall back to pixels. Do not infer which glyphs survived.
+    function unobstructed(ni, rect, order = byIndex.get(ni)?.order) {
+      if (!Number.isInteger(order)) return false
+      const ancestors = new Set()
+      for (let i = ni; i >= 0; i = parentIndex[i]) ancestors.add(i)
+      return !painted.some(({ ni: other, box }) => {
+        if (ancestors.has(other) || box.order < order || box.tag === '#text' ||
+            box.visibility === 'hidden' || box.opacity === '0' || !overlaps(rect, box.rect)) return false
+        // A clipped-out box cannot cover the text where it intersects it.
+        const left = Math.max(rect.x, box.rect.x)
+        const top = Math.max(rect.y, box.rect.y)
+        const right = Math.min(rect.x + rect.width, box.rect.x + box.rect.width)
+        const bottom = Math.min(rect.y + rect.height, box.rect.y + box.rect.height)
+        for (let i = parentIndex[other]; i >= 0; i = parentIndex[i]) {
+          const clip = byIndex.get(i)
+          if (!clip || clip.tag === 'HTML' || clip.tag === 'BODY') continue
+          if (clip.overflowX && clip.overflowX !== 'visible' &&
+              (left >= clip.rect.x + clip.rect.width || right <= clip.rect.x)) return false
+          if (clip.overflowY && clip.overflowY !== 'visible' &&
+              (top >= clip.rect.y + clip.rect.height || bottom <= clip.rect.y)) return false
+        }
+        return true
+      })
+    }
+    const rectByBackend = new Map()
+    for (const [ni, box] of byIndex) {
+      const attrs = (nodes.attributes?.[ni] ?? []).map((i) => strings[i])
+      const attribute = (name) => {
+        const index = attrs.findIndex((value, i) => i % 2 === 0 && value === name)
+        return index === -1 ? undefined : attrs[index + 1]
+      }
+      const type = attribute('type')?.toLowerCase()
+      if (box.tag === 'INPUT' && (type === 'password' || type === 'hidden')) continue
+      const declared = attribute('role')
+      const role = box.tag === 'INPUT' ? (Object.hasOwn(inputRoles, type) ? inputRoles[type] : 'textbox') :
+        nativeRoles[box.tag] ?? (INTERACTIVE_ROLES.has(declared) ? declared : clickable.has(ni) ? 'button' : undefined)
+      if (!role) continue
+      box.role = ROLE_ALIASES[role] ?? role
+      if (box.tag === 'INPUT' && box.appearance === 'auto' && (type === 'checkbox' || type === 'radio') &&
+          unobstructed(ni, box.rect)) box.checked = checked.has(ni)
+      if (backendNodeId[ni] && box.rect.width >= 2 && box.rect.height >= 2 && uncut(ni, box.rect)) {
+        rectByBackend.set(backendNodeId[ni], box)
+      }
+    }
+    for (const ni of byIndex.keys()) {
+      for (let parent = parentIndex[ni]; parent >= 0; parent = parentIndex[parent]) {
+        byIndex.get(parent)?.descendants.add(backendNodeId[ni])
+      }
+    }
+    function hasVisibleInk(ni) {
+      let ink
+      let opacity = 1
+      for (let i = ni; i >= 0; i = parentIndex[i]) {
+        const box = byIndex.get(i)
+        if (!box) continue
+        ink ??= rgb(box.textFill || box.color)
+        opacity *= Number(box.opacity ?? 1)
+        if ((ink?.[3] ?? 1) * opacity < 0.25) return false
+        if (box.backgroundImage && box.backgroundImage !== 'none') return false
+        const background = rgb(box.background)
+        if (background && (background[3] ?? 1) === 1) return Boolean(ink && contrast(ink, background) >= 24)
+      }
+      return Boolean(ink && contrast(ink, [255, 255, 255]) >= 24)
+    }
+    // Use rendered text fragments only when clipping and paint support visibility.
+    for (const [ti, li] of (textBoxes?.layoutIndex ?? []).entries()) {
+      const ni = layout.nodeIndex[li]
+      const text = (strings[layout.text[li]] ?? '').slice(textBoxes.start[ti], textBoxes.start[ti] + textBoxes.length[ti])
+      const rect = translate(textBoxes.bounds[ti])
+      if (!cleanText(text) || rect.width < 2 || rect.height < 5 || !uncut(ni, rect) ||
+          !hasVisibleInk(ni) || !unobstructed(ni, rect, layout.paintOrders?.[li])) continue
+      const fragment = { text, rect, backend: backendNodeId[ni], parent: backendNodeId[parentIndex[ni]] }
+      for (let i = ni; i >= 0; i = parentIndex[i]) byIndex.get(i)?.texts.push(fragment)
+    }
+    const labels = new Map()
+    for (const [ni, box] of byIndex) {
+      if (box.tag !== 'LABEL' || !box.texts.length) continue
+      const attrs = (nodes.attributes?.[ni] ?? []).map((i) => strings[i])
+      for (let i = 0; i < attrs.length; i += 2) if (attrs[i] === 'for') labels.set(attrs[i + 1], box.texts)
+    }
+    for (const [ni, box] of byIndex) {
+      if (box.tag !== 'INPUT' && box.tag !== 'SELECT' && box.tag !== 'TEXTAREA') continue
+      const attrs = (nodes.attributes?.[ni] ?? []).map((i) => strings[i])
+      for (let i = 0; i < attrs.length; i += 2) if (attrs[i] === 'id' && labels.has(attrs[i + 1])) box.texts.push(...labels.get(attrs[i + 1]))
+      for (let i = parentIndex[ni]; i >= 0; i = parentIndex[i]) {
+        const parent = byIndex.get(i)
+        if (parent?.tag === 'LABEL') {
+          box.texts.push(...parent.texts)
+          break
         }
       }
     }
-
-    const frameId = typeof doc?.frameId === 'number' ? strings[doc.frameId] : ''
-    boxesByDoc.set(docIndexOffset + di, { frameId, rectByBackend })
+    const children = nodes.contentDocumentIndex
+    for (const [i, ni] of (children?.index ?? []).entries()) {
+      const host = byIndex.get(ni)
+      if (host && uncut(ni, host.rect) && unobstructed(ni, host.rect)) frameRects.set(children.value[i], host.rect)
+    }
+    const frameId = strings[doc.frameId] ?? ''
+    const visibleFrameOwners = new Set(
+      [...byIndex].filter(([ni, box]) => box.tag === 'IFRAME' && uncut(ni, box.rect) && unobstructed(ni, box.rect))
+        .map(([ni]) => backendNodeId[ni]),
+    )
+    boxesByDoc.set(docIndexOffset + di, { frameId, rectByBackend, visibleFrameOwners })
   }
   return boxesByDoc
 }
 
-export function normalizeCdpAxTrees({ trees, boxesByDoc, viewport, observationId, windowId }) {
-  const vw = viewport?.width || 1440
-  const vh = viewport?.height || 900
-  const candidates = []
-  const bindings = Object.create(null)
-  let seq = 0
-  let sensitiveFocused = false
+function projectPaintedControls({ boxesByDoc, viewport, observationId, windowId, idFor }) {
+  const { width: vw, height: vh } = viewport
+  const visible = []
+  const names = new Map()
 
-  for (const { docIndex, nodes } of trees) {
-    if (!Array.isArray(nodes) || !nodes.length) continue
-    const rectByBackend = boxesByDoc.get(docIndex)?.rectByBackend ?? new Map()
-    const byId = new Map()
-    for (const n of nodes) {
-      if (n?.nodeId) byId.set(n.nodeId, n)
-    }
-
-    for (const n of nodes) {
-      if (candidates.length >= MAX_CANDIDATES) break
-      if (!n || n.ignored) continue
-      const rawRole = String(n.role?.value || '').toLowerCase()
-      if (!INTERACTIVE_ROLES.has(rawRole)) continue
-
-      const props = propMap(n)
-      if (props.hidden === true) continue
-      const isPassword = rawRole === 'password' || props.inputType === 'password'
-      if (isPassword && props.focused === true) sensitiveFocused = true
-
-      const bid = n.backendDOMNodeId
-      const box = bid ? rectByBackend.get(bid) : null
-      if (!box || box.width < 2 || box.height < 2) continue
-
-      const name =
-        rawRole === 'status' || rawRole === 'alert'
-          ? collectNodeText(n, byId, 80)
-          : cleanText(n.name?.value, 80)
-      if ((rawRole === 'status' || rawRole === 'alert') && !name) continue
-
+  for (const [docIndex, doc] of boxesByDoc) {
+    for (const [bid, painted] of doc.rectByBackend) {
+      if (visible.length >= MAX_CANDIDATES) break
+      const box = painted.rect
+      const name = cleanText([...new Set(painted.texts)].map(({ text }) => text).join(' '))
+      if (!name) continue
       const cx = box.x + box.width / 2
       const cy = box.y + box.height / 2
-      const offscreen = box.y + box.height <= 0 || box.y >= vh || box.x + box.width <= 0 || box.x >= vw
-      const scrollHint = offscreen ? (cy < 0 ? 'above' : cy >= vh ? 'below' : undefined) : undefined
+      if (!contains({ x: 0, y: 0, width: vw, height: vh }, box)) continue
 
-      const id = `c${++seq}`
-      const role = isPassword ? 'password' : ROLE_ALIASES[rawRole] ?? rawRole
-      const context = nearestContext(n, byId)
-      const val = !isPassword && typeof n.value?.value === 'string' ? cleanText(n.value.value, 80) : undefined
-      const checked =
-        props.checked === 'true' || props.checked === true
-          ? true
-          : props.checked === 'false' || props.checked === false
-            ? false
-            : props.checked === 'mixed'
-              ? 'mixed'
-              : undefined
-
+      const frame = doc?.frameId || docIndex
+      const role = painted.role
       const candidate = {
-        id,
         role,
         ...(name ? { name } : {}),
-        ...(context && context !== name ? { context } : {}),
         x: Math.max(0, Math.min(1000, Math.round((cx / vw) * 1000))),
         y: Math.max(0, Math.min(1000, Math.round((cy / vh) * 1000))),
         width: Math.max(0, Math.min(1000, Math.round((box.width / vw) * 1000))),
         height: Math.max(0, Math.min(1000, Math.round((box.height / vh) * 1000))),
-        disabled: props.disabled === true,
-        ...(typeof props.focused === 'boolean' ? { focused: props.focused } : {}),
-        ...(typeof props.selected === 'boolean' ? { selected: props.selected } : {}),
-        ...(checked !== undefined ? { checked } : {}),
-        ...(typeof props.expanded === 'boolean' ? { expanded: props.expanded } : {}),
-        ...(val !== undefined ? { value: val } : {}),
-        ...(offscreen ? { offscreen: true } : {}),
-        ...(scrollHint ? { scrollHint } : {}),
+        ...(painted.checked !== undefined ? { checked: painted.checked } : {}),
       }
-      candidates.push(candidate)
-      bindings[id] = {
-        id,
+      const identity = JSON.stringify([frame, role, name.toLowerCase()])
+      names.set(identity, (names.get(identity) ?? 0) + 1)
+      visible.push({ identity, frame, candidate, binding: {
         windowId,
+        node: bid,
+        document: docIndex,
         rawRect: {
           x: Math.round(box.x),
           y: Math.round(box.y),
           width: Math.max(1, Math.round(box.width)),
           height: Math.max(1, Math.round(box.height)),
         },
-      }
+      } })
     }
-    if (candidates.length >= MAX_CANDIDATES) break
+    if (visible.length >= MAX_CANDIDATES) break
   }
 
+  const bindings = Object.create(null)
+  // A live list can replace its DOM nodes on each render. A unique painted
+  // label and role within the same frame continue to describe the same target.
+  // Duplicate labels keep their native identity and still require fresh binding.
+  const candidates = visible.map(({ identity, frame, candidate, binding }) => {
+    const id = names.get(identity) === 1 ? idFor('visible', identity) : idFor('native', frame, binding.node)
+    bindings[id] = { id, ...binding }
+    return { id, ...candidate }
+  })
   return {
     observationId,
     windowId,
     candidates,
     bindings,
-    ...(sensitiveFocused ? { sensitiveFocused: true } : {}),
   }
 }
 
 export function createCdpAxCollector(page, { windowId = 'tab-1' } = {}) {
+  const idsForSnapshot = createAxIds()
   let cdpPromise = null
   const frameSessions = new Map()
   let seq = 0
@@ -278,25 +331,13 @@ export function createCdpAxCollector(page, { windowId = 'tab-1' } = {}) {
       try {
         const viewport = page.viewportSize()
         if (!viewport?.width || !viewport?.height) return null
-        const [snap, mainTree] = await Promise.all([
-          cdp.send('DOMSnapshot.captureSnapshot', { computedStyles: [] }),
-          cdp.send('Accessibility.getFullAXTree'),
-        ])
-        const boxesByDoc = collectLayoutBoxes(snap)
-        const trees = [{ docIndex: 0, nodes: mainTree?.nodes ?? [] }]
-        if (boxesByDoc.size > 1) {
-          const extra = []
-          for (const [docIndex, info] of boxesByDoc.entries()) {
-            if (docIndex === 0 || !info.frameId) continue
-            extra.push(
-              cdp
-                .send('Accessibility.getFullAXTree', { frameId: info.frameId })
-                .then((res) => ({ docIndex, nodes: res?.nodes ?? [] }))
-                .catch(() => ({ docIndex, nodes: [] })),
-            )
-          }
-          trees.push(...(await Promise.all(extra)))
-        }
+        const snap = await cdp.send('DOMSnapshot.captureSnapshot', snapshotOptions)
+        const boxesByDoc = collectLayoutBoxes(snap, viewport)
+        const mainScrollX = snap.documents?.[0]?.scrollOffsetX || 0
+        const mainScrollY = snap.documents?.[0]?.scrollOffsetY || 0
+        const hitSessions = new Map([...boxesByDoc.keys()].map((index) =>
+          [index, { client: cdp, x: -mainScrollX, y: -mainScrollY }],
+        ))
         // Collect cross-origin (OOPIF) child frames that live in separate renderer processes.
         const mainFrame = typeof page.mainFrame === 'function' ? page.mainFrame() : null
         const frames = typeof page.frames === 'function' ? page.frames() : []
@@ -306,28 +347,68 @@ export function createCdpAxCollector(page, { windowId = 'tab-1' } = {}) {
           const fCdp = await frameSession(frame)
           if (!fCdp) continue
           try {
-            const [fSnap, fTree, fBox] = await Promise.all([
-              fCdp.send('DOMSnapshot.captureSnapshot', { computedStyles: [] }),
-              fCdp.send('Accessibility.getFullAXTree'),
+            const [fSnap, fBox] = await Promise.all([
+              fCdp.send('DOMSnapshot.captureSnapshot', snapshotOptions),
               frame.frameElement().then((el) => el?.boundingBox()).catch(() => null),
             ])
-            const offset = fBox && Number.isFinite(fBox.x) && Number.isFinite(fBox.y) ? [fBox.x, fBox.y] : [0, 0]
+            if (!fBox || !contains({ x: 0, y: 0, ...viewport }, fBox)) continue
+            const center = {
+              x: Math.floor(fBox.x + fBox.width / 2 + mainScrollX),
+              y: Math.floor(fBox.y + fBox.height / 2 + mainScrollY),
+            }
+            const parentHit = await cdp.send('DOM.getNodeForLocation', center)
+            const frameId = fSnap.strings?.[fSnap.documents?.[0]?.frameId]
+            const owner = frameId && await cdp.send('DOM.getFrameOwner', { frameId })
+            if (!owner || parentHit.backendNodeId !== owner.backendNodeId ||
+                !boxesByDoc.get(0)?.visibleFrameOwners.has(owner.backendNodeId)) continue
             const baseIdx = nextDocIndex
-            const fBoxes = collectLayoutBoxes(fSnap, offset, baseIdx)
+            const fBoxes = collectLayoutBoxes(fSnap, viewport, fBox, baseIdx)
             for (const [k, v] of fBoxes.entries()) {
               boxesByDoc.set(k, v)
+              hitSessions.set(k, {
+                client: fCdp,
+                x: fBox.x - (fSnap.documents?.[0]?.scrollOffsetX || 0),
+                y: fBox.y - (fSnap.documents?.[0]?.scrollOffsetY || 0),
+              })
               nextDocIndex = Math.max(nextDocIndex, k + 1)
             }
-            trees.push({ docIndex: baseIdx, nodes: fTree?.nodes ?? [] })
           } catch {}
         }
-        return normalizeCdpAxTrees({
-          trees,
+        // Build targets only from rendered fragments. The semantic AX tree can
+        // change independently of what Chrome actually paints.
+        await Promise.all([...boxesByDoc].map(async ([docIndex, doc]) => {
+          const { client, x, y } = hitSessions.get(docIndex)
+          const hit = async (rect, accepted, fraction = 0.5, ignorePointerEventsNone = false) => {
+            const res = await client.send('DOM.getNodeForLocation', {
+              x: Math.floor(rect.x - x + rect.width * fraction),
+              y: Math.floor(rect.y - y + rect.height / 2),
+              ignorePointerEventsNone,
+            }).catch(() => null)
+            return res && accepted.has(res.backendNodeId)
+          }
+          const targets = [...doc.rectByBackend].slice(0, MAX_CANDIDATES)
+          doc.rectByBackend.clear()
+          const verified = await Promise.all(targets.map(async ([backend, box]) => {
+            if (!(await hit(box.rect, box.descendants))) return null
+            const texts = [...new Set(box.texts)]
+            const painted = await Promise.all(texts.map(async (fragment) => {
+              const owners = new Set([fragment.backend, fragment.parent])
+              const points = await Promise.all([0.12, 0.5, 0.88].map((at) => hit(fragment.rect, owners, at, true)))
+              return points.every(Boolean)
+            }))
+            box.texts = texts.filter((_, i) => painted[i])
+            return [backend, box]
+          }))
+          doc.rectByBackend = new Map(verified.filter(Boolean))
+        }))
+        const observation = projectPaintedControls({
           boxesByDoc,
           viewport,
           observationId: `cdp-${++seq}`,
+          idFor: idsForSnapshot(windowId),
           windowId,
         })
+        return observation
       } catch {
         return null
       }

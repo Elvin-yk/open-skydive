@@ -221,6 +221,6 @@ test('src/ax-state.mjs resolves modelAction() axTarget symbol even when another 
   // Coordinate-only fallback would pick smaller c2 ("Inner Badge"); axTarget symbol must pick c1.
   const rb = readbackAxAction(prior, next, resolved)
   assert.equal(rb?.status, 'changed')
-  assert.match(rb?.control ?? '', /checkbox "Outer Toggle" \(c1\)/)
+  assert.equal(rb?.control, 'checkbox "Outer Toggle"')
   assert.deepEqual(rb?.changes, ['checked: false -> true'])
 })

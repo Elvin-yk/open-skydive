@@ -6,9 +6,10 @@ import {
   assertWorkflowScope,
   extractWorkflowDraft,
   findWorkflowByNameOrId,
+  isRetiredCanvasWorkflow,
   parseWorkflowTrigger,
   renderWorkflowSteps,
-  resolveCanvasWorkflowStep,
+  buildNonPointerWorkflowAction,
   resolveWorkflowParams,
   validateWorkflow,
   validateWorkflowStore,
@@ -116,24 +117,36 @@ const local = native
     )
 
 const LOCAL_WORKFLOWS_KEY = 'skydive_workflows_v1'
+function readLocalWorkflowStore() {
+  try {
+    return JSON.parse(localStorage.getItem(LOCAL_WORKFLOWS_KEY))
+  } catch {
+    return null
+  }
+}
+
 function readLocalWorkflows() {
   try {
-    const raw = localStorage.getItem(LOCAL_WORKFLOWS_KEY)
-    if (raw === null) return []
-    return validateWorkflowStore(JSON.parse(raw)).workflows
+    const store = readLocalWorkflowStore()
+    return store ? validateWorkflowStore(store).workflows : []
   } catch {
     return []
   }
 }
 
 function writeLocalWorkflows(list) {
-  const store = validateWorkflowStore({ version: 1, workflows: list })
-  localStorage.setItem(LOCAL_WORKFLOWS_KEY, JSON.stringify(store))
-  return store.workflows
+  const previous = readLocalWorkflowStore()?.workflows
+  const retired = Array.isArray(previous) ? previous.filter(isRetiredCanvasWorkflow) : []
+  const { version, workflows } = validateWorkflowStore({ version: 1, workflows: [...list, ...retired] })
+  localStorage.setItem(LOCAL_WORKFLOWS_KEY, JSON.stringify({ version, workflows: [...workflows, ...retired] }))
+  return workflows
 }
 
-function resolveLocalCanvasStep(step) {
-  return { ...resolveCanvasWorkflowStep(step, {}), meta: {} }
+function resolvePreviewStep(step) {
+  if (['click', 'doubleClick', 'rightClick', 'drag', 'mark'].includes(step.name)) {
+    return { status: 'pause', message: '请切换到桌面后运行此工作流' }
+  }
+  return { status: 'ready', action: buildNonPointerWorkflowAction(step, step.relativePos), meta: {} }
 }
 
 function triggerLocalWorkflow(idOrName, { params = {}, voice = false, source = 'ui' } = {}) {
@@ -154,7 +167,7 @@ function triggerLocalWorkflow(idOrName, { params = {}, voice = false, source = '
       name: wf.name,
       goal: `运行工作流：${wf.name}`,
       steps,
-      resolveStep: resolveLocalCanvasStep,
+      resolveStep: resolvePreviewStep,
       verifyStep: () => ({ ok: true }),
     },
     { voice },

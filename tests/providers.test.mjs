@@ -24,12 +24,11 @@ test('Chat rejects a missing model before sending a screenshot', async () => {
   assert.equal(sent, false)
 })
 
-test('Chat visual fallback only requests one independent target and can resolve its canvas ID', async () => {
+test('Chat visual fallback only requests one independent target', async () => {
   const actions = await planChatVision(
     { chatUrl: 'http://localhost/v1/chat/completions', model: ' deepseek-v4.1-flash-1017 ' },
     {
       goal: 'Mark the title field', reviewing: true,
-      controls: { title: { x: 300, y: 400 } },
       config: { guide: true, instructions: 'Unrelated preferences' }, history: [], rounds: 1,
     },
     IMAGE,
@@ -44,12 +43,11 @@ test('Chat visual fallback only requests one independent target and can resolve 
       assert.deepEqual(JSON.parse(messages[1].content[0].text), {
         mode: 'Guide only. Locate one target.',
         currentRequest: 'Mark the title field',
-        practiceCanvasControls: { title: { x: 300, y: 400 } },
         completedActions: [],
         step: 1,
       })
       return Response.json({
-        choices: [{ finish_reason: 'stop', message: { content: '{"actions":[{"name":"mark","target":"title"}]}' } }],
+        choices: [{ finish_reason: 'stop', message: { content: '{"actions":[{"name":"mark","x":300,"y":400}]}' } }],
       })
     },
   )

@@ -202,3 +202,14 @@ test('waitForAxWakeup wakes early on real AX delta, sleeps through jitter, and f
   assert.equal(resFallback.reason, 'timer')
   assert.equal(resFallback.elapsedMs, 500)
 })
+
+test('an AX wait observing a region ignores other controls and wakes when its last control disappears', () => {
+  const door = { id: 'c1', role: 'button', name: 'Door', x: 160, y: 220 }
+  const clock = { id: 'c2', role: 'button', name: 'Pause', x: 800, y: 200 }
+  const baseline = makeObs({ candidates: [door, clock] })
+  const region = [100, 120, 300, 320]
+  const onlySidebar = makeObs({ candidates: [door, { ...clock, name: 'Resume' }] })
+  assert.deepEqual(detectAxWaitWakeup(baseline, onlySidebar, { region }), { woke: false })
+  const doorGone = makeObs({ candidates: [clock] })
+  assert.deepEqual(detectAxWaitWakeup(baseline, doorGone, { region }).delta.removed, ['c1:Door'])
+})

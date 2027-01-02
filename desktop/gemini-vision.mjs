@@ -1,5 +1,5 @@
 import { parseResult } from '../src/actions.mjs'
-import { plannerInstructions, requestText, withScreenshotCoordinates } from './vision.mjs'
+import { actionViewImages, plannerInstructions, requestText, withScreenshotCoordinates } from './vision.mjs'
 import { planDeadline, requestPlan, StreamError } from './action-stream.mjs'
 
 export const GEMINI_ORIGIN = 'https://generativelanguage.googleapis.com'
@@ -79,6 +79,7 @@ export async function planGemini(provider, task, image, signal, send = fetch, fo
   const effortThinking = geminiThinkingConfig(model, { minimal: format?.thinkingMinimal === true })
   const historyTurns = format?.turns ?? (!task?.reviewing ? task?.dialogueTurns : undefined)
   const userText = format ? JSON.stringify(format.context) : requestText(task)
+  const references = format ? [format.reference].flat().filter(Boolean) : actionViewImages(task, image)
   const body = {
     systemInstruction: {
       parts: [{ text: format?.instructions ?? withScreenshotCoordinates(plannerInstructions(task), task.screenshotSize) }],
@@ -101,12 +102,8 @@ export async function planGemini(provider, task, image, signal, send = fetch, fo
         role: 'user',
         parts: [
           { text: userText },
-          ...(format?.reference
-            ? [
-                ...[format.reference].flat().map((frame) => ({ inlineData: splitImage(frame) })),
-                { text: format.referenceLabel ?? 'Earlier baseline screenshot for comparison. Latest screenshot follows.' },
-              ]
-            : []),
+          ...references.map((view) => ({ inlineData: splitImage(view) })),
+          ...(references.length && format?.referenceLabel ? [{ text: format.referenceLabel }] : []),
           { inlineData: { mimeType, data: imgData } },
         ],
       },
@@ -147,7 +144,7 @@ export async function planGemini(provider, task, image, signal, send = fetch, fo
   if (!res.ok) throw Error('Gemini 请求失败 (HTTP ' + res.status + ')，请检查密钥、权限和额度')
   const text = extractGeminiText(data)
   if (format) return format.decode(text)
-  const parsed = parseResult(text, task.controls, axContext)
+  const parsed = parseResult(text, null, axContext)
   if (!task?.reviewing && typeof task?.recordDialogueTurn === 'function') {
     task.recordDialogueTurn({ userText, assistantText: text, image })
   }

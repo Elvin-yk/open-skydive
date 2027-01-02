@@ -64,7 +64,7 @@ async function press(page, rect, a, board, check) {
   }
 }
 
-export async function execute({ page, rect, steps, board, frame, capture, check, signal, synchronize, record }) {
+export async function execute({ page, rect, steps, board, frame, capture, check, signal, synchronize, recheckTarget, record }) {
   if (synchronize) await synchronize()
   let prevFrame = frame
   let anchor = null
@@ -77,6 +77,7 @@ export async function execute({ page, rect, steps, board, frame, capture, check,
       if (reason) return { reason, frame: latest }
       prevFrame = latest
     }
+    if (recheckTarget && !(await recheckTarget(a))) return { reason: 'stale AX target', frame: await capture() }
     check()
     await press(page, rect, a, board, check)
     if (a.x != null && a.y != null) anchor = { x: a.x, y: a.y }

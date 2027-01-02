@@ -1,3 +1,4 @@
+import { createAxIds } from '../src/ax-state.mjs'
 import { randomUUID } from 'node:crypto'
 import { compareVerifiedText } from './windows-input-verifier.mjs'
 import { createRequire } from 'node:module'
@@ -728,7 +729,7 @@ function readNativeId(api, elem, applyBudget) {
   return null
 }
 
-function selectCandidates(discovered, { maxNodes, maxPromptChars, pid, winInfo, stats }) {
+function selectCandidates(discovered, { maxNodes, maxPromptChars, pid, winInfo, stats, idFor }) {
   const nameCounts = new Map()
   const sigCounts = new Map()
   const nativeIdCounts = new Map()
@@ -765,7 +766,9 @@ function selectCandidates(discovered, { maxNodes, maxPromptChars, pid, winInfo, 
       break
     }
     const d = eligible[i]
-    const id = 'c' + (candidates.length + 1)
+    const id = d.uniqueNativeId
+      ? idFor(d.role, d.uniqueNativeId)
+      : idFor(d.role, normKey(d.name), normKey(d.context))
     const candidate = {
       id,
       role: d.role,
@@ -773,8 +776,6 @@ function selectCandidates(discovered, { maxNodes, maxPromptChars, pid, winInfo, 
       ...(d.includeContext ? { context: d.context } : {}),
       ...d.norm,
       ...d.states,
-      ...(d.offscreen ? { offscreen: true } : {}),
-      ...(d.scrollHint ? { scrollHint: d.scrollHint } : {}),
     }
     const cost = JSON.stringify(candidate).length + 1
     if (candidates.length > 0 && promptChars + cost > maxPromptChars) {
@@ -803,6 +804,7 @@ function selectCandidates(discovered, { maxNodes, maxPromptChars, pid, winInfo, 
 
 export function createMacAxReader(api = macAxApi(), now = () => performance.now()) {
   let closed = false
+  const idsForSnapshot = createAxIds()
   const enhancedPids = new Set()
 
   function makeBudget(startedAt, budgetMs) {
@@ -988,18 +990,9 @@ export function createMacAxReader(api = macAxApi(), now = () => performance.now(
           }
 
           if (role) {
-            const isOffscreenWebControl = Boolean(
-              offscreenVert &&
-                boundsRect &&
-                boundsRect.width >= 4 &&
-                (edgeClippedOffscreen || boundsRect.height >= 4),
-            )
-            if (
-              !isOffscreenWebControl &&
-              (!rect || rect.width < 4 || rect.height < 4 || !rectContained(rect, area))
-            ) {
+            if (offscreenVert || !rect || rect.width < 4 || rect.height < 4 || !rectContained(rect, area)) {
               stats.skippedClipped++
-            } else if (!isOffscreenWebControl && maskRects.some((m) => rectsIntersect(rect, m))) {
+            } else if (maskRects.some((m) => rectsIntersect(rect, m))) {
               stats.skippedOccluded++
             } else {
               const enabledRes = readScalarAttr(api, ref, 'AXEnabled', budget.apply)
@@ -1008,39 +1001,21 @@ export function createMacAxReader(api = macAxApi(), now = () => performance.now(
                 stats.skippedDisabled++
               } else {
                 const isRow = rawRole === 'AXRow' || rawRole === 'AXOutlineRow'
-                let name = ''
-                if (isOffscreenWebControl) {
-                  for (const attr of ['AXTitle', 'AXDescription', 'AXPlaceholderValue']) {
-                    const r = readScalarAttr(api, ref, attr, budget.apply)
-                    if (r.kind === 'string' && r.value) {
-                      name = sanitizeText(r.value, maxNameChars)
-                      if (name) break
-                    }
-                  }
-                } else {
-                  name = readActionableName(api, ref, rawRole, area, maskRects, maxNameChars, budget.apply, children)
-                }
+                const name = readActionableName(api, ref, rawRole, area, maskRects, maxNameChars, budget.apply, children)
                 const nativeId = readNativeId(api, ref, budget.apply)
                 if (!name && !nativeId) {
                   stats.skippedUnnamed++
                 } else if (!isRow || (name && (!children || children.length <= 2))) {
-                  const nodeRect = isOffscreenWebControl ? boundsRect : rect
-                  const scrollHint = isOffscreenWebControl
-                    ? nodeRect.y + nodeRect.height <= clipTop + 2
-                      ? 'above'
-                      : 'below'
-                    : undefined
                   discovered.push({
                     role,
                     rawRole,
                     name,
                     context: context && context !== name ? context : '',
-                    rawRect: nodeRect,
-                    norm: normalizeRect(nodeRect, area),
+                    rawRect: rect,
+                    norm: normalizeRect(rect, area),
                     states: readStates(api, ref, role, enabled, budget.apply),
                     nativeId,
                     path,
-                    ...(isOffscreenWebControl ? { offscreen: true, scrollHint } : {}),
                   })
                   stats.discovered++
                 }
@@ -1115,7 +1090,9 @@ export function createMacAxReader(api = macAxApi(), now = () => performance.now(
         return finish({ ok: false, reason: 'occlusion_changed' })
       }
 
-      const { candidates, bindings } = selectCandidates(discovered, { maxNodes, maxPromptChars, pid, winInfo, stats })
+      const { candidates, bindings } = selectCandidates(discovered, {
+          maxNodes, maxPromptChars, pid, winInfo, stats, idFor: idsForSnapshot(winInfo.windowId),
+        })
       return finish({
         ok: true,
         observation: {
@@ -1124,6 +1101,7 @@ export function createMacAxReader(api = macAxApi(), now = () => performance.now(
           capturedAt: startedAt,
           scope: {
             area: { ...area },
+            windowRect: { ...winInfo.windowRect },
             panels: panelRects.map((p) => ({ ...p })),
             display: request.display ? { ...request.display } : null,
           },

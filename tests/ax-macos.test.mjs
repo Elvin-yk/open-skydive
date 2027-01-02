@@ -873,7 +873,9 @@ test('side-by-side same-PID windows: focus switch invalidates old binding with w
   const snapB = reader.snapshot({ pid: 5000, area })
   assert.equal(snapB.ok, true)
   assert.equal(snapB.observation.windowId, '5000:702')
-  const okB = reader.hitTest({ binding: snapB.observation.bindings.c1, point: { x: 690, y: 116 }, area })
+  const [controlB] = snapB.observation.candidates
+  assert.notEqual(controlB.id, bindA.id)
+  const okB = reader.hitTest({ binding: snapB.observation.bindings[controlB.id], point: { x: 690, y: 116 }, area })
   assert.equal(okB.ok, true)
 
   // 4. AXFocusedWindow unreadable even though AXMainWindow is still A -> must refuse (no AXMainWindow fallback).
@@ -1645,34 +1647,41 @@ test('focused AXSecureTextField sets sensitiveFocused and protectedRects.focused
   assert.equal(api.activeRefs, 0)
 })
 
-test('CLI AX samples keep visible controls and omit offscreen browser controls and bindings', async () => {
+test('native AX planning exposes only controls corroborated in the current masked frame', async () => {
   const area = { x: 100, y: 100, width: 600, height: 400 }
   const panel = { x: 350, y: 100, width: 300, height: 40 }
+  const visible = { id: 'c1', x: 400, y: 500, width: 100, height: 70, role: 'button', name: 'Confirm' }
   const observation = {
-    candidates: [{ id: 'c1' }, { id: 'c2', offscreen: true }],
-    bindings: { c1: { id: 'c1' }, c2: { id: 'c2' } },
+    candidates: [
+      { ...visible, context: 'Hidden context', value: 'Hidden value' },
+      { ...visible, id: 'c2', offscreen: true },
+      { ...visible, id: 'c3', name: 'Invisible label' },
+    ],
+    bindings: { c1: { id: 'c1' }, c2: { id: 'c2' }, c3: { id: 'c3' } },
   }
-  const capture = (modelSlot) => captureDesktopSample({
-    task: { config: { desktop: true, mode: 'vision', axTree: true, modelSlot } },
-    provider: { textOnly: false },
-    platform: 'darwin',
-    excludePid: 4000,
-    signal: new AbortController().signal,
-    captureWithMeta: async () => ({ frame: 'frame', area }),
-    focusToken: () => 5000,
-    getPanelBounds: () => panel,
-    getArea: () => area,
-    getDisplay: () => ({ id: 1, bounds: { x: 0, y: 0, width: 900, height: 600 }, scaleFactor: 1 }),
-    assertDisplay() {},
-    getAxCollector: () => ({ snapshot: async () => ({ ok: true, observation }) }),
-  })
-  for (const slot of ['codex', 'agy-cli', 'claude-cli', 'opencode-cli']) {
+  const capture = (modelSlot, labels = [{ text: 'Confirm', x: 400, y: 500, width: 60, height: 40 }]) =>
+    captureDesktopSample({
+      task: { config: { desktop: true, mode: 'vision', axTree: true, modelSlot } },
+      provider: { textOnly: false },
+      platform: 'darwin',
+      excludePid: 4000,
+      signal: new AbortController().signal,
+      captureWithMeta: async () => ({ frame: 'frame', area }),
+      focusToken: () => 5000,
+      getPanelBounds: () => panel,
+      getArea: () => area,
+      getDisplay: () => ({ id: 1, bounds: { x: 0, y: 0, width: 900, height: 600 }, scaleFactor: 1 }),
+      assertDisplay() {},
+      visibleLabels: async () => labels,
+      getAxCollector: () => ({ snapshot: async () => ({ ok: true, observation }) }),
+    })
+  for (const slot of ['codex', 'agy-cli', 'claude-cli', 'opencode-cli', 'primary']) {
     assert.deepEqual(await capture(slot), {
       frame: 'frame',
-      observation: { candidates: [{ id: 'c1' }], bindings: { c1: { id: 'c1' } } },
+      observation: { candidates: [visible], bindings: { c1: { id: 'c1' } } },
     })
   }
-  assert.equal((await capture('primary')).observation, observation)
+  assert.deepEqual((await capture('primary', [])).observation.candidates, [])
 })
 
 test('localAx is strictly isolated from model sharing, works without a vision model, supports numbering/hitTest, and clears on disable', async () => {

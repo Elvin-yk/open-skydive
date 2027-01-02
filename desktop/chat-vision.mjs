@@ -1,5 +1,5 @@
 import { parseResult, sameAction } from '../src/actions.mjs'
-import { plannerInstructions, requestText, withScreenshotCoordinates } from './vision.mjs'
+import { actionViewImages, plannerInstructions, requestText, withScreenshotCoordinates } from './vision.mjs'
 import { StreamError, planDeadline, requestPlan } from './action-stream.mjs'
 import { isDeepSeekTextModel } from './text-model.mjs'
 import { isLoopbackUrl } from '../src/key-detect.mjs'
@@ -200,7 +200,7 @@ async function paintBounds(task, chatUrl, signal, send) {
   const endpoint = process.env.SKYDIVE_UI_CARD_URL?.trim()
   const { config } = task
   if (!endpoint || !isLoopbackUrl(chatUrl) || !config.desktop || config.region || config.guide || config.dryRun ||
-      task.reviewing || task.controls || task.landmarks || task.unit) return null
+      task.reviewing || task.landmarks || task.unit) return null
   const url = URL.parse(endpoint)
   if (!url || url.origin !== chatUrl.origin || url.href !== url.origin + '/desk/card') return null
   try {
@@ -262,7 +262,8 @@ export async function planChatVision(provider, task, image, signal, send = fetch
   const prompt = format?.instructions ?? plannerInstructions(task) + (bounds ? '\n' + canvasInstructions : '')
   const userText = format ? JSON.stringify(format.context) : requestText(task)
   const historyTurns = format?.turns ?? (!task?.reviewing ? task?.dialogueTurns : undefined)
-  if (format?.reference && !imageUriRe.test(format.reference)) throw Error('对照截图无效')
+  const references = format ? [format.reference].flat().filter(Boolean) : actionViewImages(task, image)
+  if (references.some((view) => !imageUriRe.test(view))) throw Error('对照截图无效')
   if (historyTurns) {
     for (const turn of historyTurns) {
       if (turn.image && !imageUriRe.test(turn.image)) throw Error('对照截图无效')
@@ -322,12 +323,8 @@ export async function planChatVision(provider, task, image, signal, send = fetch
         role: 'user',
         content: [
           { type: 'text', text: bounds ? JSON.stringify(canvasRequest) : userText },
-          ...(format?.reference
-            ? [
-                { type: 'image_url', image_url: { url: format.reference, ...detail } },
-                { type: 'text', text: format.referenceLabel ?? 'Earlier baseline screenshot for comparison. Latest screenshot follows.' },
-              ]
-            : []),
+          ...references.map((view) => ({ type: 'image_url', image_url: { url: view, ...detail } })),
+          ...(references.length && format?.referenceLabel ? [{ type: 'text', text: format.referenceLabel }] : []),
           { type: 'image_url', image_url: { url: image, ...detail } },
         ],
       },
@@ -546,7 +543,7 @@ export async function planChatVision(provider, task, image, signal, send = fetch
       : content
     if (typeof text !== 'string' || !text.trim()) throw Error('模型没有完成响应')
     if (format) return format.decode(text)
-    const actions = parseResult(text, task.controls, axContext, mapCanvas)
+    const actions = parseResult(text, null, axContext, mapCanvas)
     if (bounds && actions.some((a) => deskCanvasOutside(a, bounds))) {
       if (retriedCanvas) throw Error('画布区域校验未通过，请在画布内绘制')
       retriedCanvas = true

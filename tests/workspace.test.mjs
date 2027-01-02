@@ -50,10 +50,10 @@ test('label grammar supports full offline sequences and preserves quoted text', 
   assert.throws(() => parseResult('{"actions":[{"name":"locate","gesture":"click","label":"abc"}]}'))
 })
 test('spoken commands tolerate sentence punctuation without changing dictated text or allowing new keys', () => {
-  const spoken = (s) => planLocal(s, undefined, { voice: true })[0]
+  const spoken = (s) => planLocal(s, { voice: true })[0]
   assert.equal(spoken('Press Enter.').key, 'enter')
   assert.deepEqual(
-    planLocal('Press up then, press enter then select all.', undefined, { voice: true })
+    planLocal('Press up then, press enter then select all.', { voice: true })
       .slice(0, 3)
       .map((a) => a.key),
     ['up', 'enter', 'primary+a'],

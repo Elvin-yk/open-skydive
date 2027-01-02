@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { world } from './world.mjs'
 import { validAction } from './protocol.mjs'
+import { createActionEvidence, isUndoAction } from '../../src/turn-history.mjs'
 
 export const budget = { ms: 90000, actions: 16, turns: 8, batch: 4 }
 export async function episode(d, t, e, port) {
@@ -16,12 +17,14 @@ export async function episode(d, t, e, port) {
     return d.frame(index++)
   }
   const initial = await frame()
-  // An undo can erase the only visible evidence of an edit. Reuse planner views only.
-  const references = new Map([[0, initial]])
-  let source
+  const evidence = createActionEvidence()
+  const intermediateViews = () => evidence.completionViews().filter((view) => view.frame !== 0 && view.frame !== index - 1)
   const infer = async (image, reference) => {
     const turn = { frame: index - 1, historyLength: history.length }
-    if (reference) turn.reference = Array.isArray(reference) ? [...references.keys()] : 0
+    const source = evidence.copiedView()
+    if (reference) turn.reference = Array.isArray(reference)
+      ? [0, ...intermediateViews().map(({ frame }) => frame)]
+      : 0
     else if (source) turn.source = source.frame
     turns.push(turn)
     const response = await fetch('http://127.0.0.1:' + port + '/', {
@@ -47,22 +50,26 @@ export async function episode(d, t, e, port) {
       if (actions.length === 1 && ['done', 'blocked'].includes(actions[0]?.name)) {
         e.report = actions[0]
         if (e.report.name === 'done') {
-          const result = await infer(image, references.size > 1 ? [...references.values()] : initial)
+          const earlier = intermediateViews()
+          const result = await infer(image, earlier.length ? [initial, ...earlier.map(({ image }) => image)] : initial)
           e.accepted = result.complete === true
         }
         return
       }
-      if (port && actions[0]?.key === 'primary+z') references.set(index - 1, image)
-      for (const action of actions) {
+      let progressed = false
+      for (const [position, action] of actions.entries()) {
         if (!validAction(action)) throw Error('Invalid action')
         if (history.length >= budget.actions || elapsed() >= budget.ms) throw Error('Action or time budget')
         const receipt = await env.apply(action)
         history.push({ action, receipt })
-        // Keep the already shared view, never the clipboard contents or evaluator captures.
-        if (port && receipt === 'Copied') source = { frame: index - 1, image }
         if (!['Done', 'Window activated', 'Copied'].includes(receipt)) break
+        if (port && (position === 0 || receipt === 'Copied' || isUndoAction(action))) {
+          evidence.dispatched(action, { frame: index - 1, image })
+        }
+        progressed = true
       }
       image = await frame()
+      if (port) evidence.observed({ frame: index - 1, image }, { progressed })
       if (!port && n + 1 === t.script.length) return
     }
     e.plannerError = 'Turn budget'

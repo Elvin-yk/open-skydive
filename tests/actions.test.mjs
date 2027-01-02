@@ -362,10 +362,8 @@ test('AX resolution rejects duplicate IDs, undisplayed/disabled/forged targets, 
   assert.equal(sameAction(c1Frame1, c1Frame2), false)
   assert.equal(sameAction(c1Frame1, action({ name: 'click', x: 200, y: 300 })), false)
 
-  // Canvas controls & plain coordinates regression without AX context.
-  const canvasClick = modelAction({ name: 'click', target: 'title', x: 1, y: 2 }, { title: { x: 420, y: 180 } })
-  assert.deepEqual(canvasClick, { name: 'click', x: 420, y: 180 })
-  assert.equal(isAxClick(canvasClick), false)
+  assert.throws(() => modelAction({ name: 'click', target: 'title' }, { title: { x: 420, y: 180 } }), /未解析/)
+  assert.deepEqual(modelAction({ name: 'click', x: 420, y: 180 }), { name: 'click', x: 420, y: 180 })
 })
 
 test('canAutoRunOrdinary permits routine desktop steps and excludes sends, submit keys, drags, AX, OCR, and flagged actions', () => {

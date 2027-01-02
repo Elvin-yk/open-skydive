@@ -238,7 +238,7 @@ test('offline Chinese and English control-number grammar supports text and voice
     ['标注编号 7', { name: 'controlNumber', gesture: 'mark', number: 7 }],
     ['mark 7', { name: 'controlNumber', gesture: 'mark', number: 7 }],
   ]) {
-    assert.deepEqual(planLocal(text, null, { voice: true })[0], expected, text)
+    assert.deepEqual(planLocal(text, { voice: true })[0], expected, text)
   }
 
   // Coordinate pairs and quoted literal numbers must remain untouched.

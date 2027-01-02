@@ -94,13 +94,13 @@ test('text planner binds a reviewed send to the observed control using labels on
   assert.deepEqual(actions[0].messageReview, messageReview)
 })
 
-test('DeepSeek reasons over an OCR revision and stays in fast mode on the practice canvas', async () => {
+test('DeepSeek reasons over an OCR revision', async () => {
   const config = { responses: 'https://example.invalid/v1/responses', token: 'test', model: 'deepseek-v4.1-flash' }
   const task = {
     goal: { originalRequest: 'Save note', revisions: ['Keep the note open without saving.'] },
     config: {}, memory: [], history: [],
   }
-  for (const labels of [readBoxes(sample), null]) {
+  for (const labels of [readBoxes(sample)]) {
     await textPlan(config, task, labels, new AbortController().signal, async (_url, { body }) => {
       const request = JSON.parse(body)
       assert.equal(request.thinking.type, labels ? 'enabled' : 'disabled')
@@ -501,7 +501,7 @@ test('text planner handles fenced JSON edits, array content blocks, unique label
 
   // Markdown-fenced edit JSON resolves cleanly instead of falling back to parseResult and failing on unknown action "edit".
   const fencedEdit = '```json\n{"actions":[{"name":"edit","label":"Note Title","text":"Architecture v2"}]}\n```'
-  const resolved = resolveTextActions(fencedEdit, targets, undefined, labels)
+  const resolved = resolveTextActions(fencedEdit, targets, labels)
   assert.deepEqual(resolved, [
     { name: 'click', x: 200, y: 120 },
     { name: 'key', key: 'primary+a' },
@@ -512,7 +512,6 @@ test('text planner handles fenced JSON edits, array content blocks, unique label
   const pipeResolved = resolveTextActions(
     JSON.stringify({ actions: [{ name: 'edit', label: 'Summary', text: 'All green' }] }),
     targets,
-    undefined,
     labels,
   )
   assert.equal(pipeResolved[0].y, 280)
@@ -520,7 +519,6 @@ test('text planner handles fenced JSON edits, array content blocks, unique label
   const starResolved = resolveTextActions(
     JSON.stringify({ actions: [{ name: 'edit', label: 'Event Name', text: 'Q4' }] }),
     targets,
-    undefined,
     labels,
   )
   assert.equal(starResolved[0].y, 200)
@@ -536,7 +534,6 @@ test('text planner handles fenced JSON edits, array content blocks, unique label
       resolveTextActions(
         JSON.stringify({ actions: [{ name: 'edit', label: 'Name', text: 'Chris' }] }),
         dupTargets,
-        undefined,
         dupLabels,
       ),
     /找到多个相同的控件/,

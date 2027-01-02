@@ -15,7 +15,6 @@ import {
   matchSemanticControl,
   parseWorkflowTrigger,
   renderWorkflowSteps,
-  resolveCanvasWorkflowStep,
   resolveWorkflowParams,
   validateWorkflow,
   validateWorkflowStore,
@@ -226,7 +225,7 @@ test('empty optional parameters retain final-field validation and sensitive targ
 test('optional workflow parameters start replay without a missing-parameter prompt', async () => {
   const workflow = validateWorkflow({
     name: 'Report',
-    scope: 'canvas',
+    scope: 'any',
     params: [{ name: 'note', required: false }],
     steps: [{ name: 'type', text: 'Report{{note}}' }],
   })
@@ -1361,21 +1360,6 @@ test('cross-step foreign app focus departure aborts workflow and verifyStep neve
   }
 })
 
-test('resolveCanvasWorkflowStep preserves messageReview and resolves canvas semantic controls', () => {
-  const res = resolveCanvasWorkflowStep(
-    {
-      name: 'click',
-      target: '日落',
-      messageReview: { recipient: 'Team', text: 'Done' },
-    },
-    { dusk: { x: 320, y: 780, width: 80, height: 32 } },
-  )
-  assert.equal(res.status, 'ready')
-  assert.equal(res.action.x, 320)
-  assert.equal(res.action.y, 780)
-  assert.deepEqual(res.action.messageReview, { recipient: 'Team', text: 'Done' })
-})
-
 test('a saved draft cannot repeat private inputs in its name, id, effect, or literal template text', () => {
   const text = 'Client Orion {{untrusted}}'
   const { workflow } = extractWorkflowDraft({
@@ -1391,12 +1375,12 @@ test('a saved draft cannot repeat private inputs in its name, id, effect, or lit
 })
 
 test('workflow scope, application and pending parameters are bound to the intended replay', async () => {
-  let workflow = validateWorkflow({ name: 'Write', scope: 'canvas', steps: [{ name: 'type', text: '{{title}}' }] })
+  let workflow = validateWorkflow({ name: 'Write', scope: 'any', steps: [{ name: 'type', text: '{{title}}' }] })
   const store = { get: () => workflow }
   const session = new Session({ focusToken: () => 42 }, () => {})
   session.config = { ...session.config, desktop: true }
   const runner = createWorkflowRunner({ session, store, hasControl: () => true, getFocusName: () => 'Other' })
-  assert.throws(() => runner.trigger(workflow.id), /画布/)
+  assert.throws(() => validateWorkflow({ ...workflow, scope: 'canvas' }), /范围/)
   assert.throws(() => validateWorkflow({ ...workflow, scope: 'unknown' }), /范围/)
   assert.throws(() => findWorkflowByNameOrId([workflow, { ...workflow, id: 'copy' }], 'write'), /同名/)
   assert.equal(isSameFocusOwner('123:42', 'App', '456:43', 'App'), false)
@@ -1454,29 +1438,6 @@ test('vision fallback has the native planner config but no local AX observations
   assert.equal(call.task.config, config)
   assert.match(requestText(call.task), /Save/)
   assert.doesNotMatch(JSON.stringify(call.task) + requestText(call.task), /Private local label|private value|Private panel|AXButton/)
-})
-
-test('missing effect evidence or takeover during verification never repeats a dispatched step', async () => {
-  for (const interrupt of [false, true]) {
-    const actions = []
-    const session = new Session({ perform: async (a) => actions.push(a.name) }, () => {})
-    const workflow = validateWorkflow({
-      name: 'Verify', scope: 'canvas',
-      steps: [{ name: 'click', target: 'star', expectedEffect: 'Star changes' }, { name: 'click', target: 'reset' }],
-    })
-    const runner = createWorkflowRunner({
-      session, store: { get: () => workflow },
-      getCanvasControls: async () => {
-        if (!actions.length) return { star: { x: 200, y: 300 } }
-        if (interrupt) session.takeOver('paused')
-        return null
-      },
-    })
-    await runner.trigger(workflow.id).promise
-    assert.equal(session.state.phase, interrupt ? 'paused' : 'error')
-    await session.resume()
-    assert.deepEqual(actions, ['click'])
-  }
 })
 
 test('Windows workflow reads check the user ACL before loading saved data', () => {
@@ -1575,25 +1536,12 @@ function scrollReplay({ workflow, store = { get: () => workflow }, desktop, obse
       snapshot: async () => (typeof observation === 'function' ? observation() : observation),
       ...(hitTest && { hitTest }),
     }),
-    getCanvasControls: async () => ({}),
     locateOcr: () => { fallbackCalls++; throw Error('unexpected OCR fallback') },
     hasAuthorizedVisionModel: () => true,
     relocateWithVision: () => { fallbackCalls++; throw Error('unexpected vision fallback') },
   })
   return { session, runner, wheels, fallbackCalls: () => fallbackCalls, switchFocus: () => { focus = 'other'; session.observeFocus(focus) } }
 }
-
-test('a saved positioned scroll keeps its coordinates on the practice canvas', async () => {
-  const { workflow } = extractWorkflowDraft({ desktop: false, steps: [
-    { name: 'scroll', x: 800, y: 500, dy: 600 },
-  ] }, { name: 'Scroll right pane' })
-  assert.deepEqual(workflow.steps[0].relativePos, { x: 800, y: 500 })
-  assert.deepEqual(resolveCanvasWorkflowStep(workflow.steps[0], {}).action, { name: 'scroll', x: 800, y: 500, dy: 600 })
-  const { session, runner, wheels } = scrollReplay({ workflow, desktop: false })
-  await runner.trigger(workflow.id).promise
-  assert.equal(session.state.phase, 'done')
-  assert.deepEqual(wheels, [{ name: 'scroll', x: 800, y: 500, dy: 600 }])
-})
 
 const scrollField = { id: 'pane', name: 'Results', role: 'AXScrollArea', context: 'Editor', x: 800, y: 500 }
 const scrollObservation = (...candidates) => ({ ok: true, observation: makeAxObservation({ candidates }) })
@@ -1781,7 +1729,7 @@ test('legacy workflows can submit pending parameters after metadata timestamps c
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const store = createWorkflowStore({ directory })
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-01-01T00:00:00Z') })
-  const definition = { id: 'legacy', name: 'Report', scope: 'canvas', steps: [{ name: 'type', text: 'Report {{title}}' }] }
+  const definition = { id: 'legacy', name: 'Report', scope: 'any', steps: [{ name: 'type', text: 'Report {{title}}' }] }
   // Create the private file through the normal store (including Windows ACL);
   // then simulate a supported older entry lacking both metadata timestamps.
   store.save(definition)
@@ -1831,7 +1779,7 @@ test('legacy workflows can submit pending parameters after metadata timestamps c
 
 test('pending parameter replay uses the exact definition whose revision was checked', async () => {
   const original = validateWorkflow({
-    id: 'snapshot', name: 'Report', scope: 'canvas', steps: [{ name: 'type', text: 'Original {{title}}' }],
+    id: 'snapshot', name: 'Report', scope: 'any', steps: [{ name: 'type', text: 'Original {{title}}' }],
   })
   const changed = validateWorkflow({ ...original, steps: [{ name: 'type', text: 'Different {{title}}' }] })
   let reads = 0
@@ -1884,4 +1832,28 @@ test('workflow extraction never keeps parameters of discarded steps', async () =
   assert.deepEqual(valid.params.map(p => p.name), extractPlaceholders(valid))
   assert.equal(valid.params.length, 2)
   assert.equal(valid.steps.length, 2)
+})
+
+test('a retired practice workflow in a mixed store does not hide or rewrite desktop workflows', () => {
+  const directory = makeTempDir()
+  try {
+    const store = createWorkflowStore({ directory })
+    const desktop = {
+      id: 'desktop-note', name: 'Write note', scope: 'desktop',
+      steps: [{ name: 'type', text: '{{title}}' }],
+    }
+    const retired = {
+      id: 'retired-practice', name: 'Old practice', scope: 'canvas',
+      steps: [{ name: 'click', target: 'dusk', canvasTarget: 'dusk' }],
+    }
+    writeFileSync(store.filePath, JSON.stringify({ version: 1, workflows: [retired, desktop] }), { mode: 0o600 })
+    assert.deepEqual(store.list().map(({ id }) => id), ['desktop-note'])
+    assert.equal(store.get('desktop-note').steps[0].text, '{{title}}')
+    assert.equal(store.get('retired-practice'), null)
+    assert.deepEqual(validateWorkflowStore({ version: 1, workflows: [retired, desktop] }).workflows.map(({ id }) => id), ['desktop-note'])
+    store.save({ ...desktop, name: 'Write updated note' })
+    assert.deepEqual(JSON.parse(readFileSync(store.filePath, 'utf8')).workflows.find(({ id }) => id === retired.id), retired)
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
 })

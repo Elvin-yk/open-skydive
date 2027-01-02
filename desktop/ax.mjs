@@ -11,7 +11,7 @@ import {
   waitForAxWakeup,
 } from '../src/ax-state.mjs'
 import { compareEvidence } from './capture.mjs'
-import { AX_VISION_SLOTS, isIsolatedVisionSlot, SUPPORTED_AX_PLATFORMS, supportsAxTree } from './native-route.mjs'
+import { AX_VISION_SLOTS, SUPPORTED_AX_PLATFORMS, supportsAxTree } from './native-route.mjs'
 
 export { detectAxWaitWakeup, diffAxObservations, isJitterOnlyTextChange, readbackAxAction, waitForAxWakeup }
 
@@ -523,6 +523,27 @@ export async function captureAxPreview(control, collector, focusOrPid, signal, o
 
 // Acquire a fresh screenshot and matching AX snapshot in the same observation.
 // Any change to focus, display, viewport or panel bounds drops the AX tree.
+// A native AX label can contain hidden text. Include it for planning only
+// when local OCR corroborates it in the same masked frame.
+export function screenAxObservation(observation, labels = []) {
+  const normalize = (text) => (text ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
+  const candidates = observation.occlusionVerified === false || observation.sensitiveBoundaryUnknown
+    ? []
+    : observation.candidates.flatMap(({ id, role, name, x, y, width, height, offscreen, disabled }) => {
+        if (offscreen || disabled || !name || /secure|password/i.test(role)) return []
+        const rect = observation.bindings[id]?.rawRect
+        const window = observation.scope?.windowRect
+        if (window && (!rect || rect.x < window.x || rect.y < window.y ||
+          rect.x + rect.width > window.x + window.width || rect.y + rect.height > window.y + window.height)) return []
+        const label = labels.find((box) => normalize(box.text) === normalize(name) &&
+          Math.abs(box.x - x) + box.width / 2 <= width / 2 + 5 &&
+          Math.abs(box.y - y) + box.height / 2 <= height / 2 + 5)
+        return label ? [{ id, role, name: label.text, x, y, width, height }] : []
+      })
+  const bindings = Object.fromEntries(candidates.map(({ id }) => [id, observation.bindings[id]]))
+  return { ...observation, candidates, bindings }
+}
+
 export async function captureDesktopSample({
   task,
   provider,
@@ -540,6 +561,7 @@ export async function captureDesktopSample({
   getDisplays = null,
   assertDisplay,
   getAxCollector,
+  visibleLabels,
   excludePid = process.pid,
   budgetMs,
 }) {
@@ -592,12 +614,13 @@ export async function captureDesktopSample({
       observation: { ...observation, readOnly: true, candidates: [], bindings: {} },
     }
   }
-  if (isIsolatedVisionSlot(task.config.modelSlot) && observation.candidates.some((c) => c.offscreen)) {
-    const candidates = observation.candidates.filter((c) => !c.offscreen)
-    const bindings = Object.fromEntries(candidates.map(({ id }) => [id, observation.bindings[id]]))
-    return { frame: cap.frame, observation: { ...observation, candidates, bindings } }
-  }
-  return { frame: cap.frame, observation }
+  if (!visibleLabels) return { frame: cap.frame, observation }
+  const labels = observation.candidates.length && !observation.sensitiveBoundaryUnknown
+    ? await visibleLabels(cap.frame, signal) : []
+  signal.throwIfAborted()
+  assertDisplay()
+  if (invalidScope()) return { frame: cap.frame, observation: null }
+  return { frame: cap.frame, observation: screenAxObservation(observation, labels) }
 }
 
 // Shared post-click evidence + frame-bound AX registration used by desktop/main.mjs
@@ -619,6 +642,7 @@ export async function observeDesktopFrame({
   now = () => performance.now(),
 }) {
   const previous = task.history.at(-1)
+  const lastInput = task.lastInputAction ?? previous
   const axPrevious = isAxClick(previous)
   const priorAxObservation = task.lastAxObservation ?? null
   const checking = Boolean(
@@ -642,7 +666,7 @@ export async function observeDesktopFrame({
     (s) => digest(unwrap(s)),
     (s) => {
       const obs = typeof s === 'string' ? null : s?.observation ?? null
-      readback = obs ? readbackAxAction(priorAxObservation, obs, previous) : null
+      readback = obs ? readbackAxAction(priorAxObservation, obs, lastInput) : null
       if (!checking) return true
       const frame = unwrap(s)
       evidence = describeFrame(frame)
@@ -654,7 +678,7 @@ export async function observeDesktopFrame({
   )
   const frame = unwrap(sample)
   const observation = typeof sample === 'string' ? null : sample.observation ?? null
-  if (!readback && observation) readback = readbackAxAction(priorAxObservation, observation, previous)
+  if (!readback && observation) readback = readbackAxAction(priorAxObservation, observation, lastInput)
   const axConfirmed = readback?.status === 'changed'
   task.distantChange = Boolean(change?.changed && !change.relevant && !axConfirmed && allowDistantChange)
   if (checking && !change?.relevant && !axConfirmed && !task.distantChange) {
@@ -672,12 +696,6 @@ export async function observeDesktopFrame({
     task.recordAxReadback(readback)
   } else {
     task.axReadback = readback
-  }
-  const axDelta = observation ? diffAxObservations(priorAxObservation, observation) : null
-  if (typeof task.recordAxDelta === 'function') {
-    task.recordAxDelta(axDelta)
-  } else {
-    task.axDelta = axDelta
   }
   if (observation && canRecordAx() && !signal.aborted) {
     task.recordObservation(observation)

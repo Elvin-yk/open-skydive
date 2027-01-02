@@ -26,16 +26,15 @@ import {
   assertWorkflowInputFocus,
   assertWorkflowScope,
   buildNonPointerWorkflowAction,
-  canvasStateChanged,
   findWorkflowByNameOrId,
   isSameFocusOwner,
   matchSemanticControl,
   parseWorkflowTrigger,
   renderWorkflowSteps,
-  resolveCanvasWorkflowStep,
   resolveWorkflowParams,
   validateWorkflow,
   validateWorkflowStore,
+  isRetiredCanvasWorkflow,
   workflowRevision,
 } from '../src/workflows.mjs'
 
@@ -152,6 +151,11 @@ export function createWorkflowStore({
       if (!id) throw Error('工作流存储文件包含无效条目')
       if (seenIds.has(id)) throw Error(`存在重复的工作流 id：${id}`)
       seenIds.add(id)
+      // Keep retired entries intact without exposing them for replay.
+      if (isRetiredCanvasWorkflow(item)) {
+        entries.push({ id, blocked: item })
+        continue
+      }
       // Validate the whole workflow first. Only structurally valid entries
       // rejected solely by the newly added sensitive labels are kept as blocked
       // legacy records; structural errors and legacy-blocked labels still fail.
@@ -331,7 +335,6 @@ export function createWorkflowRunner({
   getFocusName = () => '',
   getLocalAx = () => null,
   restoreTargetFocus = null,
-  getCanvasControls = null,
   locateOcr = null,
   hasAuthorizedVisionModel = () => false,
   relocateWithVision = null,
@@ -430,17 +433,10 @@ export function createWorkflowRunner({
     signal.throwIfAborted()
     if (beforeEvidence) ctx.recordEvidence(beforeEvidence)
 
-    const beforeCanvas =
-      !isDesktop && typeof getCanvasControls === 'function'
-        ? await getCanvasControls(signal)
-        : null
-    signal.throwIfAborted()
-
     const beforeFocus = isDesktop ? getFocusToken?.() : undefined
     const meta = {
       beforeEvidence,
       beforeAx: summarizeAxState(axObs),
-      beforeCanvas,
       beforeFocus,
       beforeFocusName: isDesktop && beforeFocus != null ? getFocusName?.(beforeFocus) || '' : '',
     }
@@ -465,11 +461,7 @@ export function createWorkflowRunner({
       }
     }
 
-    // Practice canvas semantic relocation (no model needed).
-    if (!isDesktop) {
-      const resolvedCanvas = resolveCanvasWorkflowStep(step, beforeCanvas)
-      return resolvedCanvas.status === 'ready' ? { ...resolvedCanvas, meta } : resolvedCanvas
-    }
+    if (!isDesktop) throw Error('请切换到桌面后运行此工作流')
 
     // Desktop pointer steps:
     // Priority 1: Local AX semantic match (name + role + parent panel context).
@@ -715,12 +707,7 @@ export function createWorkflowRunner({
       reason: 'effect_unverified',
       message: `未能确认步骤预期效果（${step.expectedEffect}），已停止重放，请检查屏幕。`,
     }
-    if (!cfg.desktop) {
-      if (!step.expectedEffect) return { ok: true }
-      const afterCanvas = await getCanvasControls?.(signal)
-      signal.throwIfAborted()
-      return canvasStateChanged(ctx.meta?.beforeCanvas, afterCanvas) ? { ok: true } : unverified
-    }
+    if (!cfg.desktop) return step.expectedEffect ? unverified : { ok: true }
     // Check focus continuity: never treat departure to a foreign app as verified completion.
     const focusNow = getFocusToken?.()
     if (ctx.meta?.beforeFocus !== undefined) {

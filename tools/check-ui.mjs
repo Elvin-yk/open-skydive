@@ -90,6 +90,37 @@ try {
     console.log('Workflow forms reject duplicate submissions OK')
   }
 
+  async function checkLegacyWorkflowStorage() {
+    const page = await browser.newPage({ locale: 'en' })
+    const key = 'skydive_workflows_v1'
+    const retired = {
+      id: 'legacy', name: 'Earlier practice', version: 1, scope: 'canvas',
+      steps: [{ name: 'type', target: 'title', text: 'Original text' }],
+    }
+    const active = {
+      id: 'active', name: 'Reusable wait', version: 1, scope: 'any',
+      steps: [{ name: 'wait', ms: 120 }],
+    }
+    try {
+      await page.goto(origin + '/ui/index.html')
+      await page.evaluate(([key, retired, active]) => {
+        localStorage.setItem(key, JSON.stringify({ version: 1, workflows: [retired, active] }))
+      }, [key, retired, active])
+      await page.reload()
+      const prompt = page.locator('#prompt')
+      await prompt.waitFor()
+      await prompt.fill('/')
+      assert.deepEqual(await page.locator('.wfSlashName').allTextContents(), [active.name])
+      await page.locator('[data-wf-delete="active"]').click()
+      await page.locator('.wfSlashRow').waitFor({ state: 'detached' })
+      const stored = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), key)
+      assert.deepEqual(stored, { version: 1, workflows: [retired] })
+    } finally {
+      await page.close()
+    }
+    console.log('Browser preview preserves earlier workflows after deletion OK')
+  }
+
   async function checkLayout([url, lang, width, height]) {
     if (url.startsWith('file:') && !existsSync('out/open-skydive.html'))
       throw Error('Run npm run build:demo first')
@@ -239,6 +270,7 @@ try {
   }
 
   await checkWorkflowForms()
+  await checkLegacyWorkflowStorage()
   await Promise.all([
     ...layouts.map(checkLayout),
     checkSpanishDemo(),

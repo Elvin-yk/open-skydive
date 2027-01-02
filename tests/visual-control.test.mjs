@@ -623,3 +623,72 @@ test('visualPlanner adapts temperature, thinking, and coordinates for Kimi, Doub
   assert.equal(extractCachedTokens({ usage: { cache_read_input_tokens: 2048 } }), 2048)
   assert.equal(extractCachedTokens({}), 0)
 })
+
+test('runVisualTask can revisit one control after two observed waits, while a no-op repeat is blocked', async () => {
+  const server = createServer((_request, response) => {
+    response.setHeader('content-type', 'text/html')
+    response.end(`<!doctype html><button id="button">Check door</button>
+      <div role="status" style="position:absolute;top:150px;left:100px;width:180px;height:80px">Stand by</div>
+      <script>
+        let phase = 0
+        let clicks = 0
+        const cue = document.querySelector('[role=status]')
+        window.advance = () => setTimeout(() => {
+          cue.textContent = ++phase === 1 ? 'Prepare to open' : 'Door is ready'
+          cue.style.background = phase === 1 ? 'orange' : 'green'
+        }, 700)
+        button.onclick = () => {
+          button.blur()
+          clicks++
+          if (phase === 2) cue.textContent = 'Checked after the cue'
+        }
+        window.clicks = () => clicks
+      </script>`)
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } })
+    await page.goto(`http://127.0.0.1:${server.address().port}/`)
+    let turn = 0
+    let target
+    const events = []
+    const result = await runVisualTask({
+      page,
+      goal: 'Check the door again once the second cue appears.',
+      config: { chatUrl: 'http://127.0.0.1:9999/v1/chat/completions', chatModel: 'gpt-6.1-terra-azure' },
+      slot: 'chat',
+      signal: AbortSignal.timeout(18000),
+      log: (kind, details) => events.push({ kind, ...details }),
+      async send(_url, init) {
+        const body = JSON.parse(init.body)
+        const input = JSON.parse(body.messages.at(-1).content[0].text)
+        let reply
+        if (body.messages[0].content.includes('blind visual auditor')) {
+          reply = { complete: (await page.getByRole('status').textContent()) === 'Checked after the cue' }
+        } else {
+          turn++
+          target ??= input.uiControls?.find((c) => c.name === 'Check door')?.id
+          assert.ok(target)
+          if (turn === 3 || turn === 4) {
+            if (turn === 3) assert.equal(input.feedback.repeated, true)
+            await page.evaluate(() => window.advance())
+            reply = { actions: [{ name: 'wait', watchUntil: 'Door cue', region: [75, 115, 240, 190], timeoutMs: 1600 }] }
+          } else if (turn <= 5) {
+            reply = { actions: [{ name: 'click', target }] }
+          } else {
+            reply = { actions: [{ name: 'done', text: 'Checked after the cue' }] }
+          }
+        }
+        return Response.json({ choices: [{ message: { content: JSON.stringify(reply) }, finish_reason: 'stop' }] })
+      },
+    })
+    assert.equal(result.phase, 'done', result.reason)
+    assert.equal(await page.evaluate(() => window.clicks()), 2)
+    assert.equal(events.filter(({ kind }) => kind === 'repeat').length, 1)
+    assert.equal(events.filter(({ kind, reason }) => kind === 'watch' && ['change', 'ax_delta'].includes(reason)).length, 2)
+  } finally {
+    await browser.close()
+    server.close()
+  }
+})

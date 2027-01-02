@@ -1,3 +1,4 @@
+import { createAxIds } from '../src/ax-state.mjs'
 import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { projectWindowBounds } from '../src/viewport.mjs'
@@ -551,7 +552,7 @@ function validateParents(api, start, expectedHwnd, expectedPid, expectedContext,
   }
 }
 
-function selectCandidates(discovered, { maxNodes, maxPromptChars, pid, winInfo, stats }) {
+function selectCandidates(discovered, { maxNodes, maxPromptChars, pid, winInfo, stats, idFor }) {
   const nameCounts = new Map()
   const sigCounts = new Map()
   const nativeIdCounts = new Map()
@@ -588,7 +589,9 @@ function selectCandidates(discovered, { maxNodes, maxPromptChars, pid, winInfo, 
       break
     }
     const d = eligible[i]
-    const id = 'c' + (candidates.length + 1)
+    const id = d.uniqueNativeId
+      ? idFor(d.role, d.uniqueNativeId)
+      : idFor(d.role, normKey(d.name), normKey(d.context))
     const candidate = {
       id,
       role: d.role,
@@ -596,8 +599,6 @@ function selectCandidates(discovered, { maxNodes, maxPromptChars, pid, winInfo, 
       ...(d.includeContext ? { context: d.context } : {}),
       ...d.norm,
       ...d.states,
-      ...(d.offscreen ? { offscreen: true } : {}),
-      ...(d.scrollHint ? { scrollHint: d.scrollHint } : {}),
     }
     const cost = JSON.stringify(candidate).length + 1
     if (candidates.length > 0 && promptChars + cost > maxPromptChars) {
@@ -626,6 +627,7 @@ function selectCandidates(discovered, { maxNodes, maxPromptChars, pid, winInfo, 
 
 export function createWindowsAxReader(api = winAxApi(), now = () => performance.now()) {
   let closed = false
+  const idsForSnapshot = createAxIds()
 
   function makeBudget(startedAt, budgetMs) {
     const deadline = startedAt + budgetMs
@@ -815,31 +817,17 @@ export function createWindowsAxReader(api = winAxApi(), now = () => performance.
           }
 
           if (role) {
-            const isOffscreenDocControl = Boolean(offscreenDocVert && rect && rect.width >= 4 && rect.height >= 4)
-            if (!rect || rect.width < 4 || rect.height < 4 || (!rectContained(rect, area) && !isOffscreenDocControl)) {
+            if (offscreenDocVert || !rect || rect.width < 4 || rect.height < 4 || !rectContained(rect, area)) {
               stats.skippedClipped++
-            } else if (!isOffscreenDocControl && maskRects.some((m) => rectsIntersect(rect, m))) {
+            } else if (maskRects.some((m) => rectsIntersect(rect, m))) {
               stats.skippedOccluded++
             } else if (info.isEnabled === false) {
               stats.skippedDisabled++
-            } else if (info.isOffscreen && !isOffscreenDocControl) {
+            } else if (info.isOffscreen) {
               stats.skippedOccluded++
             } else {
               const isRow = info.controlType === WIN_CONTROL_TYPE.DATA_ITEM || info.controlType === WIN_CONTROL_TYPE.TREE_ITEM
-              const name = isOffscreenDocControl
-                ? sanitizeText(api.getName(ref), maxNameChars)
-                : readActionableName(
-                    api,
-                    ref,
-                    info,
-                    role,
-                    area,
-                    maskRects,
-                    mapping,
-                    maxNameChars,
-                    budget,
-                    children,
-                  )
+              const name = readActionableName(api, ref, info, role, area, maskRects, mapping, maxNameChars, budget, children)
               if (budget.expired()) {
                 stats.budgetExceeded = true
                 return finish({ ok: false, reason: 'timeout' })
@@ -848,11 +836,6 @@ export function createWindowsAxReader(api = winAxApi(), now = () => performance.
               if (!name && !nativeId) {
                 stats.skippedUnnamed++
               } else if (!isRow || (name && (!children || children.length <= 2))) {
-                const scrollHint = isOffscreenDocControl
-                  ? rect.y + rect.height <= area.y
-                    ? 'above'
-                    : 'below'
-                  : undefined
                 discovered.push({
                   role,
                   rawRole: info.controlType,
@@ -863,7 +846,6 @@ export function createWindowsAxReader(api = winAxApi(), now = () => performance.
                   states: readStates(api, ref, info, role),
                   nativeId,
                   path,
-                  ...(isOffscreenDocControl ? { offscreen: true, scrollHint } : {}),
                 })
                 stats.discovered++
               }
@@ -934,7 +916,9 @@ export function createWindowsAxReader(api = winAxApi(), now = () => performance.
 
       const { candidates, bindings } = sensitiveBoundaryUnknown
         ? { candidates: [], bindings: Object.create(null) }
-        : selectCandidates(discovered, { maxNodes, maxPromptChars, pid, winInfo, stats })
+        : selectCandidates(discovered, {
+          maxNodes, maxPromptChars, pid, winInfo, stats, idFor: idsForSnapshot(winInfo.windowId),
+        })
       if (sensitiveBoundaryUnknown) stats.exported = 0
 
       return finish({
@@ -945,6 +929,7 @@ export function createWindowsAxReader(api = winAxApi(), now = () => performance.
           capturedAt: startedAt,
           scope: {
             area: { ...area },
+            windowRect: { ...winInfo.windowRect },
             panels: panelRects.map((p) => ({ ...p })),
             display: request.display ? { ...request.display } : null,
           },

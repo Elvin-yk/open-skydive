@@ -104,7 +104,6 @@ const sources = {
     'actions.mjs',
     'activity.mjs',
     'ax-state.mjs',
-    'canvas-state.mjs',
     'context-compaction.mjs',
     'fast.mjs',
     'follow-up.mjs',

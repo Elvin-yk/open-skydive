@@ -33,8 +33,8 @@ const ACTION_NAME_SET = new Set(WORKFLOW_ACTION_NAMES)
 const POINTER_ACTIONS = new Set(['click', 'doubleClick', 'rightClick', 'drag', 'mark', 'arrow', 'move'])
 const MARK_COLORS = new Set(['blue', 'red', 'green', 'amber', 'white', 'black'])
 const MARK_SHAPES = new Set(['circle', 'box', 'label'])
-const SCOPES = new Set(['any', 'desktop', 'canvas'])
-const CANVAS_TARGETS = new Set(['title', 'sea', 'dusk', 'forest', 'star', 'reset', 'swatches'])
+const SCOPES = new Set(['any', 'desktop'])
+
 
 const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 const FORBIDDEN_RAW_STEP_KEYS = new Set([
@@ -315,13 +315,6 @@ function validateStep(raw, index, onSensitive) {
     ...(relativePos ? { relativePos } : {}),
   }
 
-  if (raw.canvasTarget !== undefined && raw.canvasTarget !== '') {
-    if (typeof raw.canvasTarget !== 'string' || !CANVAS_TARGETS.has(raw.canvasTarget)) {
-      throw Error(`第 ${index + 1} 步画布目标无效`)
-    }
-    step.canvasTarget = raw.canvasTarget
-  }
-
   switch (name) {
     case 'type': {
       step.text = cleanStepText(raw.text, MAX_TEXT_LEN, `第 ${index + 1} 步输入文本`, { required: true })
@@ -387,7 +380,7 @@ function validateStep(raw, index, onSensitive) {
     case 'doubleClick':
     case 'rightClick':
     case 'move': {
-      if (!target && !step.canvasTarget && !relativePos) {
+      if (!target && !relativePos) {
         throw Error(`第 ${index + 1} 步缺少目标控件语义或相对位置参考`)
       }
       break
@@ -421,6 +414,11 @@ function validateStep(raw, index, onSensitive) {
   return step
 }
 
+export function isRetiredCanvasWorkflow(item) {
+  return item?.scope === 'canvas' ||
+    (Array.isArray(item?.steps) && item.steps.some((step) => Boolean(step?.canvasTarget)))
+}
+
 export function validateWorkflow(raw, { generateId = true, onSensitive = null } = {}) {
   assertSafeObjectTree(raw)
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -430,7 +428,7 @@ export function validateWorkflow(raw, { generateId = true, onSensitive = null } 
   const description = cleanSingleLine(raw.description, MAX_WORKFLOW_DESC_LEN, '工作流说明')
   const appHint = cleanSingleLine(raw.appHint, 80, '目标应用提示')
   const scope = raw.scope ?? 'any'
-  if (!SCOPES.has(scope)) throw Error('工作流运行范围无效')
+  if (!SCOPES.has(scope) || isRetiredCanvasWorkflow(raw)) throw Error('工作流运行范围无效')
   let id = typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : ''
   if (!id) {
     if (!generateId) throw Error('工作流缺少 id')
@@ -524,6 +522,7 @@ export function validateWorkflowStore(raw) {
   const seenIds = new Set()
   const workflows = []
   for (const item of list) {
+    if (isRetiredCanvasWorkflow(item)) continue
     const wf = validateWorkflow(item, { generateId: false })
     if (seenIds.has(wf.id)) throw Error(`存在重复的工作流 id：${wf.id}`)
     seenIds.add(wf.id)
@@ -535,7 +534,7 @@ export function validateWorkflowStore(raw) {
 }
 
 function deriveParamBaseName(step, fallbackIndex) {
-  const hint = String(step.target || step.canvasTarget || step.context || '')
+  const hint = String(step.target || step.context || '')
     .normalize('NFKC')
     .trim()
     .replace(/[^\p{L}\p{N}_\u4e00-\u9fff]+/gu, '_')
@@ -626,9 +625,6 @@ export function extractWorkflowDraft(taskRecord, { name, description = '', keepS
       ...(cleanEffect ? { expectedEffect: cleanEffect } : {}),
       ...(relativePos ? { relativePos } : {}),
       ...(relativeEnd ? { relativeEnd } : {}),
-      ...(typeof item.canvasTarget === 'string' && CANVAS_TARGETS.has(item.canvasTarget)
-        ? { canvasTarget: item.canvasTarget }
-        : {}),
     }
 
     // Stage parameters with their step: a discarded step must not leave
@@ -668,7 +664,7 @@ export function extractWorkflowDraft(taskRecord, { name, description = '', keepS
       }
     }
 
-    if (POINTER_ACTIONS.has(step.name) && !step.target && !step.canvasTarget && !step.relativePos) continue
+    if (POINTER_ACTIONS.has(step.name) && !step.target && !step.relativePos) continue
 
     if (item.messageReview && typeof item.messageReview === 'object') {
       const rec = String(item.messageReview.recipient || '').trim()
@@ -711,7 +707,7 @@ export function extractWorkflowDraft(taskRecord, { name, description = '', keepS
     typeof taskRecord.appHint === 'string' && !isPrivate(taskRecord.appHint)
       ? taskRecord.appHint.trim().slice(0, 80)
       : ''
-  const scope = SCOPES.has(taskRecord.scope) ? taskRecord.scope : taskRecord.desktop ? 'desktop' : 'canvas'
+  const scope = SCOPES.has(taskRecord.scope) ? taskRecord.scope : taskRecord.desktop ? 'desktop' : 'any'
 
   const workflow = validateWorkflow({
     id: makeWorkflowId(draftName),
@@ -743,10 +739,10 @@ export function suggestWorkflow(patterns, record) {
   let target = false
   for (const step of draft.steps) {
     if (['click','doubleClick','rightClick'].includes(step.name)) {
-      if (!step.target && !step.canvasTarget) return false
+      if (!step.target) return false
       target = true
     } else if (!['type','key','scroll','wait'].includes(step.name)) return false
-    shape.push([step.name, step.canvasTarget, step.target, step.role, step.context, step.key, step.dx, step.dy])
+    shape.push([step.name, step.target, step.role, step.context, step.key, step.dx, step.dy])
   }
   if (!target) return false
   const key = JSON.stringify([draft.scope, draft.appHint, shape])
@@ -757,9 +753,7 @@ export function suggestWorkflow(patterns, record) {
 }
 
 export function assertWorkflowScope(workflow, desktop) {
-  if (workflow.scope !== 'any' && workflow.scope !== (desktop ? 'desktop' : 'canvas')) {
-    throw Error(workflow.scope === 'desktop' ? '请切换到桌面后运行此工作流' : '请切换到练习画布后运行此工作流')
-  }
+  if (workflow.scope === 'desktop' && !desktop) throw Error('请切换到桌面后运行此工作流')
 }
 
 export function resolveWorkflowParams(workflow, providedValues = {}) {
@@ -1074,40 +1068,6 @@ export function matchSemanticControl(step, observation, { selectedCandidate = nu
   }
 }
 
-const CANVAS_TARGET_SYNONYMS = new Map([
-  ['title', 'title'],
-  ['标题', 'title'],
-  ['海报标题', 'title'],
-  ['sea', 'sea'],
-  ['海蓝', 'sea'],
-  ['dusk', 'dusk'],
-  ['日落', 'dusk'],
-  ['sunset', 'dusk'],
-  ['forest', 'forest'],
-  ['松林', 'forest'],
-  ['森林', 'forest'],
-  ['star', 'star'],
-  ['收藏', 'star'],
-  ['favorite', 'star'],
-  ['reset', 'reset'],
-  ['还原', 'reset'],
-  ['swatches', 'swatches'],
-  ['配色', 'swatches'],
-])
-
-export function matchCanvasControl(step, controls) {
-  if (!controls || typeof controls !== 'object') return null
-  const key =
-    (step.canvasTarget && CANVAS_TARGETS.has(step.canvasTarget) ? step.canvasTarget : null) ||
-    CANVAS_TARGET_SYNONYMS.get(normText(step.target))
-  if (!key || !Object.hasOwn(controls, key)) return null
-  const box = controls[key]
-  if (!box || !Number.isFinite(box.x) || !Number.isFinite(box.y)) return null
-  return { key, x: Math.round(box.x), y: Math.round(box.y), width: box.width, height: box.height }
-}
-
-// Shared pure builders for non-pointer steps and practice-canvas steps so
-// desktop/workflows.mjs and ui/app.mjs share one exact contract.
 export function buildNonPointerWorkflowAction(step, scrollPoint = null) {
   return action({
     name: step.name,
@@ -1120,56 +1080,6 @@ export function buildNonPointerWorkflowAction(step, scrollPoint = null) {
     ...(step.expectedEffect ? { expectedEffect: step.expectedEffect } : {}),
     ...(step.messageReview ? { messageReview: { ...step.messageReview } } : {}),
   })
-}
-
-export function canvasStateChanged(before, after) {
-  return Boolean(before && after &&
-    ['selected', 'currentTitle', 'favorite', 'hasAnnotations', 'resetVersion', 'focusedTarget'].some(
-      (key) => before[key] !== after[key],
-    ))
-}
-
-export function resolveCanvasWorkflowStep(step, controls) {
-  if (!POINTER_ACTIONS.has(step.name)) {
-    return {
-      status: 'ready',
-      mode: 'local',
-      controlLabel: step.target || '',
-      action: buildNonPointerWorkflowAction(step, step.relativePos),
-    }
-  }
-  const matched = matchCanvasControl(step, controls)
-  const pt = matched ?? (step.target || step.canvasTarget ? null : step.relativePos)
-  if (!pt) {
-    return {
-      status: 'pause',
-      reason: 'target_not_found',
-      message: `未在画布上找到目标控件“${step.target || step.name}”，已暂停重放。`,
-    }
-  }
-  return {
-    status: 'ready',
-    mode: 'canvas',
-    controlLabel: step.target || matched?.key || '',
-    action: action({
-      name: step.name,
-      x: pt.x,
-      y: pt.y,
-      ...(step.relativeEnd ? { x2: step.relativeEnd.x, y2: step.relativeEnd.y } : {}),
-      ...(step.name === 'mark'
-        ? {
-            width: step.width ?? matched?.width,
-            height: step.height ?? matched?.height,
-            shape: step.shape,
-            color: step.color,
-            label: step.label,
-          }
-        : {}),
-      ...(step.name === 'arrow' ? { color: step.color, label: step.label } : {}),
-      ...(step.expectedEffect ? { expectedEffect: step.expectedEffect } : {}),
-      ...(step.messageReview ? { messageReview: { ...step.messageReview } } : {}),
-    }),
-  }
 }
 
 function focusPidFromToken(token) {

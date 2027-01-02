@@ -165,8 +165,6 @@ function projectAxCandidate(c) {
     ...(typeof c.selected === 'boolean' ? { selected: c.selected } : {}),
     ...(typeof c.checked === 'boolean' || c.checked === 'mixed' ? { checked: c.checked } : {}),
     ...(typeof c.expanded === 'boolean' ? { expanded: c.expanded } : {}),
-    ...(c.offscreen === true ? { offscreen: true } : {}),
-    ...(c.scrollHint === 'above' || c.scrollHint === 'below' ? { scrollHint: c.scrollHint } : {}),
   }
   return Object.freeze(projected)
 }
@@ -217,8 +215,8 @@ export function createAxContext(observation, { maxPromptChars = AX_MAX_PROMPT_CH
   for (const c of observation.candidates) {
     if (promptList.length >= AX_MAX_NODES) break
     if (typeof c?.id !== 'string' || !c.id || counts.get(c.id) !== 1) continue
-    if (c.disabled === true) continue
-    if (!Number.isFinite(c.x) || !Number.isFinite(c.y)) continue
+    if (c.offscreen === true || c.disabled === true || /secure|password/i.test(`${c.role ?? ''} ${c.subrole ?? ''}`)) continue
+    if (!Number.isFinite(c.x) || !Number.isFinite(c.y) || c.x < 0 || c.x > 1000 || c.y < 0 || c.y > 1000) continue
     if (!Object.hasOwn(observation.bindings, c.id)) continue
     const binding = observation.bindings[c.id]
     if (
@@ -226,7 +224,8 @@ export function createAxContext(observation, { maxPromptChars = AX_MAX_PROMPT_CH
       typeof binding !== 'object' ||
       binding.id !== c.id ||
       binding.windowId !== observation.windowId ||
-      !validRawRect(binding.rawRect)
+      !validRawRect(binding.rawRect) ||
+      protectedRects.some(({ rawRect }) => rectIntersectsRawRect(rawRect, binding.rawRect))
     ) {
       continue
     }
@@ -266,7 +265,6 @@ export function createAxContext(observation, { maxPromptChars = AX_MAX_PROMPT_CH
       if (!active || consumed) return null
       if (typeof id !== 'string' || !displayed.has(id)) return null
       const entry = displayed.get(id)
-      if (entry.candidate.offscreen === true) return null
       let token = tokens.get(id)
       if (!token) {
         token = Object.freeze({ observationId, id })
@@ -539,13 +537,12 @@ export function action(input) {
 const markModelText = (a) => Object.defineProperty(a, modelText, { value: true })
 
 // Resolve both the streamed proposal and the final plan against the same
-// local observation. Canvas `controls` and desktop `axContext` stay isolated.
+// local accessibility observation.
 export function modelAction(input, controls, axContext, mapCanvas, { requireAxObservationId = false } = {}) {
   input = normalizeActionShape(input)
   if (!input || typeof input !== 'object' || typeof input.name !== 'string') throw Error('动作格式无效')
   if (axContext != null && !isAxContext(axContext)) throw Error('无效的无障碍观测上下文')
   const ax = axContext ?? (isAxContext(controls) ? controls : null)
-  const canvasControls = ax === controls ? null : controls
 
   input = drawingAlias(input)
   if (input.space === 'canvas') {
@@ -588,15 +585,6 @@ export function modelAction(input, controls, axContext, mapCanvas, { requireAxOb
           : {}),
       })
       return attachAxRef(built, token)
-    }
-    if (canvasControls && ['click', 'doubleClick', 'rightClick', 'mark'].includes(input.name)) {
-      const control =
-        typeof input.target === 'string' && Object.hasOwn(canvasControls, input.target) && canvasControls[input.target]
-      if (!control || !Number.isFinite(control.x) || !Number.isFinite(control.y)) {
-        throw Error('模型返回了未知的画布控件')
-      }
-      const { target: _t, ...rest } = input
-      return action({ ...rest, x: control.x, y: control.y })
     }
     throw Error('动作包含不支持或未解析的目标标识')
   }

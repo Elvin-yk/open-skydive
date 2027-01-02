@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createTurnHistory, dedupeMemory, extractCachedTokens } from '../src/turn-history.mjs'
+import { createActionEvidence, createTurnHistory, dedupeMemory, extractCachedTokens } from '../src/turn-history.mjs'
 import {
   actionsMatchForLoop,
   assembleAxPromptContext,
@@ -268,4 +268,42 @@ test('Responses infer() preserves multi-turn dialogueTurns, requestText trims co
     axContext: null,
   })
   assert.ok(stickySys.includes('When uiControls is provided'))
+})
+
+test('a relevant wait releases repeat detection for a stale click and keeps duplicate typing blocked', () => {
+  const guard = createLoopGuard()
+  const click = { name: 'click', x: 300, y: 250 }
+  guard.setLastBatch([click])
+  const attempt = (action, turn) => guard.evaluate({ turnId: turn, steps: [action], lastProgressed: false })
+  assert.equal(attempt(click, 2).blocked, true)
+  guard.observeWait(false)
+  assert.equal(attempt(click, 3).blocked, true)
+  guard.observeWait(true)
+  guard.observeWait(true)
+  assert.equal(attempt(click, 6).blocked, false)
+  guard.setLastBatch([click])
+  for (let turn = 7; turn <= 10; turn++) assert.equal(attempt(click, turn).blocked, true)
+  const type = { name: 'type', text: 'one record' }
+  guard.setLastBatch([type])
+  guard.observeWait(true)
+  assert.equal(attempt(type, 11).blocked, true)
+})
+
+test('action evidence preserves the shared copy source and the two views around a dispatched undo', () => {
+  const evidence = createActionEvidence()
+  const view = (frame, image) => ({ frame, image })
+  const original = view(1, 'selection')
+  const edited = view(3, 'edited')
+  const restored = view(4, 'restored')
+  evidence.dispatched({ name: 'copy' }, original)
+  evidence.observed(view(2, 'new window'))
+  evidence.dispatched({ name: 'key', key: 'primary+z' }, edited)
+  evidence.observed(restored)
+  evidence.observed(view(5, 'saved'))
+  assert.deepEqual(evidence.copiedView(), original)
+  assert.deepEqual(evidence.intermediateViews(), [edited, restored])
+  assert.deepEqual(
+    sliceEvalBatch([{ name: 'key', key: 'primary+z' }, { name: 'type', text: 'another edit' }]),
+    [{ name: 'key', key: 'primary+z' }],
+  )
 })

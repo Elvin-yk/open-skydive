@@ -70,5 +70,5 @@ export async function planAnthropic(provider, task, image, signal, send = fetch)
         .join('')
     : ''
   if (!text.trim()) throw Error('Anthropic 没有完成响应，已停止')
-  return parseResult(text, task.controls, axContext)
+  return parseResult(text, null, axContext)
 }

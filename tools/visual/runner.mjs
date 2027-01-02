@@ -11,10 +11,15 @@ import {
   isKimiVisionModel,
   usesNormalizedChatCoords,
 } from '../../desktop/chat-vision.mjs'
-import { createAxContext, toPoint } from '../../src/actions.mjs'
-import { diffAxObservations, readbackAxAction, waitForAxWakeup } from '../../src/ax-state.mjs'
-import { createTurnHistory } from '../../src/turn-history.mjs'
-import { createLoopGuard } from '../../src/loop-policy.mjs'
+import { createAxContext, pointInRawRect, resolveAxBinding, toPoint } from '../../src/actions.mjs'
+import {
+  axPromptObservation,
+  diffAxPromptObservations,
+  readbackAxAction,
+  waitForAxWakeup,
+} from '../../src/ax-state.mjs'
+import { createActionEvidence, createTurnHistory } from '../../src/turn-history.mjs'
+import { actionMadeProgress, createLoopGuard } from '../../src/loop-policy.mjs'
 
 function actionProgressed(before, after, batch) {
   if (!before || !after) return true
@@ -104,21 +109,24 @@ export async function runVisualTask({
   // within normal episodes) so Prefix KV-Cache stays 100% intact across turns.
   const turnHistory = createTurnHistory({ pinInitialImage, maxDialogueTurns })
   const loopGuard = createLoopGuard()
-  let memory = '',
-    lastOutcome = '',
+  const actionEvidence = createActionEvidence()
+  let lastOutcome = '',
     feedback,
-    watchReference,
     watchReferenceFrame,
     lastWatchRegion,
     prevFrame,
     wake,
     wakeAxObservation,
     lastAxObservation,
+    lastAxPrompt,
     lastDispatchedAction,
+    lastInputAx,
+    lastReadback,
     axPromptActive = false,
     waitWakeup,
     lastDecisionMs,
     lastInputFrame,
+    lastInputTurn,
     failedDone
   let invalidStreak = 0,
     staleStreak = 0,
@@ -129,7 +137,8 @@ export async function runVisualTask({
     episodeLog.push(line)
     if (episodeLog.length > 42) episodeLog.splice(2, 1)
   }
-  const recordDialogue = (res) => {
+  const recordDialogue = (res, promptObservation) => {
+    lastAxPrompt = promptObservation
     turnHistory.record({ userText: res.userText, assistantText: res.assistantText })
   }
   const end = (phase, reason) => ({ phase, reason, inputs, plans, elapsedMs: now() })
@@ -147,30 +156,33 @@ export async function runVisualTask({
         axObservation = await axCollector.snapshot()
         check()
       }
-      const axDelta = axObservation ? diffAxObservations(lastAxObservation, axObservation) : null
       const axContext = axObservation ? createAxContext(axObservation) : null
-      if (axContext && axDelta?.mode !== 'sparse' && axContext.promptControls()?.length) {
-        axPromptActive = true
-      }
-      const axReadback =
-        axObservation && lastAxObservation && lastDispatchedAction
-          ? readbackAxAction(lastAxObservation, axObservation, lastDispatchedAction)
-          : null
-      lastDispatchedAction = null
-      if (axObservation) lastAxObservation = axObservation
+      const promptObservation = axPromptObservation(axContext)
+      const axDelta = turnHistory.hasAxBase() ? diffAxPromptObservations(lastAxPrompt, promptObservation) : null
+      if (promptObservation) axPromptActive = true
+      const axReadback = readbackAxAction(lastInputAx, axObservation, lastDispatchedAction)
+      lastAxObservation = axObservation
 
       const id = ++plans
       loopGuard.pruneForbidden(id)
-      const lastProgressed =
-        axReadback?.status === 'changed' || axReadback?.status === 'disappeared'
-          ? true
-          : lastInputFrame
-            ? actionProgressed(lastInputFrame, frame, loopGuard.lastBatch)
-            : true
+      const lastProgressed = actionMadeProgress({
+        readback: axReadback,
+        visualChanged: !lastInputFrame || actionProgressed(lastInputFrame, frame, loopGuard.lastBatch),
+      })
+      if (axReadback && JSON.stringify(axReadback) !== JSON.stringify(lastReadback)) {
+        log('readback', { id, ...axReadback })
+      }
       const globalChange = prevFrame ? changed(prevFrame, frame) : 1
 
       const { image, size } = await encode(frame)
       turnHistory.setInitialImage(image)
+      actionEvidence.observed({ frame: id, image }, {
+        progressed: feedback?.watch ? feedback.progressed : lastProgressed,
+      })
+      if (axReadback && JSON.stringify(axReadback) !== JSON.stringify(lastReadback)) {
+        recordLog({ after: lastInputTurn, readback: axReadback })
+      }
+      lastReadback = axReadback
       check()
 
       // Event-driven adaptive 1:1 Before|After ROI crop (~150-200 tokens instead of 1100+):
@@ -197,6 +209,8 @@ export async function runVisualTask({
           roiLabel = `1:1 native Before (left) | After (right) zoomed crop of region [${boxCoords.join(',')}]. Take all action coordinates from the FULL latest screenshot that follows.`
         }
       }
+      const copied = actionEvidence.copiedView()
+      const retainCopy = copied && copied.frame !== id && !roiRef
       prevFrame = frame
       check()
 
@@ -220,8 +234,8 @@ export async function runVisualTask({
           turns,
           image,
           size,
-          reference: roiRef,
-          referenceLabel: roiLabel,
+          reference: retainCopy ? copied.image : roiRef,
+          referenceLabel: retainCopy ? 'Earlier shared view at copy time, for reading only. Use the latest screenshot for actions.' : roiLabel,
           controls,
           axContext,
           axDelta,
@@ -264,9 +278,10 @@ export async function runVisualTask({
       const first = steps[0]
       log('timing', { stage: 'planComplete', durationMs: lastDecisionMs })
       log('proposal', { id, ...(result.check ? { check: result.check } : {}), actions: steps })
-      if (result.memory) memory = result.memory
       feedback = undefined
       waitWakeup = undefined
+
+      if (first.name === 'blocked') return end('blocked', first.text)
 
       if (first.name === 'done') {
         if (controls) return end('done', first.text)
@@ -274,7 +289,7 @@ export async function runVisualTask({
         if (failedDone && failedDone.inputs === inputs && changed(failedDone.frame, latest, failedDone.region) < 0.002) {
           if (++failedDone.repeats >= 2) return end('error', 'Completion remains unverified')
           const summary = `#${id}: done rejected (no new action since previous audit)`
-          recordDialogue(result)
+          recordDialogue(result, promptObservation)
           lastOutcome = summary
           feedback = {
             rejectedCompletion: true,
@@ -287,14 +302,21 @@ export async function runVisualTask({
           continue
         }
         const evidence = await encode(latest)
+        const references = new Map([[turnHistory.initialImage(), 1]])
+        for (const view of actionEvidence.completionViews()) {
+          if (view.image && !references.has(view.image)) references.set(view.image, view.frame)
+        }
+        references.delete(evidence.image)
+        const earlier = [...references].filter(([ref]) => ref)
         check()
         let verdict
         try {
           verdict = await plan({
-            context: { goal, elapsedMs: now(), memory, episodeLog },
+            context: { goal, elapsedMs: now(), episodeLog },
             ...evidence,
-            reference: watchReference ?? turnHistory.initialImage(),
-            referenceLabel: 'Earlier screenshot for comparison. The latest screenshot follows.',
+            reference: earlier.length ? earlier.map(([ref]) => ref) : undefined,
+            referenceLabel: 'Earlier shared screenshots from turns ' + earlier.map(([, turn]) => turn).join(', ') +
+              ' in chronological order. Their turn numbers match the execution log. The latest full screenshot follows.',
             signal,
             checking: true,
           })
@@ -311,7 +333,7 @@ export async function runVisualTask({
         failedDone = { inputs, frame: latest, missing: verdict.missing || 'Unverified requirement', repeats: 0 }
         const summary = `#${id}: done rejected (${failedDone.missing})`
         recordLog(summary)
-        recordDialogue(result)
+        recordDialogue(result, promptObservation)
         lastOutcome = summary
         feedback = {
           rejectedCompletion: true,
@@ -325,7 +347,7 @@ export async function runVisualTask({
       }
 
       if (first.name === 'wait') {
-        watchReference ??= image
+        actionEvidence.dispatched(first, { frame: id, image })
         watchReferenceFrame = frame
         lastWatchRegion = first.region
         const t = now()
@@ -343,9 +365,17 @@ export async function runVisualTask({
             const axP = waitForAxWakeup({
               ms: first.timeoutMs ?? first.ms ?? 15000,
               baseline: lastAxObservation,
-              snapshot: () => axCollector.snapshot(),
+              async snapshot() {
+                const observation = await axCollector.snapshot()
+                if (!observation) return null
+                const visible = await capture()
+                // Semantics alone cannot wake a wait. Corroborate in the watched pixels.
+                if (!changed(frame, visible, first.region, 8)) return null
+                return observation
+              },
               signal: race.signal,
               pollMs: 250,
+              region: first.region,
             }).then(
               (res) => (res?.woke ? { kind: 'ax', res } : new Promise(() => {})),
               () => new Promise(() => {}),
@@ -359,9 +389,8 @@ export async function runVisualTask({
               waitWakeup = {
                 reason: winner.res.reason,
                 elapsedMs: winner.res.elapsedMs,
-                ...(winner.res.delta ? { delta: winner.res.delta } : {}),
               }
-              outcome = { frame: fresh, reason: winner.res.reason }
+              outcome = { frame: fresh, reason: winner.res.reason, progressed: true }
             } else {
               outcome = winner.res
             }
@@ -373,12 +402,16 @@ export async function runVisualTask({
           outcome = await watch(frame, first, capture, signal, watchOpts)
         }
         wake = outcome.frame
+        loopGuard.observeWait(outcome.progressed ?? outcome.reason === 'change')
         if (failedDone) failedDone.region = first.region
         const elapsed = now() - t
-        feedback = { watch: first.watchUntil, reason: outcome.reason, elapsedMs: elapsed }
+        feedback = {
+          watch: first.watchUntil, reason: outcome.reason, elapsedMs: elapsed,
+          progressed: outcome.progressed ?? outcome.reason === 'change',
+        }
         const summary = summarizeTurn(id, [first], size, usePixels, `${outcome.reason} ${elapsed}ms`)
         recordLog(summary)
-        recordDialogue(result)
+        recordDialogue(result, promptObservation)
         lastOutcome = summary
         log('watch', { id, ...feedback })
         continue
@@ -395,7 +428,7 @@ export async function runVisualTask({
       if (guard.blocked) {
         log('repeat', { id, ...(guard.isTwoCycle ? { cycle: true } : {}) })
         const summary = `#${id}: blocked repeated input`
-        recordDialogue(result)
+        recordDialogue(result, promptObservation)
         lastOutcome = summary
         feedback = {
           repeated: true,
@@ -405,8 +438,6 @@ export async function runVisualTask({
         wake = frame
         continue
       }
-
-      loopGuard.recordSnapshot({ frame, first, batchLen: steps.length, turnId: id })
 
       const dispatched = []
       const stopped = await execute({
@@ -419,8 +450,27 @@ export async function runVisualTask({
         check,
         signal,
         synchronize,
+        async recheckTarget(action) {
+          const planned = resolveAxBinding(action, axContext)
+          if (!planned) return true
+          const observed = await axCollector.snapshot()
+          const latest = observed && createAxContext(observed)
+          const entry = latest?.lookup(planned.id)
+          const original = axContext.lookup(planned.id)?.candidate
+          return Boolean(
+            entry && original && !latest.sensitiveFocused &&
+            entry.binding.windowId === planned.binding.windowId &&
+            entry.candidate.role === original.role &&
+            entry.candidate.name === original.name &&
+            entry.candidate.context === original.context &&
+            pointInRawRect(toPoint(action, rect), entry.binding.rawRect) &&
+            Math.hypot(entry.candidate.x - original.x, entry.candidate.y - original.y) <= 4
+          )
+        },
         record(action) {
           lastInputFrame = frame
+          lastInputTurn = id
+          actionEvidence.dispatched(action, { frame: id, image })
           dispatched.push(action)
           loopGuard.setLastBatch(dispatched)
           inputs++
@@ -428,9 +478,12 @@ export async function runVisualTask({
           log('input', { id, action })
         },
       })
-      recordDialogue(result)
+      recordDialogue(result, promptObservation)
       if (dispatched.length) {
+        loopGuard.recordSnapshot({ frame, first, batchLen: dispatched.length, turnId: id })
+        lastInputAx = axObservation
         lastDispatchedAction = dispatched.at(-1)
+        lastReadback = null
         const summary = summarizeTurn(
           id,
           dispatched,
@@ -446,10 +499,10 @@ export async function runVisualTask({
       if (stopped) {
         log('stale', { id, reason: stopped.reason, dispatched: dispatched.length })
         wake = stopped.frame
-        feedback =
-          'Layout changed mid-batch after ' +
-          dispatched.length +
-          ' action(s); remaining steps were held so coordinates stay accurate. Continue from this updated screen.'
+        feedback = stopped.reason === 'stale AX target'
+          ? 'The accessibility target could not be confirmed in the current view. No pending input was sent. Reassess the current controls and condition before another proposal.'
+          : 'Layout changed mid-batch after ' + dispatched.length +
+            ' action(s); remaining steps were held so coordinates stay accurate. Continue from this updated screen.'
         if (!dispatched.length && ++staleStreak > 6) return end('error', 'View kept changing')
         continue
       }

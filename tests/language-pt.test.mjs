@@ -152,17 +152,6 @@ test('pt-BR covers the interface copy except practice canvas commands', () => {
   for (const [text, translation] of Object.entries(ptBR)) assert.deepEqual(names(translation), names(text), text)
 })
 
-test('the practice demo still runs all three steps in pt-BR', async () => {
-  await withLanguage({ search: '?lang=pt-BR' }, ({ t, pick }) => {
-    const prompt = [t('把配色换成日落'), t('把标题改成 Golden Hour'), t('圈出收藏按钮')].join(pick(' then ', '，然后', ' y luego '))
-    const anchors = { dusk: { x: 120, y: 120 }, title: { x: 300, y: 200 }, star: { x: 420, y: 120 } }
-    assert.deepEqual(
-      planLocal(prompt, anchors).map((action) => action.name),
-      ['click', 'click', 'key', 'type', 'mark', 'done'],
-    )
-  })
-})
-
 test('tray menu uses 4-row Portuguese labels instead of falling back to Chinese', () => {
   const labels = buildTrayMenuTemplate({ en: 'pt' }).map((item) => item.label)
   assert.deepEqual(labels, [

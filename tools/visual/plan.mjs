@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { isAxClick, modelAction, normalizeActionShape } from '../../src/actions.mjs'
 import { axBaseInstructions } from '../../src/ax-state.mjs'
-import { dedupeMemory, extractCachedTokens } from '../../src/turn-history.mjs'
+import { actionEvidenceInstruction, dedupeMemory, extractCachedTokens } from '../../src/turn-history.mjs'
 import { assembleAxPromptContext, sliceEvalBatch } from '../../src/loop-policy.mjs'
 import { selectModel } from '../../desktop/config.mjs'
 import {
@@ -140,6 +140,11 @@ function normalize(raw, controls, pixels, axContext) {
   if (a.name === 'type' && controls && a.text === ' ' && controls.has('Space')) {
     return { name: 'key', key: 'space' }
   }
+  if (a.name === 'blocked') {
+    const reason = compact(a.text, 420)
+    if (!reason) throw new InvalidPlan('Give the visible obstacle when returning blocked.')
+    return { name: 'blocked', text: reason }
+  }
   if (a.name === 'done') {
     a.text = compact(a.text || 'completed', 420)
   }
@@ -194,6 +199,8 @@ export function decodePlan(text, controls, pixels, axContext) {
     normalized.push(a)
   }
   if (!normalized.length) throw new InvalidPlan('wait is unavailable when liveInputOnly is active; act immediately.')
+  if (normalized.length > 1 && normalized.some((a) => a.name === 'blocked'))
+    throw new InvalidPlan('Return blocked alone.')
   const steps = sliceEvalBatch(normalized, { controls: Boolean(controls), isAxClick })
   const cleanMemory = memory != null ? compact(memory, 600) : ''
   const receipts = steps.map((s) => formatReceipt(s, pixels, Boolean(pixels)))
@@ -213,13 +220,14 @@ const operatingRules = [
   'In check, briefly describe what the latest screenshot shows about the last action and any prerequisites for the next one. Act on a condition only once the evidence supports it.',
   'In memory, keep concise observations, completed steps and remaining requirements. Recheck facts that can change. If an action had no visible effect, reassess the screen before trying again.',
   'Action schema (every action must match one shape exactly):',
-  '- Pointer: {"name":"click"|"doubleClick"|"rightClick"|"move","x":int,"y":int} (or {"name":"click"|"doubleClick"|"rightClick","target":"c1"} when uiControls is provided) — target the control ID or center of the visible control on the full latest screenshot.',
+  '- Pointer: {"name":"click"|"doubleClick"|"rightClick"|"move","x":int,"y":int} (or {"name":"click","target":"c1"} for an observed accessibility control) — target the control ID or center of the visible control on the full latest screenshot.',
   '- Drag: {"name":"drag","x":int,"y":int,"x2":int,"y2":int} — drag from (x,y) to (x2,y2).',
   '- Scroll: {"name":"scroll","x":int,"y":int,"dy":int,"dx"?:int} — dy/dx in pixels (e.g. dy: 320 scrolls down, -320 scrolls up; clamped to -1000..1000).',
   '- Key: {"name":"key","key":string} — allowed shortcuts: ' + Object.keys(shortcuts).join(', ') + '.',
   '- Type: {"name":"type","text":string} — single-line text into the currently focused field (click the field first; use key "primary+a" then "backspace" to replace existing text).',
   '- Wait: {"name":"wait","watchUntil":string,"region":[left,top,right,bottom],"timeoutMs":int} — return alone; left<right and top<bottom; timeoutMs in 250..60000. Select the exact region where the expected change will appear and re-verify the condition on wake.',
-  '- Done: {"name":"done","text":string} — return alone only after visible evidence confirms every requirement or the task has ended. Summarize the observed final state.',
+  '- Done: {"name":"done","text":string} — return alone only after visible evidence confirms every requirement. Summarize the observed final state.',
+  '- Blocked: {"name":"blocked","text":string} — return alone if the screen confirms the task ended before the goal was satisfied, or a visible obstacle prevents continuing.',
   'Batching and recovery rules:',
   '- When clicking an accessibility target ("target":"c1"), you may follow it with optional primary+a / backspace and type into that field in the same turn, then stop so state and readback stay fresh. For ordinary coordinate/keyboard inputs on a stable view, you may batch up to six predictable inputs (e.g. click field -> type text -> click submit), stopping whenever the next step depends on newly loaded UI, dropdown options, modal dialogs, or dynamic values.',
   '- If a batch stops mid-way due to layout shift, or an action produces no visible change, inspect the updated screenshot and adjust coordinates or strategy before retrying; never click the same unresponsive spot repeatedly.',
@@ -228,7 +236,8 @@ const operatingRules = [
 
 const verifierPrompt = [
   'You are a blind visual auditor. Check each requirement of the goal using the screenshots and recorded actions. Treat memory as a guide to what to verify.',
-  'An attempted action alone does not establish its outcome. Check any conditions, timing and scope specified by the goal. If evidence is missing or contradictory, report what remains unverified.',
+  actionEvidenceInstruction,
+  'Check any conditions, timing and scope specified by the goal.',
   'Return only {"complete":true} when every requirement is supported. Otherwise return {"complete":false,"missing":"brief description of the missing evidence"}.',
 ].join('\n')
 
@@ -314,7 +323,6 @@ export function visualPlanner({ config, slot, send }) {
       ? {
           goal: context.goal,
           elapsedMs: context.elapsedMs,
-          ...(context.memory ? { memory: context.memory } : {}),
           ...(context.episodeLog?.length ? { episodeLog: context.episodeLog } : {}),
         }
       : {

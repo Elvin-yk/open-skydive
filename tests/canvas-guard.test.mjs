@@ -133,7 +133,7 @@ test('disabled, cross-origin, remote, cropped and review plans never request a c
     { dryRun: true },
   ])
     await run(endpoint, { config: { ...task.config, ...config } })
-  for (const overrides of [{ reviewing: true }, { controls: {} }])
+  for (const overrides of [{ reviewing: true }, { landmarks: {} }])
     await run(endpoint, overrides)
 })
 

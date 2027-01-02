@@ -43,7 +43,6 @@ import { discoverLocalModels } from './local-discovery.mjs'
 import { SpeechPool } from './speech-pool.mjs'
 import { parseBudget } from '../src/activity.mjs'
 import { viewport, windowInViewport } from '../src/viewport.mjs'
-import { canvasGoal } from '../src/canvas-state.mjs'
 import { Session, defaults, openPractice } from '../src/session.mjs'
 import { StalePlan } from '../src/planning-turn.mjs'
 import {
@@ -61,6 +60,7 @@ import {
   createAxCollector,
   createLocalAxAccess,
   observeDesktopFrame,
+  screenAxObservation,
   resolveAxFocusTarget,
   waitForAxWakeup,
 } from './ax.mjs'
@@ -223,7 +223,6 @@ let callId = 0
 let voiceRun = 0
 
 const requests = new Map()
-const canvasStarts = new WeakMap()
 const observedFrames = new WeakMap()
 
 const send = (op, value) => {
@@ -296,15 +295,9 @@ async function captureMaskedWithMeta(signal, compact = false, guard = overlayCap
 }
 
 async function image(signal, compact = false) {
-  if (control) {
-    const cap = await captureMaskedWithMeta(signal, compact)
-    return cap.frame
-  }
-  const box = await request('bounds', null, signal)
-  const native = await win.webContents.capturePage(box)
-  if (native.isEmpty()) throw Error('练习画布还未准备好')
-  const photo = native.getSize().width > 900 ? native.resize({ width: 900 }) : native
-  return 'data:image/jpeg;base64,' + photo.toJPEG(76).toString('base64')
+  if (!control) throw Error('请先选择共享区域')
+  const cap = await captureMaskedWithMeta(signal, compact)
+  return cap.frame
 }
 
 function timing(stage, start) {
@@ -386,7 +379,15 @@ const controlNumbers = createControlNumberController({
 })
 
 const digest = (value) => createHash('sha256').update(value).digest('hex')
-const fingerprint = (value) => digest(JSON.stringify(value))
+
+async function visibleAxLabels(frame, signal) {
+  try {
+    return await ocr.scan(frame, signal, config.ocrLang)
+  } catch {
+    signal.throwIfAborted()
+    return []
+  }
+}
 
 async function observeFrame(task, signal, compact) {
   const provider = task.config.mode === 'vision' ? selectModel(config, task.config.modelSlot) : null
@@ -419,6 +420,7 @@ async function observeFrame(task, signal, compact) {
         getDisplays: axDisplaysMeta,
         assertDisplay: () => control.assertDisplay(),
         getAxCollector,
+        visibleLabels: visibleAxLabels,
       })
     },
   })
@@ -429,11 +431,6 @@ async function observeFrame(task, signal, compact) {
 }
 
 async function textScene(signal, task) {
-  if (!control) {
-    const read = () => request('controls', null, signal)
-    const controls = task ? await task.observeAfterInput(read, fingerprint) : await read()
-    return { controls, id: fingerprint(controls) }
-  }
   const frame = task ? await observeFrame(task, signal, false) : await image(signal)
   task?.watchFrame(frame, false)
   const labels = await ocr.scan(frame, signal, config.ocrLang)
@@ -827,16 +824,10 @@ const host = {
     const provider = selectModel(config, task.config.modelSlot)
     if (task.config.mode === 'vision' && provider.textOnly) {
       const scene = await textScene(signal, task)
-      const { controls, labels } = scene
       signal.throwIfAborted()
-      let completion
-      if (controls && !task.config.guide && typeof task.goal === 'string') {
-        if (!canvasStarts.has(task.activity)) canvasStarts.set(task.activity, controls)
-        completion = canvasGoal(task.goal, canvasStarts.get(task.activity))
-      }
-      timing(control ? 'screenAndOcr' : 'controls', started)
+      timing('screenAndOcr', started)
       const start = performance.now()
-      const actions = await textPlan(provider, { ...task, controls, completion }, labels, signal)
+      const actions = await textPlan(provider, task, scene.labels, signal)
       timing('inference', start)
       return actions
     }
@@ -1011,7 +1002,13 @@ const host = {
           },
           sig,
         )
-        return res?.ok && res.observation ? res.observation : null
+        if (!res?.ok || !res.observation) return null
+        const sample = await captureMaskedWithMeta(sig)
+        if (!sample?.frame || sample.panelMoved || focusToken() !== curFocus) return null
+        const labels = res.observation.candidates.length && !res.observation.sensitiveBoundaryUnknown
+          ? await visibleAxLabels(sample.frame, sig) : []
+        if (focusToken() !== curFocus) return null
+        return screenAxObservation(res.observation, labels)
       },
     })
   },
@@ -3082,7 +3079,6 @@ else
           await control.restore(signal)
         }
       },
-      getCanvasControls: (signal) => request('controls', null, signal),
       locateOcr: (cmd, signal) => host.locate(cmd, signal),
       hasAuthorizedVisionModel: () => {
         if (session.config.mode !== 'vision') return false

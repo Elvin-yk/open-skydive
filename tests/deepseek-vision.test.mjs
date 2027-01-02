@@ -24,11 +24,10 @@ const reply = (content = JSON.stringify({ actions }), finish_reason = 'stop') =>
 
 test('official DeepSeek vision uses its own credential, the shared prompt and normalized coordinates', async () => {
   const activity = new Activity()
-  const controls = { star: { x: 543, y: 320 } }
   let request
   const plan = await planDeepSeek(
     config,
-    { ...task, activity, controls },
+    { ...task, activity },
     image,
     signal,
     async (url, opts) => {
@@ -49,7 +48,6 @@ test('official DeepSeek vision uses its own credential, the shared prompt and no
   const [text, frame] = body.messages[1].content
   assert.equal(text.type, 'text')
   assert.equal(JSON.parse(text.text).currentRequest, task.goal)
-  assert.deepEqual(JSON.parse(text.text).practiceCanvasControls, controls)
   assert.deepEqual(frame, { type: 'image_url', image_url: { url: image, detail: 'original' } })
   assert.deepEqual(plan, actions)
   assert.deepEqual(activity.report().tokens, { input: 120, output: 35, total: 155 })

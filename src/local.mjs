@@ -2,12 +2,6 @@
 import { action } from './actions.mjs'
 
 const point = /(-?\d+)\s*[,， ]\s*(-?\d+)/g
-const themes = [
-  ['dusk', /日落|夕阳|橙|晚霞|黄昏|sunset|dusk|orange|atardecer|ocaso|naranja/i],
-  ['sea', /海蓝|天空|蓝色|蓝天|清晨|blue|ocean|sea|cielo|oc[eé]ano|azul|(?<![\p{L}\p{N}_])mar(?![\p{L}\p{N}_])/iu],
-  ['forest', /森林|松林|绿色|松绿|绿意|forest|green|bosque|verde/i],
-]
-
 const shortcuts = [
   [/^(?:new tab|open a new tab|nueva pesta[nñ]a|abrir (?:una )?nueva pesta[nñ]a|abr[ií] (?:una )?nueva pesta[nñ]a|(?:新建(?:一个)?|打开(?:一个)?新)标签页|নতুন ট্যাব(?: খুলুন)?|नया टैब(?: खोलें| खोलो)?|(?:(?:abrir|abr[ae]) (?:uma )?)?nova (?:aba|guia))$/i, 'primary+t'],
   [/^(?:(?:go to (?:the )?)?next tab|pesta[nñ]a siguiente|siguiente pesta[nñ]a|(?:切换到)?下一个标签页|পরের ট্যাব|अगला टैब|(?:(?:ir|v[aá]|vai) para a )?(?:pr[oó]xima (?:aba|guia)|(?:aba|guia) seguinte))$/i, 'primary+tab'],
@@ -248,7 +242,7 @@ function annotationColor(text) {
   return 'blue'
 }
 
-function single(text, anchors, voice) {
+function single(text, voice) {
   // ASR can add a final period to a key or label. Keep ellipses, quoted
   // labels and the original text used by dictation intact.
   const raw = text.normalize('NFC').trim().replace(/[。！!।॥]+$/u, '')
@@ -257,24 +251,11 @@ function single(text, anchors, voice) {
   if (fast) return [fast]
   if (withdrawn(s) || /如果|除非|假如|要是|仅当|只在|\b(?:if|unless|when|provided that|si|a menos que|salvo que|cuando)\b/i.test(unquoted(s)))
     throw Error('指令包含撤回或条件，请明确要执行的操作')
-  // The bilingual recognizer can hear 不对 as 部队. Only interpret that
-  // homophone between two explicit theme edits on the practice canvas.
-  // An incomplete correction must not fall through to the first swatch.
-  if (voice && anchors) {
-    const edit = /^(?:把|将)?(?:配色|主题|颜色)(?:改成|改为|换成|换为)\s*([^,，。\s]+?)[,，。\s]*(?:不对|部队)[,，。\s]*(.*)$/u.exec(s)
-    if (edit) {
-      const exactTheme = (label) => themes.find(([, re]) => re.exec(label)?.[0] === label)?.[0]
-      const replacement = /^(?:改成|改为|换成|换为)\s*(.+)$/u.exec(edit[2])
-      const target = replacement && exactTheme(replacement[1])
-      if (!exactTheme(edit[1]) || !target || !anchors[target]) throw Error('指令不完整，请补充')
-      return [{ name: 'click', ...anchors[target] }]
-    }
-  }
   const points = [...s.matchAll(point)].map(([, x, y]) => ({ x: Number(x), y: Number(y) }))
   const [p, end] = points
   if (!p) {
     const numbered = parseControlNumberCommand(s, { voice })
-    if (numbered && (!anchors || numbered.name === 'controlNumbers' || numbered.explicit)) {
+    if (numbered) {
       const { explicit: _e, ...cmd } = numbered
       return [cmd]
     }
@@ -295,7 +276,7 @@ function single(text, anchors, voice) {
   const wait = /^(?:等待|wait)(?:\s*(\d+)(?:\s*(?:ms|毫秒))?)?$/i.exec(s)
   if (wait) return [{ name: 'wait', ms: Number(wait[1] ?? 600) }]
   if (/^(滚动|[往向][上下]滚|scroll)/i.test(s)) throw Error('请指定向上或向下滚动')
-  if (!anchors && (!p || /["“「]/.test(s))) {
+  if (!p || /["“「]/.test(s)) {
     const found = s.match(
       /^(?:(?:please |请(?:帮我)?\s*|帮我\s*))?(click |double[ -]?click |right[ -]?click |circle |mark |highlight |point to |圈出|标注|标出|点击|单击|双击|右击|右键)\s*(.+)$/i,
     )
@@ -355,56 +336,10 @@ function single(text, anchors, voice) {
       },
     ]
   }
-  if (anchors) {
-    // A spoken correction can arrive here as "click for rest" after "actually".
-    if (voice && anchors.forest && /^click\s+for\s+rest$/i.test(s))
-      return [{ name: 'click', ...anchors.forest }]
-    const theme = !p && themes.find(([, re]) => re.test(s))?.[0]
-    const target = /标题|title|t[ií]tulo/i.test(s)
-      ? 'title'
-      : /还原|重置|reset|restablecer|restaurar|reiniciar/i.test(s)
-        ? 'reset'
-        : /星|收藏|favorite|star|favorit[oa]s?|estrella/i.test(s)
-          ? 'star'
-          : theme || (/颜色|主题|色板|colour|color|tema|paleta/i.test(s) ? 'swatches' : null)
-    const pos = anchors[target]
-    if (pos && mark)
-      return [
-        {
-          name: 'mark',
-          ...pos,
-          color,
-          label:
-            {
-              title: '在这里修改标题',
-              swatches: '在这里切换配色',
-              star: '点这里收藏',
-              reset: '恢复初始画面',
-            }[target] ?? '试试这个配色',
-        },
-      ]
-    if (pos && target === 'title') {
-      const value = s
-        .match(/(?:改成|改为|设置为|换成|写上|叫做|title\s+(?:to\s+)?|t[ií]tulo\s+(?:a|por|en|como)\s+)(.+)$/i)?.[1]
-        ?.trim()
-        .replace(/^[“「"]|[”」"]$/g, '')
-      if (value)
-        return [
-          { name: 'click', ...pos },
-          { name: 'key', key: 'primary+a' },
-          { name: 'type', text: value },
-        ]
-    }
-    if (pos && target !== 'swatches') return [{ name: 'click', ...pos }]
-  }
-  throw Error(
-    anchors
-      ? '本地模式支持换配色、改标题、收藏和标注。试试下方示例。'
-      : '试试「圈出 500,500 中心」「点击 250,400」或「向下滚动」。自然语言需要视觉模型。',
-  )
+  throw Error('试试「圈出 500,500 中心」「点击 250,400」或「向下滚动」。自然语言需要视觉模型。')
 }
 
-export function planLocal(text, anchors, { voice = false } = {}) {
+export function planLocal(text, { voice = false } = {}) {
   // Leave separators in quoted field values intact.
   const parts = []
   let start = 0
@@ -420,7 +355,7 @@ export function planLocal(text, anchors, { voice = false } = {}) {
   parts.push(text.slice(start))
   const plan = parts
     .filter((s) => s.trim())
-    .flatMap((s) => single(s, anchors, voice))
+    .flatMap((s) => single(s, voice))
     .map((a) => (['locate', 'controlNumbers', 'controlNumber'].includes(a.name) ? a : action(a)))
   if (!plan.length || plan.length > 16) throw Error('本地指令需包含 1 到 16 个动作')
   return [...plan, { name: 'done', text: '已完成' }]

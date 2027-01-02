@@ -4,11 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
-import { loadConfig } from '../../desktop/config.mjs'
-import { GEMINI_ORIGIN } from '../../desktop/gemini-vision.mjs'
+import { terraConfig, terraTransport } from './responses.mjs'
 import { runVisualTask } from './runner.mjs'
 
-const viewport = { width: 1440, height: 900 }
+export const viewport = { width: 1440, height: 900 }
 
 export function gameControls(goal) {
   const keys = goal.match(/^Keys: (.+)$/m)?.[1]
@@ -22,18 +21,8 @@ export function launcherConfig(profile) {
 trajectory = true
 
 [usage_proxy]
-SKYDIVE_GEMINI_PROXY = "${GEMINI_ORIGIN}"
+SKYDIVE_OPENAI_PROXY = "https://api.openai.com/v1"
 `
-}
-
-// The launcher includes the proxy name in the path. Keep it when appending the API route.
-export function geminiTransport(proxy) {
-  if (!/^http:\/\/127\.0\.0\.1:\d+\/SKYDIVE_GEMINI_PROXY$/.test(proxy))
-    throw Error('Start the agent through the Realtime-Bench launcher with usage_proxy enabled')
-  return (url, init) => {
-    const { pathname, search } = new URL(url)
-    return fetch(proxy + pathname + search, init)
-  }
 }
 
 // Each official launcher process attaches to this isolated Chrome instance.
@@ -65,8 +54,7 @@ export async function openArena(task, { headless = false, args = [] } = {}) {
 }
 
 async function agent(profile, promptFile) {
-  const config = loadConfig(new URL('../../.env', import.meta.url))
-  const send = geminiTransport(process.env.SKYDIVE_GEMINI_PROXY)
+  const send = terraTransport(process.env.SKYDIVE_OPENAI_PROXY, process.env.OPENAI_API_KEY)
   const goal = readFileSync(promptFile, 'utf8')
   const [port, path] = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split(/\r?\n/)
   const stop = new AbortController()
@@ -80,8 +68,8 @@ async function agent(profile, promptFile) {
     const result = await runVisualTask({
       page,
       goal,
-      config,
-      slot: 'gemini',
+      config: terraConfig,
+      slot: 'chat',
       signal: stop.signal,
       arena: true,
       controls: gameControls(goal),
