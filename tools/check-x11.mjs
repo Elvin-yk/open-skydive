@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { _electron } from 'playwright-core'
-import { openPractice } from './launch-practice.mjs'
+import { checkDesktopMark, configureDesktop, fixtureModel } from './x11-desktop.mjs'
 import assert from 'node:assert/strict'
 
 if (!/^:\d+$/.test(process.env.DISPLAY) || process.env.DISPLAY !== process.env.SKYDIVE_PRIVATE_XVFB) {
@@ -16,14 +16,16 @@ const run = (...args) => execFileSync('xdotool', args.map(String)).toString().tr
 const tmp = await mkdtemp(join(tmpdir(), 'valen-skydive-x11-'))
 const flags = ['--disable-dev-shm-usage', '--disable-gpu', '--user-data-dir=' + tmp]
 if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
+const model = await fixtureModel()
 const app = await _electron.launch({
+  env: model.env,
   executablePath: process.env.SKYDIVE_TEST_EXECUTABLE || createRequire(import.meta.url)('electron'),
   args: process.env.SKYDIVE_TEST_EXECUTABLE ? flags : [...flags, '.'],
 })
 const dir = process.env.SKYDIVE_SCREENSHOTS
 try {
   const page = await app.firstWindow()
-  await openPractice(page)
+  await page.waitForSelector('body[data-ready=yes]')
   const take = async (name) => {
     if (!dir) return
     const base64 = await app.evaluate(async ({ desktopCapturer, screen }) => {
@@ -75,19 +77,7 @@ try {
     const status = await page.locator('#status').textContent()
     assert.equal(await page.locator('#feedback').getAttribute('data-phase'), phase, status)
   }
-  const selectMode = async (mode) => {
-    await page.locator('#computer').click()
-    await page.locator('#tabModels').click()
-    await page.locator('#mode').selectOption(mode)
-    await page.locator('#tabGeneral').click()
-  }
-  await selectMode('local')
-  // Moving the mouse during a wait only takes over when explicitly enabled.
-  await page.locator('#moveTakeover').check()
-  assert.equal(await page.locator('#moveTakeover').isChecked(), true)
-  await page.locator('#apply').click()
-  await page.waitForSelector('body.desktop', { timeout: 5000 })
-  assert.equal(await page.evaluate(() => localStorage.getItem('moveTakeover')), 'on')
+  await configureDesktop(app, page)
   await page.waitForTimeout(350)
   const bar = () => {
     run('windowraise', barId)
@@ -110,11 +100,20 @@ try {
   target()
   await page.waitForTimeout(100)
   bar()
-  await submit('输入 Alpine journal')
+  const saved = await page.evaluate(() => window.sky.call('workflowSave', {
+    version: 1, name: 'Reusable text', scope: 'any',
+    params: [{ name: 'title', label: 'Title', defaultValue: '', required: true }],
+    steps: [{ name: 'type', text: '{{title}}' }],
+  }))
+  await page.locator('#prompt').fill('/Reusable')
+  await page.locator('.wfSlashRunBtn').first().click()
+  await page.locator('#wfParamFields input').fill('Alpine journal')
+  await page.locator('#wfParamSubmit').click()
   await wait('review')
   await page.locator('#allow').click()
   await wait('done')
   assert.equal(await notes.locator('input').inputValue(), 'Alpine journal')
+  assert.equal((await page.evaluate((id) => window.sky.call('workflowDelete', id), saved.id)).removed, true)
   console.log('Restored input focus and typed into the note window')
   bar()
   await submit('圈出 ' + (await point('button')) + ' Save here')
@@ -124,7 +123,7 @@ try {
   await submit('移动 700,800; 等待 2500; 点击 ' + (await point('button')))
   await page.waitForFunction(
     () => document.querySelector('#feedback').dataset.phase === 'running'
-      && document.querySelector('#status').title === '等待',
+      && /等待|wait/i.test(document.querySelector('#status').title),
     null,
     { timeout: 5000 },
   )
@@ -146,6 +145,10 @@ try {
   const actualY = Number(/^Y=(\d+)$/m.exec(location)?.[1])
   assert.ok(Math.hypot(actualX - current.x, actualY - current.y) <= 3, 'The native move has reached its target')
   run('mousemove', '--sync', manual.x, manual.y)
+  // Motion alone is ignored. Physical input must still stop the pending click.
+  await page.waitForTimeout(100)
+  assert.equal(await page.locator('#feedback').getAttribute('data-phase'), 'running')
+  run('mousedown', '1', 'sleep', '0.12', 'mouseup', '1')
   await wait('paused')
   await page.waitForTimeout(2600)
   assert.equal(await page.locator('#feedback').getAttribute('data-phase'), 'paused', 'The cancelled wait stays paused')
@@ -168,12 +171,6 @@ try {
       twin.style.cssText = 'position:absolute;left:35px;bottom:68px'
       document.body.append(twin)
     })
-    await selectMode('local')
-    await page.locator('#localOcr').check()
-    const open = app.waitForEvent('window', { predicate: (w) => w !== page && w !== notes })
-    await page.locator('#crop').click()
-    const picker = await open
-    await picker.waitForSelector('p')
     const area = await notes.locator('main').boundingBox()
     const box = {
       x: Math.round(area.x) - 32,
@@ -181,13 +178,7 @@ try {
       w: Math.round(area.width) + 64,
       h: Math.round(area.height) + 70,
     }
-    await picker.mouse.move(box.x + box.w, box.y + box.h)
-    await picker.mouse.down()
-    await picker.mouse.move(box.x, box.y, { steps: 12 })
-    await picker.mouse.up()
-    await page.waitForSelector('#fullScreen', { timeout: 5000 })
-    await page.locator('#apply').click()
-    await page.waitForSelector('body.desktop')
+    await configureDesktop(app, page, { ocr: true, crop: { x: box.x, y: box.y, width: box.w, height: box.h } })
     await page.waitForTimeout(450)
     bar()
     await submit('click "Save note"')
@@ -238,21 +229,15 @@ try {
     assert.equal(await notes.locator('body>button').textContent(), 'Save note')
     await take('scoped-ocr')
     console.log('Selected workspace, local OCR, duplicate excluded, reviewed click verified')
-    await page.locator('#leave').click()
+    await page.evaluate(() => window.sky.call('configure', { mode: 'local', desktop: false }))
     await page.waitForSelector('body:not(.desktop)')
     await notes.evaluate(() => {
       document.querySelector('body>button').remove()
       document.querySelector('main button').textContent = 'Save note'
     })
-  }
-  if (process.env.SKYDIVE_TEST_MODEL === '1') {
-    // This test is opt-in. The private display must contain only this fixture.
-    await selectMode('vision')
-    await page.locator('#guide').check()
-    await page.locator('#apply').click()
-    await page.waitForSelector('body.desktop', { timeout: 5000 })
+    await configureDesktop(app, page, { guide: true, ocr: true })
     bar()
-    await submit('请圈出 Save note 按钮，并标注 Save。')
+    await submit('circle "Save note"')
     await page.waitForFunction(
       () => ['error', 'done'].includes(document.querySelector('#feedback').dataset.phase),
       null,
@@ -261,14 +246,12 @@ try {
     await page.waitForTimeout(300)
     await take('vision-desktop')
     await wait('done')
-    const marks = app.windows().find((p) => p.url().includes('overlay.html'))
-    const rect = await marks.locator('ellipse, rect').first().boundingBox({ timeout: 3000 })
-    const button = await notes.locator('button').boundingBox()
-    assert.ok(Math.abs(rect.x + rect.width / 2 - (button.x + button.width / 2)) < button.width / 2)
-    assert.ok(Math.abs(rect.y + rect.height / 2 - (button.y + button.height / 2)) < button.height / 2)
-    console.log('Model marker centered on the note button')
+    await checkDesktopMark(app, notes.locator('button'))
+    assert.equal(await notes.locator('button').textContent(), 'Save note')
+    console.log('Guide marker centered on the note button without clicking')
   }
 } finally {
+  model.close()
   await app.close()
   await rm(tmp, { recursive: true, force: true })
 }

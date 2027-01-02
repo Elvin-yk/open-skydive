@@ -1,8 +1,13 @@
 # Realtime-Bench browser adapter
 
 The [Playwright adapter](launcher.mjs) runs the source visual agent in a
-disposable Chrome profile. It reads the official prompt file unchanged,
-derives permitted keys from the supplied game guide, and uses GPT-6.1 Terra with `reasoning.effort=none` through the official Responses API usage proxy. The [planner and verifier](plan.mjs) and [input loop](runner.mjs)
+disposable Chrome profile. All 15 public tasks use the same Pixels-only path.
+The model reads the unchanged goal, including any game key guide, and sees
+only tab screenshots and general turn history. The launcher neither extracts
+key constraints nor collects CDP accessibility data or DOM text. Only
+explicit `ax: true` calls to the runner enable browser control observations.
+
+The launcher uses GPT-6.1 Terra with `reasoning.effort=none` through the official Responses API usage proxy. The [planner and verifier](plan.mjs) and [input loop](runner.mjs)
 use the same code as the local simulator. The browser run uses Playwright
 for tab capture and input and runs independently of the Electron desktop app.
 
@@ -62,7 +67,7 @@ hash and a link to this adapter when submitting for review.
 `evaluateLocal` in [local-eval.mjs](local-eval.mjs) accepts an existing
 loopback preview server, a directory of upstream task instructions, an
 explicit list of task IDs, and a model transport supplied by the caller.
-It uses the same browser viewport, prompt and runner as the launcher.
+It uses the same Pixels-only settings, browser viewport, prompt and runner as the launcher.
 The browser can access only its preview UI resources. The controller reads
 the grade after the fixed time limit and after closing the agent page.
 The output contains local events, frames, per-task request counts and

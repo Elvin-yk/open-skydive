@@ -19,7 +19,7 @@ const { values } = parseArgs({
 const rounds = Number(values.rounds)
 if (values.help || !values.env || !values.image || !Number.isInteger(rounds) || rounds < 1 || rounds > 10) {
   console.log(
-    'node tools/benchmark-deepseek-input.mjs --env .env --image out/slots.jpg [--rounds 1..10] [--proxy]',
+    'node scripts/benchmark-deepseek-input.mjs --env .env --image out/slots.jpg [--rounds 1..10] [--proxy]',
   )
   console.log(
     'Billable. Sends the supplied JPEG and its OCR to DeepSeek. --proxy also sends OCR to the configured text provider.',

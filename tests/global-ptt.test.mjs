@@ -284,11 +284,11 @@ test('Global PTT submits once on release while user types in another app, with z
     activate: () => windowCalls.push('activate'),
   }
   const audio = new AudioCoordinator()
-  let ttsStopped = 0
-  audio.claimOutput({
-    id: 'local-tts',
+  let previousMicStopped = 0
+  audio.claimInput({
+    id: 'previous-mic',
     stop: () => {
-      ttsStopped++
+      previousMicStopped++
       return true
     },
   })
@@ -320,7 +320,7 @@ test('Global PTT submits once on release while user types in another app, with z
     }),
     onStart: async (pttId) => {
       startCalls++
-      // Single-source audio: interrupts local TTS via AudioCoordinator.
+      // Single-source audio: supersedes the previous microphone via AudioCoordinator.
       audio.claimInput({
         id: 'local-mic',
         stop: () => {
@@ -357,7 +357,7 @@ test('Global PTT submits once on release while user types in another app, with z
   const firstTrigger = await ctrl.trigger()
   assert.equal(firstTrigger.started, true)
   assert.equal(ctrl.state(), 'holding')
-  assert.equal(ttsStopped, 1)
+  assert.equal(previousMicStopped, 1)
   assert.equal(micOpen, true)
   assert.equal(foregroundApp, 'Notes')
   assert.deepEqual(windowCalls, [])

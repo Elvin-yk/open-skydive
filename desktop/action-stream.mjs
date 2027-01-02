@@ -484,10 +484,6 @@ async function rejectedParams(response, signal, checkStream, optional = []) {
   }
 }
 
-export async function rejectsStream(response, signal) {
-  return Boolean((await rejectedParams(response, signal, true))?.includes('stream'))
-}
-
 // A rejected stream may already have been consumed to decide whether to retry.
 // Cleanup must not delay or replace the original provider error.
 export async function discardErrorBody(response) {

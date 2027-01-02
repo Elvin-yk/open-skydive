@@ -104,16 +104,6 @@ export const defaults = Object.freeze({
   region: null,
 })
 
-export async function openPractice(session, configure, trial) {
-  if (session.task) return { ok: false }
-  const { desktop, mode, guide, dryRun } = session.config
-  if (desktop || mode !== 'local' || guide || dryRun) await configure({ ...defaults })
-  if (session.config.desktop || session.config.mode !== 'local' || session.task) return { ok: false }
-  if (!trial) return { ok: true }
-  await session.submit('mark 500,500')
-  return { ok: session.state.phase === 'done' }
-}
-
 const clicks = new Set(['click', 'doubleClick', 'rightClick'])
 const repeatableNavKeys = new Set(['up', 'down', 'left', 'right', 'pageup', 'pagedown', 'tab', 'shift+tab'])
 const focusShiftKeys = new Set([
@@ -1728,15 +1718,6 @@ export class Session {
       }
     }
     return this.advance(previous)
-  }
-
-  submitLocalCommand(text, { onAccepted } = {}) {
-    if (typeof text !== 'string' || !text.trim() || text.length > 2500) {
-      throw Error('请输入 1 到 2500 个字符')
-    }
-    const plan = planLocal(text.trim())
-    if (plan.length - 1 > 8) throw Error('每次必须提供 1 到 8 个动作')
-    return this.#startExternal(plan, text, { onAccepted })
   }
 
   submitActions(list, goal = 'MCP action', options = {}) {

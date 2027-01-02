@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { chromium } from 'playwright-core'
-import { gameControls, launcherConfig } from '../tools/visual/launcher.mjs'
+import { launcherConfig, runArenaTask } from '../tools/visual/launcher.mjs'
 import { chatResponse, terraConfig, terraTransport } from '../tools/visual/responses.mjs'
 import { visualPlanner } from '../tools/visual/plan.mjs'
 import { runVisualTask } from '../tools/visual/runner.mjs'
@@ -92,12 +92,27 @@ test('only an explicit arena session accepts the official run page', async () =>
     await assert.rejects(attempt(url, true), /Realtime-Bench run tab/)
 })
 
-test('launcher uses the game keys from the official prompt only', () => {
-  assert.equal(gameControls('Read a web page'), undefined)
-  assert.deepEqual(
-    gameControls('How to play\nKeys: Left arrow, Up arrow, Space, 2\n\nHow to work: ...'),
-    new Set(['ArrowLeft', 'ArrowUp', 'Space', '2']),
-  )
+test('the Pixels-only launcher leaves game instructions intact and never opens an AX session', async (t) => {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: '<button>Sample</button>' }))
+  await page.goto(run)
+  const session = t.mock.method(page.context(), 'newCDPSession')
+  const goal = 'How to play\nKeys: Left arrow, Up arrow, Space, 2\n\nHow to work: ...'
+  const requests = []
+  const result = await runArenaTask({
+    page, goal, signal: AbortSignal.timeout(10000),
+    async send(_url, init) {
+      requests.push(JSON.parse(init.body))
+      return chatResult(requests.length === 1 ? { actions: [{ name: 'done' }] } : { complete: true })
+    },
+  })
+  assert.equal(session.mock.callCount(), 0)
+  assert.equal(result.phase, 'done')
+  assert.equal(requests.length, 2, 'games also require blind verification')
+  assert.ok(requests[0].messages[0].content.endsWith(goal))
+  assert.doesNotMatch(requests[0].messages[0].content, /Input constraints:/)
 })
 
 test('repeating an unverified completion on the same screen cannot turn it into success', async (t) => {

@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron } from 'playwright-core'
-import { openPractice } from './launch-practice.mjs'
+import { configureDesktop, offlineEnv } from './x11-desktop.mjs'
 
 const { DISPLAY, SKYDIVE_PRIVATE_XVFB, SKYDIVE_TEST_EXECUTABLE } = process.env
 if (process.platform !== 'linux' || !/^:\d+$/.test(DISPLAY) || DISPLAY !== SKYDIVE_PRIVATE_XVFB) {
@@ -21,11 +21,12 @@ if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
 let app
 try {
   app = await _electron.launch({
+    env: offlineEnv,
     executablePath: SKYDIVE_TEST_EXECUTABLE || createRequire(import.meta.url)('electron'),
     args: SKYDIVE_TEST_EXECUTABLE ? flags : [...flags, '.'],
   })
   const page = await app.firstWindow()
-  await openPractice(page)
+  await page.waitForSelector('body[data-ready=yes]')
   const { bar, target, version } = await app.evaluate(async ({ BrowserWindow, screen, app }) => {
     const { bounds, scaleFactor } = screen.getPrimaryDisplay()
     if (screen.getAllDisplays().length !== 1 || scaleFactor !== 1) throw Error('Expected one unscaled screen')
@@ -69,11 +70,7 @@ try {
       }
     })
   })
-  await page.locator('#computer').click()
-  await page.locator('#mode').selectOption('local')
-  await page.locator('#speed').selectOption('fast')
-  await page.locator('#apply').click()
-  await page.waitForSelector('body.desktop')
+  await configureDesktop(app, page)
   await page.waitForTimeout(350)
   const waitPhase = async (phase) => {
     await page.waitForFunction(
@@ -136,7 +133,7 @@ try {
     JSON.stringify(
       {
         version,
-        mode: 'local',
+        mode: 'vision',
         speed: 'fast',
         screen: [1440, 900],
         distancePx: 1079,

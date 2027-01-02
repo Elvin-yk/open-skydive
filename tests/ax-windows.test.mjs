@@ -6,7 +6,7 @@ import { requestText, systemInstructions, uiControlsFor } from '../desktop/visio
 import { runAxWorker } from '../desktop/ax-worker.mjs'
 import { Session } from '../src/session.mjs'
 import { createControlNumberController } from '../desktop/control-numbers.mjs'
-import { captureAxPreview, createAxCollector, createLocalAxAccess } from '../desktop/ax.mjs'
+import { resolveAxFocusTarget, createAxCollector, createLocalAxAccess } from '../desktop/ax.mjs'
 import {
   WIN_CONTROL_TYPE,
   createWindowsAxReader,
@@ -1717,43 +1717,11 @@ test('winAxApi readTextState releases every acquired COM interface once on inter
   }
 })
 
-test('captureAxPreview omits hardcoded 65ms budget on win32 and respects options.budgetMs', async () => {
-  const control = {
-    os: 'win32',
-    area: AREA,
-    display: { bounds: AREA, scaleFactor: 1 },
-    panel: { getBounds: () => ({ x: 0, y: 0, width: 100, height: 40 }) },
-    assertDisplay() {},
-  }
-  const seen = []
-  const fakeCollector = {
-    async snapshot(request) {
-      seen.push(request)
-      return { ok: true, observation: { windowId: '5000:1001', candidates: [] } }
-    },
-  }
-
-  // 1. On win32 without options.budgetMs, omit budgetMs so collector applies 500ms + 350ms cold-start grace.
-  const obsWinDefault = await captureAxPreview(control, fakeCollector, '1001:5000', new AbortController().signal)
-  assert.deepEqual(obsWinDefault, { windowId: '5000:1001', candidates: [] })
-  assert.equal('budgetMs' in seen[0], false)
-
-  // 2. Explicit options.budgetMs is respected on win32.
-  await captureAxPreview(control, fakeCollector, '1001:5000', new AbortController().signal, { budgetMs: 220 })
-  assert.equal(seen[1].budgetMs, 220)
-
-  // 3. Non-Windows keeps the 65ms default preview budget and still respects explicit options.budgetMs.
-  await captureAxPreview(control, fakeCollector, 5000, new AbortController().signal, { platform: 'darwin' })
-  assert.equal(seen[2].budgetMs, 65)
-  await captureAxPreview(control, fakeCollector, 5000, new AbortController().signal, {
-    platform: 'darwin',
-    budgetMs: 120,
-  })
-  assert.equal(seen[3].budgetMs, 120)
-
-  // 4. End-to-end with createAxCollector on win32: cold-start gets 850ms (500 + 350) and warm gets 500ms.
+test('Win32 AX snapshots get cold-start grace, a warm budget and explicit overrides', async () => {
+  const target = resolveAxFocusTarget('1001:5000', { platform: 'win32', excludePid: 1 })
+  assert.deepEqual(target, { hwnd: '1001', pid: 5000 })
   const posted = []
-  class PreviewWorker extends EventEmitter {
+  class BudgetWorker extends EventEmitter {
     postMessage(msg) {
       if (msg.type === 'close') {
         setImmediate(() => this.emit('exit', 0))
@@ -1772,13 +1740,14 @@ test('captureAxPreview omits hardcoded 65ms budget on win32 and respects options
       return Promise.resolve(0)
     }
   }
-  const collector = createAxCollector({ platform: 'win32', WorkerType: PreviewWorker })
+  const collector = createAxCollector({ platform: 'win32', WorkerType: BudgetWorker })
   try {
-    const coldObs = await captureAxPreview(control, collector, '1001:5000', new AbortController().signal)
+    const coldObs = (await collector.snapshot({ ...target, area: AREA }, new AbortController().signal)).observation
     assert.deepEqual(coldObs, { windowId: '5000:1001', candidates: [] })
-    const warmObs = await captureAxPreview(control, collector, '1001:5000', new AbortController().signal)
+    const warmObs = (await collector.snapshot({ ...target, area: AREA }, new AbortController().signal)).observation
     assert.deepEqual(warmObs, { windowId: '5000:1001', candidates: [] })
-    assert.deepEqual(posted, [850, 500])
+    await collector.snapshot({ ...target, area: AREA, budgetMs: 220 }, new AbortController().signal)
+    assert.deepEqual(posted, [850, 500, 220])
   } finally {
     await collector.close()
   }

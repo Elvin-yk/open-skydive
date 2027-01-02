@@ -18,7 +18,6 @@ import {
   classifyCodexError,
   closeCodexRuntime,
   createCodexRuntime,
-  handoffToCodex,
   detectCodexCli,
   normalizeStructuredActions,
   probeCodex,
@@ -393,28 +392,9 @@ test('verifyIsolation enforces read-only sandbox, code_mode/js_repl/MCP/instruct
   assert.equal(verifyIsolation(validCfg, { data: [{ name: 'computer-use', tools: { click: {} } }] }).ok, false)
 })
 
-test('error handoff keeps the project separate from the disposable runtime and persists a read-only thread', async (t) => {
-  const project = mkdtempSync(join(tmpdir(), 'handoff-'))
-  t.after(() => rmSync(project, { recursive: true, force: true }))
-  const { spawn, spawns } = createFakeCodexSpawn(defaultRpcHandler({ mcpServers: { helper: { enabled: true } } }))
-  const result = await handoffToCodex(project, 'Steps', BLUE_PNG, new AbortController().signal, { binary: 'mock', spawn })
-  assert.equal(result.thread, 'thread-1')
-  assert.ok(result.answer)
-  assert.equal(spawns.length, 2)
-  for (const server of spawns) assert.equal(server.received.find(m => m.method === 'config/read').params.cwd, project)
-  const request = method => spawns.at(-1).received.find(m => m.method === method).params
-  assert.equal(request('thread/start').ephemeral, false)
-  assert.equal(request('thread/start').cwd, project)
-  assert.equal(request('turn/start').cwd, project)
-  assert.deepEqual(request('turn/start').sandboxPolicy, { type: 'readOnly', networkAccess: false })
-  assert.equal(request('turn/start').input[0].text, 'Steps')
-  assert.equal(request('turn/start').input[1].url, BLUE_PNG)
-  assert.ok(existsSync(project))
-})
-
-test('a project endpoint override blocks handoff before creating a thread', async () => {
+test('an endpoint override blocks the CLI probe before creating a thread', async () => {
   const { spawn, spawns } = createFakeCodexSpawn(defaultRpcHandler({ config: { openai_base_url: 'http://example.invalid' } }))
-  await assert.rejects(handoffToCodex(tmpdir(), 'Steps', BLUE_PNG, new AbortController().signal, { binary: 'mock', spawn }))
+  assert.equal(await probeCodex({ binary: 'mock', spawn, image: BLUE_PNG }), 'codexIsolation')
   assert.equal(spawns[0].received.some(m => m.method === 'thread/start'), false)
 })
 
@@ -432,6 +412,13 @@ test('two-pass isolation disables discovered MCP servers and probeCodex succeeds
   assert.equal(spawns.length, 2)
   assert.ok(spawns[1].args.includes('mcp_servers.computer-use.enabled=false'))
   assert.ok(spawns[1].args.includes('mcp_servers.node_repl.enabled=false'))
+  const request = (method) => spawns[1].received.find((message) => message.method === method).params
+  assert.equal(request('config/read').cwd, undefined)
+  assert.equal(request('thread/start').ephemeral, true)
+  assert.equal(request('thread/start').cwd, spawns[1].cwd)
+  assert.equal(request('turn/start').cwd, spawns[1].cwd)
+  assert.deepEqual(request('turn/start').sandboxPolicy, { type: 'readOnly', networkAccess: false })
+  assert.equal(request('turn/start').input[1].url, BLUE_PNG)
   assert.equal(unsubscribed.length, 1)
   assert.equal(existsSync(spawns[0].cwd), false)
   assert.equal(existsSync(spawns[1].cwd), false)
@@ -1225,7 +1212,7 @@ test('Codex status and login identify failed isolation checks without exposing t
   }
 })
 
-test('a blocked Codex profile falls back to an app-owned home for status, sign-in and planning, but not handoff', async (t) => {
+test('a blocked Codex profile falls back to an app-owned home for status, sign-in and planning', async (t) => {
   const userDataDir = fs.mkdtempSync(join(tmpdir(), 'skydive-codex-home-'))
   t.after(() => fs.rmSync(userDataDir, { recursive: true, force: true }))
   const home = join(userDataDir, 'codex-home')
@@ -1241,8 +1228,7 @@ test('a blocked Codex profile falls back to an app-owned home for status, sign-i
     assert.equal((await readCodexStatus(options)).isolated, true)
     assert.deepEqual(fake.spawns.map(({ env }) => env.CODEX_HOME), ['mine', home])
     assert.equal(await probeCodex({ ...options, image: BLUE_PNG }), 'vision')
-    await assert.rejects(handoffToCodex('/tmp/project', 'Triage', BLUE_PNG, new AbortController().signal, options))
-    assert.equal(fake.spawns.at(-1).env.CODEX_HOME, 'mine')
+    assert.equal(fake.spawns.at(-1).env.CODEX_HOME, home)
   }
   assert.equal(fs.statSync(home).isDirectory(), true)
 })
@@ -1326,8 +1312,6 @@ test('a network-enabled read-only thread retries only before turn/start and keep
   assert(!fake.spawns[0].received.some((msg) => msg.method === 'turn/start'))
   assert.equal((await readCodexStatus(options)).loggedIn, true)
   assert.equal(fake.spawns.at(-1).env.CODEX_HOME, home)
-  await assert.rejects(handoffToCodex('/tmp/project', 'Review', BLUE_PNG, new AbortController().signal, options))
-  assert.equal(fake.spawns.at(-1).env.CODEX_HOME, 'mine')
 })
 
 test('Codex never starts login on the terminal API-key account', async (t) => {

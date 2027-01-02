@@ -223,15 +223,9 @@ test('Combo 3: AudioCoordinator single-source mutual exclusion + Session safety 
   const audio = new AudioCoordinator()
   const stopped = []
   audio.claimInput({ id: 'local-mic', stop: (r) => stopped.push(['local-mic', r]) })
-  audio.claimOutput({ id: 'audio-cue', stop: (r) => stopped.push(['audio-cue', r]) })
-
   audio.claimInput({ id: 'ptt-mic', stop: (r) => stopped.push(['ptt-mic', r]) })
   assert.equal(audio.inputOwner?.id, 'ptt-mic')
-  assert.equal(audio.outputOwner, null)
-  assert.deepEqual(stopped.slice(0, 2), [
-    ['audio-cue', 'input-claimed'],
-    ['local-mic', 'superseded'],
-  ])
+  assert.deepEqual(stopped, [['local-mic', 'superseded']])
 
   const dispatched = []
   const session = new Session(

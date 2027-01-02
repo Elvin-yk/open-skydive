@@ -25,7 +25,7 @@ import {
   createCapsuleShellController,
   resolveWakeDisplay,
 } from './capsule-layout.mjs'
-import { VoiceOnset, createStableFinalGate, createVoiceReadiness } from './voice-readiness.mjs'
+import { VoiceOnset, createVoiceReadiness } from './voice-readiness.mjs'
 import { createKnownAppIndex, executeKnownAppAction } from './known-apps.mjs'
 import { createModelConnectionPool, createWakeWarmup, resolveSelectedModelEndpoint } from './instant-warmup.mjs'
 import { createSetup } from './setup.mjs'
@@ -43,7 +43,7 @@ import { discoverLocalModels } from './local-discovery.mjs'
 import { SpeechPool } from './speech-pool.mjs'
 import { parseBudget } from '../src/activity.mjs'
 import { viewport, windowInViewport } from '../src/viewport.mjs'
-import { Session, defaults, openPractice } from '../src/session.mjs'
+import { Session, defaults } from '../src/session.mjs'
 import { StalePlan } from '../src/planning-turn.mjs'
 import {
   snapshotWithMeta,
@@ -1239,28 +1239,6 @@ const voiceReadiness = createVoiceReadiness({
   onStalled: (snapshot) => send('voiceReadiness', snapshot),
 })
 
-const stableFinal = createStableFinalGate({
-  continuous: false,
-  shortPauseMs: 420,
-  repairPauseMs: 1200,
-  onPauseActive: () => {
-    if (session.controller) session.takeOver('正在听你的新指令', { voiceBargeIn: true })
-  },
-  onStableFinal: (event) => {
-    if (!event?.text) return
-    if (event.route === 'stop') return session.stop()
-    if (event.route === 'pause') return session.takeOver('语音暂停')
-    void routeFinalUtterance(event.text, { voice: true, route: event.route })
-  },
-  onCancel: () => {
-    if (session.task) session.stop('语音已取消')
-    send('transcript', { text: '', final: true })
-  },
-  onIncomplete: () => {
-    send('transcript', { text: '请再说一遍，或输入完整指令', final: true, hint: true })
-  },
-})
-
 const wakeWarmup = createWakeWarmup({
   canWarm: () =>
     Boolean(
@@ -1471,7 +1449,6 @@ function stopMic(reason = 'mic-stop', { mute = false } = {}) {
     session.takeOver()
   }
   voiceReadiness.stop(reason)
-  stableFinal.reset(reason)
   turns.reset()
   mic = false
   openedMicAt = -Infinity
@@ -1496,7 +1473,7 @@ function dispose({ keepSpeech = false } = {}) {
   pendingPortal?.abort()
   pendingPortal = null
   void globalPttController?.cancel('dispose')
-  audio.stopAll('dispose')
+  audio.stopInput('dispose')
   stopMic('dispose')
   if (!keepSpeech) speech.close()
   followUpRouter?.cancel?.('dispose', { pauseIfActive: false })
@@ -2457,11 +2434,6 @@ function supportControls() {
       installingChild.stdin.end()
       return { cancelled: true }
     },
-    async openPractice() {
-      const result = await openPractice(session, configure)
-      if (result.ok && process.platform === 'darwin') makeStudio()
-      return result
-    },
     async applyUpdate() {
       const outcome = await applyUpdate()
       if (outcome?.action === 'deferred') throw Error('请先结束当前任务或录音，再重试更新')
@@ -2829,7 +2801,6 @@ function widgetsControls() {
         voiceReadiness.markTrackMuted(run, false)
       } else if (ev === 'reconnecting') {
         voiceReadiness.markReconnecting(run, data?.reason || 'device-lost')
-        stableFinal.reset('device-lost')
       } else if (ev === 'reconnected') {
         voiceReadiness.markReconnected(run, {
           deviceId: data?.deviceId,
@@ -2839,7 +2810,6 @@ function widgetsControls() {
         })
       } else if (ev === 'disconnected' || ev === 'error') {
         voiceReadiness.markDeviceDisconnected(run, data?.reason || data?.errorMessage || ev)
-        stableFinal.reset('device-lost')
       }
       return voiceReadiness.snapshot()
     },
@@ -3042,7 +3012,6 @@ function register() {
         trayController?.captureBlocked() &&
         ([
           'configure',
-          'openPractice',
           'submit',
           'controlNumbers',
           'resume',

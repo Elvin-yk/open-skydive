@@ -1,4 +1,5 @@
-// Offline DEB acceptance with synthetic input. Run under Xvfb, see docs/testing.md#replaying-mandarin-on-linux.
+// Exercise Spotlight PTT with synthetic audio. Observe the actual request before
+// any planner action, including the absence of a request after cancellation.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -7,11 +8,15 @@ import { join } from 'node:path'
 import { _electron } from 'playwright-core'
 import sherpa from 'sherpa-onnx-node'
 import { Speech } from '../desktop/speech.mjs'
-import { modelName } from '../desktop/speech-packs.mjs'
-import { openPractice } from './launch-practice.mjs'
+import { createRequire } from 'node:module'
+import { voiceIntent } from '../desktop/voice-intent.mjs'
+import { modelName, resolveVoicePack } from '../desktop/speech-packs.mjs'
+import { configureDesktop, fixtureModel, waitForSpeech } from './x11-desktop.mjs'
 
 assert.equal(process.platform, 'linux')
-assert.ok(process.env.DISPLAY, 'Run under xvfb-run -a')
+assert.match(process.env.DISPLAY, /^:\d+$/)
+assert.equal(process.env.DISPLAY, process.env.SKYDIVE_PRIVATE_XVFB)
+const packaged = process.env.SKYDIVE_TEST_EXECUTABLE
 const root = process.env.SKYDIVE_TEST_KOKORO
 assert.ok(root, 'Set SKYDIVE_TEST_KOKORO to the extracted Kokoro v1.1-zh directory')
 const tts = new sherpa.OfflineTts({
@@ -27,7 +32,8 @@ const tts = new sherpa.OfflineTts({
   },
 })
 const finals = []
-const speech = new Speech(join('/opt/open-skydive/resources/voice', modelName), (text, final) => {
+const voiceDir = packaged ? join('/opt/open-skydive/resources/voice', modelName) : resolveVoicePack().dir
+const speech = new Speech(voiceDir, (text, final) => {
   if (final) finals.push(text)
 })
 
@@ -50,48 +56,52 @@ function fixture(dir, phrase, speed) {
 
 async function trial(dir, phrase, expected, speed) {
   const { wav, duration } = fixture(dir, phrase, speed)
+  const model = await fixtureModel({ observeOnly: true })
   const app = await _electron.launch({
-    executablePath: '/usr/bin/open-skydive',
+    env: { ...model.env, SKYDIVE_SPEECH_WARMUP: '1' },
+    executablePath: packaged || createRequire(import.meta.url)('electron'),
     chromiumSandbox: true,
     args: [
       '--disable-gpu',
       '--user-data-dir=' + join(dir, 'profile'),
       '--use-fake-device-for-media-stream',
       '--use-file-for-fake-audio-capture=' + wav + '%noloop',
+      ...(packaged ? [] : ['.']),
     ],
   })
   try {
     const page = await app.firstWindow()
-    await openPractice(page)
+    await configureDesktop(app, page)
     await page.bringToFront()
+    await page.locator('#prompt').focus()
+    await waitForSpeech(page)
     await page.evaluate(() => {
-      const poster = document.querySelector('.poster')
-      const sample = window.sample = { initial: poster.dataset.theme, themes: [], stops: 0, errors: 0 }
-      new MutationObserver((records) => {
-        for (const [i] of records.entries()) sample.themes.push(records[i + 1]?.oldValue ?? poster.dataset.theme)
-      }).observe(poster, { attributeOldValue: true, attributeFilter: ['data-theme'] })
+      window.sample = { cancellations: 0, errors: [], done: 0 }
       window.sky.listen((op, data) => {
-        if (op === 'transcript' && data.text) sample.partial = data.text
-        if (op === 'error') sample.errors++
-        if (op !== 'state') return
-        if (data.phase === 'idle' && data.text === '已停止') sample.stops++
-        if (data.phase === 'error') sample.errors++
-        sample.phase = data.phase
+        if (op === 'transcript' && data.ptt && data.final && data.text === '已取消语音输入') window.sample.cancellations++
+        if (op === 'error' || (op === 'state' && data.phase === 'error')) window.sample.errors.push(data)
+        if (op === 'state' && data.phase === 'done') window.sample.done++
       })
     })
-    await page.locator('#mic').click()
-    // Keep observing past the endpoint for late or transient changes. Closing
-    // the mic before reading state could itself stop a task.
-    await page.waitForTimeout(duration + 2200)
-    const sample = await page.evaluate(() => ({ ...window.sample, final: document.querySelector('.poster').dataset.theme }))
-    console.log('Practice Canvas', expected, sample)
-    assert.equal(sample.initial, 'sea')
-    assert.equal(sample.errors, 0)
-    assert.equal(sample.phase, expected === 'stop' ? 'idle' : 'done')
-    assert.equal(sample.stops, expected === 'stop' ? 1 : 0)
-    assert.deepEqual(sample.themes, expected === 'stop' ? [] : [expected])
-    assert.equal(sample.final, expected === 'stop' ? 'sea' : expected)
+    const key = (op) => execFileSync('xdotool', [op, 'Control_L', op, 'Shift_L', op, 'space'])
+    key('keydown')
+    try {
+      await page.waitForSelector('#mic[aria-pressed=true]')
+      await page.waitForTimeout(duration)
+      assert.deepEqual(model.requests, [], 'nothing may be submitted while held')
+    } finally {
+      key('keyup')
+    }
+    await page.waitForFunction(() => window.sample.done || window.sample.cancellations || window.sample.errors.length)
+    await page.waitForTimeout(2200)
+    const sample = await page.evaluate(() => window.sample)
+    console.log('Spotlight PTT', expected, sample, model.requests)
+    assert.deepEqual(sample.errors, [])
+    assert.equal(sample.cancellations, expected === 'stop' ? 1 : 0)
+    assert.equal(sample.done, expected === 'stop' ? 0 : 1)
+    assert.deepEqual(model.requests.map((goal) => voiceIntent(goal)?.target), expected === 'stop' ? [] : [expected])
   } finally {
+    model.close()
     await app.close()
   }
 }

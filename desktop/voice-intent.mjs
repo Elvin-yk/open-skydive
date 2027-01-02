@@ -171,26 +171,6 @@ export function voiceLabel(text) {
   return parseCommand(text, true)
 }
 
-// After an explicit sequencing word, keep locating the first control locally
-// while the user describes the next step. Never plan against just a prefix.
-export function voicePreview(text) {
-  const single = voiceLabel(text)
-  if (single || typeof text !== 'string' || text.length > 240 || /[\p{C}]/u.test(text)) return single
-  const sequence = /^(.+?)(?:[，, ]*(?:然后|接着)|,? (?:and )?then\b|,? (?:y )?(?:luego|despu[eé]s|entonces)\b)(.*)$/i.exec(text)
-  const esWord = '(?:^|[^\\p{L}])'
-  const esEnd = '(?=$|[^\\p{L}])'
-  if (
-    !sequence ||
-    local.withdrawn(text) ||
-    new RegExp(`如果|不要|先别|改成|换成|不是|停|取消|等一下|\\b(if|unless|wait|instead|actually|not|stop)\\b|${esWord}(si|salvo|espera|esperá|en realidad|no|para|pará|cancela|cancelá)${esEnd}`, 'iu').test(
-      sequence[2],
-    )
-  )
-    return null
-  const first = voiceLabel(sequence[1])
-  return first && { ...first, key: 'sequence:' + first.key }
-}
-
 // Only a fixed set of ordinary control names can start an early request.
 // A match still needs the same final key and a fresh observation at dispatch.
 export function voiceDraft(text) {

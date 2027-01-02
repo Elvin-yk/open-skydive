@@ -23,7 +23,7 @@ The text route had a 3.9× lower median time to action on this one labeled butto
 Configure a compatible proxy that serves both named models, install Tesseract with English data and run the following from the checkout. Five rounds make ten billable API calls. The image is a repository fixture. The script never captures the desktop.
 
 ```sh
-SKYDIVE_TEST_MODEL=1 node tools/benchmark.mjs 5
+SKYDIVE_TEST_MODEL=1 node scripts/benchmark.mjs 5
 ```
 
 The tested DeepSeek deployment rejected direct image prompts over both endpoints with HTTP 400. Its Chat Completions error specified a maximum of zero images. Other deployments may differ. To measure the stages in the desktop app, use `SKYDIVE_TIMINGS=1 npm start`. The stage log contains action names and milliseconds.

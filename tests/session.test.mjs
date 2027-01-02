@@ -146,7 +146,7 @@ test('MCP commands stay local, require review and cannot resume after takeover',
     },
     { desktop: true, mode: 'vision', quick: false },
   )
-  const pending = session.submitLocalCommand('type "hello"')
+  const pending = session.submitActions([{ name: 'type', text: 'hello' }])
   assert.equal(session.state.phase, 'review')
   const id = session.state.id
   session.takeOver()
@@ -159,22 +159,29 @@ test('MCP commands stay local, require review and cannot resume after takeover',
   assert.deepEqual(session.memory, [])
 })
 
-test('MCP checks the full command before dispatch and preserves local OCR approval', async () => {
+test('MCP rejects invalid batches before dispatch and local Spotlight preserves OCR approval', async () => {
   const { session, actions } = harness(
     { locate: async ({ gesture, label }) => ({ ...click, name: gesture, [ocrTarget]: label }) },
     { desktop: true, mode: 'vision', quick: false },
   )
-  assert.throws(() => session.submitLocalCommand('scroll down then click "Save"'), /本地文字定位/)
-  assert.throws(() => session.submitLocalCommand(Array(9).fill('scroll down').join(' then ')), /8/)
-  session.config.localOcr = true
+  assert.throws(() => session.submitActions(planLocal('scroll down then click "Save"')), /未知的动作类型/)
+  assert.throws(() => session.submitActions(Array(9).fill(click)), /8/)
   session.config.guide = true
-  assert.throws(() => session.submitLocalCommand('circle "Title" then click "Save"'), /仅标注/)
+  assert.throws(() => session.submitActions([{ name: 'mark', x: 10, y: 20 }, click]), /仅标注/)
+  session.config.mode = 'local'
+  await session.submit('circle "Title"')
+  assert.equal(session.state.phase, 'error')
+  assert.match(session.state.text, /本地文字定位/)
+  session.config.localOcr = true
+  await session.submit('circle "Title" then click "Save"')
+  assert.equal(session.state.phase, 'error')
+  assert.match(session.state.text, /仅标注/)
   assert.deepEqual(actions, [])
-  await session.submitLocalCommand('circle "Title"')
+  await session.submit('circle "Title"')
   assert.equal(actions[0].name, 'mark')
   session.config.guide = false
-  const pending = session.submitLocalCommand('click "Save"')
-  await Promise.resolve()
+  const pending = session.submit('click "Save"')
+  await tick()
   assert.equal(session.state.phase, 'review')
   assert.equal(actions.length, 1)
   session.review(session.state.id, true)
@@ -183,7 +190,7 @@ test('MCP checks the full command before dispatch and preserves local OCR approv
   assert.equal(session.state.phase, 'done', session.state.text)
 })
 
-test('submitActions and submitLocalCommand invoke onAccepted only after validation and before interrupting', async () => {
+test('submitActions invokes onAccepted only after validation and before interrupting', async () => {
   const events = []
   const { session, actions } = harness(
     {
@@ -206,10 +213,10 @@ test('submitActions and submitLocalCommand invoke onAccepted only after validati
     () => session.submitActions([click], 'guide-block', { onAccepted }),
     () => session.submitActions([{ name: 'click', target: 'c1', x: 10, y: 10 }], 'ax-block', { onAccepted }),
     () => session.submitActions([{ name: 'done', text: 'early' }, { name: 'mark', x: 10, y: 10 }], 'order', { onAccepted }),
-    () => session.submitLocalCommand('   ', { onAccepted }),
-    () => session.submitLocalCommand('not a valid local command', { onAccepted }),
-    () => session.submitLocalCommand('scroll down', { onAccepted }),
-    () => session.submitLocalCommand('circle "Title"', { onAccepted }),
+    () => session.submitActions([null], 'invalid', { onAccepted }),
+    () => session.submitActions([{ name: 'unknown' }], 'unknown', { onAccepted }),
+    () => session.submitActions(planLocal('scroll down'), 'scroll', { onAccepted }),
+    () => session.submitActions(planLocal('circle "Title"'), 'unresolved', { onAccepted }),
   ]) {
     assert.throws(fn)
   }
@@ -223,7 +230,7 @@ test('submitActions and submitLocalCommand invoke onAccepted only after validati
   assert.deepEqual(events.slice(0, 3), ['accepted', 'cancel', 'perform:mark'])
 
   events.length = 0
-  await session.submitLocalCommand('mark 300,400', { onAccepted })
+  await session.submitActions(planLocal('mark 300,400'), 'mark', { onAccepted })
   assert.deepEqual(events.slice(0, 3), ['accepted', 'cancel', 'perform:mark'])
 })
 

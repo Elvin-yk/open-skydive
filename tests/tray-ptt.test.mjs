@@ -5,7 +5,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { claimSingleInstance, revealWindow } from '../desktop/single-instance.mjs'
-import { registerShortcuts, shouldMinimizeOnClose } from '../desktop/window-policy.mjs'
+import { createShortcutManager } from '../desktop/global-ptt.mjs'
+import { shouldMinimizeOnClose } from '../desktop/window-policy.mjs'
 import {
   buildTrayMenuTemplate,
   createTrayController,
@@ -435,7 +436,7 @@ test('quit while recording, power suspend/resume, multi-instance wake-up, and pl
   }
 })
 
-test('registerShortcuts handles conflicts gracefully and reports status without throwing', () => {
+test('createShortcutManager handles conflicts gracefully and reports status without throwing', () => {
   const taken = new Set(['Control+Space', 'Alt+Space'])
   const registered = []
   const fakeGS = {
@@ -445,19 +446,21 @@ test('registerShortcuts handles conflicts gracefully and reports status without 
       return true
     },
   }
-  const fallback = registerShortcuts(fakeGS, 'darwin', { toggle: () => {}, voice: () => {} })
-  assert.equal(fallback.toggle, 'Control+Shift+Space')
-  assert.equal(fallback.voice, 'Alt+Shift+Space')
-  assert.deepEqual(fallback.conflicts, { toggle: false, voice: false })
-  assert.deepEqual(registered, ['Control+Shift+Space', 'Alt+Shift+Space'])
+  const handlers = { toggle() {}, globalPtt() {} }
+  const fallback = createShortcutManager({ globalShortcut: fakeGS, platform: 'darwin', handlers }).status()
+  assert.equal(fallback.registered.toggle, 'Control+Shift+Space')
+  assert.equal(fallback.registered.globalPtt, 'CommandOrControl+Shift+Space')
+  assert.deepEqual(fallback.conflicts, { toggle: false, globalPtt: false })
+  assert.deepEqual(registered, ['CommandOrControl+Shift+Space', 'Control+Shift+Space'])
 
-  const allBlocked = registerShortcuts({ register: () => false }, 'win32', { toggle: () => {}, voice: () => {} })
-  assert.equal(allBlocked.toggle, '')
-  assert.equal(allBlocked.voice, '')
-  assert.deepEqual(allBlocked.conflicts, { toggle: true, voice: true })
+  const allBlocked = createShortcutManager({
+    globalShortcut: { register: () => false }, platform: 'win32', handlers,
+  }).status()
+  assert.deepEqual(allBlocked.registered, { toggle: '', globalPtt: '' })
+  assert.deepEqual(allBlocked.conflicts, { toggle: true, globalPtt: true })
   // With all shortcuts conflicted: minimize on close when tray is off, hide when tray is on.
-  assert.equal(shouldMinimizeOnClose('win32', allBlocked.toggle, allBlocked.voice, false), true)
-  assert.equal(shouldMinimizeOnClose('win32', allBlocked.toggle, allBlocked.voice, true), false)
+  assert.equal(shouldMinimizeOnClose('win32', allBlocked.registered.toggle, allBlocked.registered.globalPtt, false), true)
+  assert.equal(shouldMinimizeOnClose('win32', allBlocked.registered.toggle, allBlocked.registered.globalPtt, true), false)
 })
 
 test('PttSession submits once on clean release, blocks incomplete fragments, and prevents stale speech leaks', async () => {

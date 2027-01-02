@@ -1,3 +1,4 @@
+import { PttSession } from '../desktop/ptt.mjs'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -13,7 +14,6 @@ import {
 } from '../desktop/voice-intent.mjs'
 import {
   AdaptiveNoiseGate,
-  StableFinalGate,
   VoiceReadiness,
   analyzePcmFrame,
   isNoiseTranscript,
@@ -605,86 +605,35 @@ test('voice-flow handles Chinese repair-then-cancel and expanded English/Chinese
   }
 })
 
-test('StableFinalGate coalesces short pauses, supports optional continuous mode, pauses active work, and emits one stable final to route 02', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] })
-  let nowMs = 0
-  const echo = new EchoGuard({ now: () => nowMs })
+test('PTT ignores echoes, commits one correction on release and drops late finals and cancellations', async () => {
+  const echo = new EchoGuard()
   echo.onStart('请确认发送消息')
   echo.onStop()
-
   const finals = []
   const cancels = []
-  const pauses = []
-  const suppressed = []
-  const gate = new StableFinalGate({
-    continuous: true,
-    shortPauseMs: 400,
-    repairPauseMs: 1200,
+  const ptt = new PttSession({
     isEcho: echo.snapshot(),
-    now: () => nowMs,
-    onPauseActive: (info) => pauses.push(info),
-    onStableFinal: (item) => finals.push(item),
-    onCancel: (item) => cancels.push(item),
-    onSuppressed: (item) => suppressed.push(item),
+    onCommit: (text) => finals.push(text),
+    onDiscard: (reason) => cancels.push(reason),
   })
-
-  // 1. Echo and noise tail do not pause active work or emit finals.
-  gate.pushFinal('请确认发送消息', { onsetId: 1 })
-  gate.pushFinal('...', { onsetId: 1 })
-  assert.equal(pauses.length, 0)
-  assert.equal(finals.length, 0)
-  assert.equal(suppressed.length, 2)
-
-  // 2. Short pause + Chinese repair -> single stable final, active task paused once.
-  gate.noteSpeechOnset(2)
-  gate.pushFinal('点击日落', { onsetId: 2 })
-  nowMs += 250
-  t.mock.timers.tick(250)
-  assert.equal(finals.length, 0)
-  gate.noteSpeechOnset(3)
-  gate.pushFinal('不对，改成松林', { onsetId: 3 })
-  nowMs += 400
-  t.mock.timers.tick(400)
-  assert.equal(finals.length, 1)
-  assert.equal(finals[0].text, '点击松林')
-  assert.equal(finals[0].revised, true)
-  assert.equal(finals[0].route, 'command')
-  assert.equal(pauses.length, 1)
-
-  // 3. Duplicate trailing final right after emit with no new voiced onset is suppressed.
-  nowMs += 100
-  gate.pushFinal('点击松林。', { onsetId: 3 })
-  assert.equal(finals.length, 1)
-  assert.equal(suppressed.at(-1).reason, 'duplicate-final')
-
-  // 4. Single-turn mode (continuous: false) commits immediately without shortPauseMs delay.
-  gate.setContinuous(false)
-  nowMs += 300
-  gate.noteSpeechOnset(4)
-  gate.pushFinal('Click Inbox', { onsetId: 4 })
-  assert.equal(finals.length, 2)
-  assert.equal(finals[1].text, 'Click Inbox')
-  assert.equal(finals[1].continuous, false)
-
-  // 5. One-sentence cancel aborts immediately without emitting a final.
-  gate.setContinuous(true)
-  nowMs += 300
-  gate.noteSpeechOnset(5)
-  gate.pushFinal('点击日落', { onsetId: 5 })
-  nowMs += 200
-  t.mock.timers.tick(200)
-  gate.pushFinal('算了', { onsetId: 6 })
-  assert.equal(cancels.length, 1)
-  assert.equal(cancels[0].reason, 'repair-cancelled')
-  assert.equal(finals.length, 2)
-
-  // 6. Explicit stop bypasses shortPauseMs immediately.
-  nowMs += 200
-  gate.noteSpeechOnset(7)
-  gate.pushFinal('停止', { onsetId: 7 })
-  assert.equal(finals.length, 3)
-  assert.equal(finals[2].route, 'stop')
-
+  ptt.begin()
+  assert.equal(ptt.onTranscript('请确认发送消息', true), false)
+  assert.equal(isNoiseTranscript('...'), true)
+  ptt.onTranscript('点击日落', true, ptt.onset())
+  ptt.onTranscript('不对，改成松林', true, ptt.onset())
+  assert.deepEqual(finals, [])
+  assert.equal((await ptt.commit()).committed, true)
+  assert.equal(ptt.onTranscript('点击松林。', true), false)
+  assert.deepEqual(finals, ['点击松林'])
+  ptt.begin()
+  ptt.onTranscript('Click Inbox', true)
+  assert.equal((await ptt.commit()).committed, true)
+  ptt.begin()
+  ptt.onTranscript('点击日落', true)
+  ptt.onTranscript('算了', true)
+  assert.equal((await ptt.commit()).committed, false)
+  assert.deepEqual(cancels, ['cancelled'])
+  assert.deepEqual(finals, ['点击松林', 'Click Inbox'])
   assert.equal(isNoiseTranscript('[BLANK_AUDIO]'), true)
   assert.equal(isNoiseTranscript('停止'), false)
 })

@@ -10,11 +10,11 @@ import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { PttSession } from '../../../desktop/ptt.mjs'
 import { SpeechPool } from '../../../desktop/speech-pool.mjs'
 import { runSpeechWorker } from '../../../desktop/speech-worker.mjs'
 import {
   AdaptiveNoiseGate,
-  StableFinalGate,
   VoiceReadiness,
 } from '../../../desktop/voice-readiness.mjs'
 import { endMic, openMic } from '../../../ui/media.mjs'
@@ -271,38 +271,44 @@ function makeFakeStream(tracks) {
   }
 }
 
-function replayContinuousFlow(scenario) {
+async function replayContinuousFlow(scenario) {
   const details = []
   let allPassed = true
   for (const tc of scenario.cases) {
     const clock = createVirtualClock()
     const finals = []
     const cancels = []
-    const pauses = []
-    const gate = new StableFinalGate({
-      continuous: true,
-      shortPauseMs: 420,
-      repairPauseMs: 1200,
-      now: clock.now,
-      setTimer: clock.setTimer,
-      clearTimer: clock.clearTimer,
-      onPauseActive: (info) => pauses.push(info),
-      onStableFinal: (item) => finals.push(item.text),
-      onCancel: (item) => cancels.push(item),
+    let held = false
+    let pauses = 0
+    const ptt = new PttSession({
+      session: {
+        holdVoiceInput() {
+          pauses++
+          held = true
+          return () => { held = false }
+        },
+        takeOver() {},
+      },
+      onCommit: (text) => finals.push(text),
+      onDiscard: (reason) => cancels.push(reason),
     })
+    ptt.begin()
+    let onsetId
     for (const ev of tc.events) {
       clock.advanceTo(ev.atMs)
-      if (ev.type === 'onset') gate.noteSpeechOnset(ev.onsetId)
-      else if (ev.type === 'partial') gate.pushPartial(ev.text, { onsetId: ev.onsetId })
-      else if (ev.type === 'final') gate.pushFinal(ev.text, { onsetId: ev.onsetId })
+      if (ev.type === 'onset') onsetId = ptt.onset()
+      else if (ev.type === 'partial' || ev.type === 'final') ptt.onTranscript(ev.text, ev.type === 'final', onsetId)
     }
-    clock.advanceBy(1500)
+    const heldUntilRelease = held && !finals.length && !cancels.length
+    await ptt.commit()
     const passed =
+      heldUntilRelease && !held &&
       JSON.stringify(finals) === JSON.stringify(tc.expectedFinals) &&
       cancels.length === tc.expectedCancels &&
-      pauses.length === tc.expectedPauses
+      cancels.every((reason) => reason === 'cancelled') &&
+      pauses === tc.expectedPauses
     if (!passed) allPassed = false
-    details.push({ label: tc.label, passed, finals, cancels: cancels.length, pauses: pauses.length })
+    details.push({ label: tc.label, passed, finals, cancels: cancels.length, pauses })
   }
   return { id: scenario.id, title: scenario.title, dataSource: 'simulated', passed: allPassed, details }
 }
@@ -317,14 +323,8 @@ async function replayDeviceUnplugged(scenario) {
     clearTimer: clock.clearTimer,
     onStateChange: (snap) => states.push(snap.state),
   })
-  const gate = new StableFinalGate({
-    continuous: true,
-    shortPauseMs: 420,
-    now: clock.now,
-    setTimer: clock.setTimer,
-    clearTimer: clock.clearTimer,
-    onStableFinal: (item) => finals.push(item),
-  })
+  const ptt = new PttSession({ onCommit: (text) => finals.push(text) })
+  ptt.begin()
 
   const track = makeFakeTrack({ deviceId: 'usb-mic', label: 'USB Mic' })
   const env = createFakeMediaEnv({
@@ -339,14 +339,15 @@ async function replayDeviceUnplugged(scenario) {
       onSamples: (pcm) => readiness.observePcm(pcm, 1),
       onEnded: () => {
         readiness.markDeviceDisconnected(1, { reason: 'device-ended' })
-        gate.reset('device-lost')
+        ptt.cancel('device-lost')
       },
     })
     readiness.markMicOpened(1, { deviceId: 'usb-mic', label: 'USB Mic', trackCount: 1 })
     env.state.worklets[0].port.onmessage({ data: makeSineFrame(320, 0.005) })
     const wasReady = readiness.ready
-    gate.pushFinal('点击日落', { onsetId: 1 })
+    ptt.onTranscript('点击日落', true, ptt.onset())
     track.onended()
+    await ptt.commit()
     clock.advanceBy(1000)
     const passed = wasReady && !readiness.ready && readiness.state === 'disconnected' && finals.length === 0
     return {
@@ -490,21 +491,12 @@ function replayDuplicateTrailingPacket(scenario) {
     }
   }
 
-  const gate = new StableFinalGate({
-    continuous: true,
-    shortPauseMs: 300,
-    now: clock.now,
-    setTimer: clock.setTimer,
-    clearTimer: clock.clearTimer,
-    onStableFinal: (item) => finalsToRoute02.push(item.text),
-  })
-
   const pool = new SpeechPool(FakeWorker, { now: clock.now })
   pool.start({
     path: '/fake',
     onText: (text, final, onsetId) => {
       deliveredFromPool.push({ text, final, onsetId })
-      if (final) gate.pushFinal(text, { onsetId })
+      if (final) finalsToRoute02.push(text)
     },
     onSuppressed: (info) => poolSuppressed.push(info),
   })
@@ -755,7 +747,7 @@ export async function runReplay({ wavPaths = [], scenarioFilter = null } = {}) {
   const simulated = []
   for (const scenario of selected) {
     if (scenario.id === 'zh-repair-then-cancel' || scenario.id === 'en-correction') {
-      simulated.push(replayContinuousFlow(scenario))
+      simulated.push(await replayContinuousFlow(scenario))
     } else if (scenario.id === 'device-unplugged') {
       simulated.push(await replayDeviceUnplugged(scenario))
     } else if (scenario.id === 'bluetooth-delayed-and-reconnect') {

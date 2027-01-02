@@ -655,6 +655,7 @@ test('runVisualTask can revisit one control after two observed waits, while a no
     const events = []
     const result = await runVisualTask({
       page,
+      ax: true,
       goal: 'Check the door again once the second cue appears.',
       config: { chatUrl: 'http://127.0.0.1:9999/v1/chat/completions', chatModel: 'gpt-6.1-terra-azure' },
       slot: 'chat',

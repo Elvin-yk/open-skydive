@@ -2,7 +2,7 @@
 
 [Issue 598](https://github.com/Valen-Team/Valen-Skydive/issues/598) tests the desktop product from the floating bar. The operator launches Electron and real desktop clients, supplies a user request, handles approvals and interruptions, and observes results. It cannot supply plans, transcripts or workflow records. The scorer runs separately after shutdown.
 
-Run Smoke for daily changes. For a product behavior change, run all twelve once and extract Smoke from the same evidence. Before a major release, also follow the [paired desktop instructions](../../docs/testing.md#paired-desktop-regression) independently. Count 42 scenarios and 72 initial runs. Report each arm of the 30 and the native 12 separately. Keep earlier engineering checks and any private generalization study separate.
+Run Smoke for daily changes. For a product behavior change, run all twelve once and extract Smoke from the same evidence.
 
 ## Prerequisites
 
@@ -21,6 +21,7 @@ sudo apt-get install -y --no-install-recommends xvfb xauth xdotool xinput x11-ut
 mkdir -p ~/app ~/evaluation ~/network ~/audio ~/sky
 git archive HEAD desktop src ui assets package.json package-lock.json tools/voice-{download,install}.mjs | tar xf - -C ~/app
 cp -R tools/product-e2e/. ~/evaluation/
+cp scripts/product-relay.mjs ~/evaluation/
 cp package*.json ~/sky/
 (cd ~/sky && npm ci --ignore-scripts && npx install-electron)
 sudo chown root:root ~/sky/node_modules/electron/dist/chrome-sandbox
@@ -43,7 +44,7 @@ private=$(mktemp -d)
 openssl rand -hex 24 > "$private/nonce"
 scp "$private/nonce" guest:nonce
 TEST_TRANSPORT_TOKEN=$(cat "$private/nonce") SKYDIVE_TEST_MODEL=1 \
-  node tools/product-e2e/provider.mjs host "$private" > "$private/port" &
+  node scripts/product-relay.mjs host "$private" > "$private/port" &
 relay=$!
 # Once the port file is populated
 ssh -o ExitOnForwardFailure=yes -N -R 127.0.0.1:38745:127.0.0.1:$(cat "$private/port") guest &
@@ -60,7 +61,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout guest.key -out guest.p
   -subj /CN=generativelanguage.googleapis.com -addext subjectAltName=DNS:generativelanguage.googleapis.com
 echo '127.0.0.1 generativelanguage.googleapis.com' | sudo tee -a /etc/hosts
 sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
-TEST_TRANSPORT_TOKEN=$(cat nonce) node evaluation/provider.mjs guest "$HOME/network" &
+TEST_TRANSPORT_TOKEN=$(cat nonce) node evaluation/product-relay.mjs guest "$HOME/network" &
 transport=$!
 bash evaluation/session.sh setup probe tray
 bash evaluation/session.sh audio probe microphone P09

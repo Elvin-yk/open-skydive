@@ -88,7 +88,8 @@ test('pt-BR translates errors built at runtime, including their field names', as
     assert.equal(t('快捷动作名称不能以问号结尾'), '“Nome da ação rápida” não pode terminar com ponto de interrogação.')
     assert.equal(t('Wayland Portal 请求超时 (Start)'), 'A solicitação ao portal do Wayland expirou (Start). Tente novamente.')
     assert.equal(t('选区请求失败 (502)'), 'A solicitação da seleção falhou (HTTP 502). Tente novamente.')
-    assert.equal(t('请在共享范围内选择非敏感输入框并取消文字选区'), 'Clique em um campo de texto não sensível dentro da área compartilhada e desfaça a seleção de texto.')
+    assert.equal(t('输入位置已变化'), 'O campo de texto mudou. Tente novamente.')
+    assert.equal(t('无法补输到原输入框'), 'Não foi possível digitar no campo original.')
   })
 })
 

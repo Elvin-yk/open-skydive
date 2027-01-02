@@ -1,4 +1,4 @@
-import { openPractice } from './launch-practice.mjs'
+import { configureDesktop, offlineEnv } from './x11-desktop.mjs'
 import { checkedWorkflowResult } from './workflow-smoke-result.mjs'
 import { _electron } from 'playwright-core'
 import { join, resolve } from 'node:path'
@@ -20,6 +20,7 @@ if (process.platform === 'darwin') flags.push('--use-mock-keychain')
 if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') flags.push('--no-sandbox')
 
 const app = await _electron.launch({
+  env: offlineEnv,
   executablePath: process.env.SKYDIVE_TEST_EXECUTABLE || createRequire(import.meta.url)('electron'),
   args: process.env.SKYDIVE_TEST_EXECUTABLE ? flags : [...flags, '.'],
   chromiumSandbox: process.env.SKYDIVE_TEST_SANDBOX === '1',
@@ -57,7 +58,7 @@ try {
 
   await page.waitForSelector('body[data-ready=yes]')
   await take('launch')
-  await openPractice(page)
+  await configureDesktop(app, page, { dryRun: true })
   await page.bringToFront()
   assert.equal(await page.evaluate(() => window.process?.env), undefined)
 
@@ -80,7 +81,7 @@ try {
   console.log('Desktop 2-slot shortcut recording, update and reset passed')
 
   await take('studio')
-  await submit('wait 120')
+  await submit('click 500,500')
   await wait('done')
 
   // Spotlight compact <-> expanded mode round-trip
@@ -92,14 +93,15 @@ try {
   assert.equal(await $('#panel').getAttribute('data-spotlight-mode'), 'panel')
   console.log('Desktop Spotlight compact/expand round-trip passed')
 
+  // Dry-run drivers have no keyboard target. The X11 check replays a typed parameter.
   // Local workflow save, `/` picker, parameter prompt, replay, and 1-click delete
   const workflow = async (op, data) => checkedWorkflowResult(op, await ipc(op, data))
   const saved = await workflow('workflowSave', {
     version: 1,
-    name: 'Reusable text',
+    name: 'Reusable wait',
     scope: 'any',
     params: [{ name: 'title', label: 'Title', defaultValue: '', required: true }],
-    steps: [{ name: 'type', text: '{{title}}' }],
+    steps: [{ name: 'wait', ms: 120, target: '{{title}}' }],
   })
   assert.equal((await workflow('workflowList'))[0].id, saved.id)
   await $('#prompt').fill('/Reusable')

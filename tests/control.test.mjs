@@ -10,7 +10,7 @@ import http from 'node:http'
 import { setImmediate as flush } from 'node:timers/promises'
 import { Control } from '../desktop/control.mjs'
 import { createMacAxReader } from '../desktop/ax-macos.mjs'
-import { captureAxPreview, captureDesktopSample, isEligibleAxPlan, observeDesktopFrame } from '../desktop/ax.mjs'
+import { captureDesktopSample, isEligibleAxPlan, observeDesktopFrame } from '../desktop/ax.mjs'
 import { snapshot, snapshotWithMeta, visualEvidence } from '../desktop/capture.mjs'
 import { loadConfig, selectModel } from '../desktop/config.mjs'
 import { executionSettings, nativePlanner } from '../desktop/native-route.mjs'
@@ -126,7 +126,7 @@ test('desktop capture refuses a lock during overlay hiding or capture before ret
   }
 })
 
-test('screen lock or cancellation during AX speech preview discards the pending observation', async (t) => {
+test('screen lock or cancellation during AX screenshot collection discards the pending observation', async (t) => {
   let locked = false
   const targetPid = process.pid + 1
   const { control } = harness(t, {
@@ -134,14 +134,29 @@ test('screen lock or cancellation during AX speech preview discards the pending 
     driver: { screenLocked: () => locked, focusPid: (xid) => (xid === 10 ? targetPid : null) },
   })
   const ac = new AbortController()
-  const collector = { snapshot: async ({ pid, xid }) => ({ observation: { pid, xid } }) }
-  assert.equal(await captureAxPreview(control, collector, 11, ac.signal), null)
-  assert.deepEqual(await captureAxPreview(control, collector, 10, ac.signal), { pid: targetPid, xid: 10 })
-  const pending = captureAxPreview(control, collector, 10, ac.signal)
+  const collector = { snapshot: async ({ pid, xid }) => ({ ok: true, observation: { pid, xid } }) }
+  const sample = (focus) => captureDesktopSample({
+    task: { config: { desktop: true, mode: 'vision', axTree: true, modelSlot: 'chat' } },
+    platform: 'linux',
+    signal: ac.signal,
+    focusToken: () => focus,
+    resolvePid: (xid) => control.driver.focusPid(xid),
+    captureWithMeta: async () => ({ frame: 'frame', area: control.area }),
+    getArea: () => control.area,
+    getPanelBounds: () => control.panel.getBounds(),
+    getDisplay: () => control.display,
+    assertDisplay: () => control.assertDisplay(),
+    getAxCollector: () => collector,
+  })
+  assert.equal((await sample(11)).observation, null)
+  assert.deepEqual((await sample(10)).observation, { pid: targetPid, xid: 10 })
+  const pending = sample(10)
+  await Promise.resolve()
   locked = true
   await assert.rejects(pending, /屏幕已锁定/)
   locked = false
-  const cancelled = captureAxPreview(control, collector, 10, ac.signal)
+  const cancelled = sample(10)
+  await Promise.resolve()
   ac.abort()
   await assert.rejects(cancelled, { name: 'AbortError' })
 })

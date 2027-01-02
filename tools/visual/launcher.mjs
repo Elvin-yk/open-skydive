@@ -9,10 +9,8 @@ import { runVisualTask } from './runner.mjs'
 
 export const viewport = { width: 1440, height: 900 }
 
-export function gameControls(goal) {
-  const keys = goal.match(/^Keys: (.+)$/m)?.[1]
-  if (!keys) return
-  return new Set(keys.split(', ').map((key) => key.replace(/^(Left|Right|Up|Down) arrow$/, 'Arrow$1')))
+export function runArenaTask({ page, goal, signal, send, log }) {
+  return runVisualTask({ page, goal, config: terraConfig, slot: 'chat', signal, arena: true, ax: false, send, log })
 }
 
 export function launcherConfig(profile) {
@@ -65,14 +63,10 @@ async function agent(profile, promptFile) {
     if (pages.length !== 1) throw Error('Keep just the arena tab open')
     const page = pages[0]
     await page.setViewportSize(viewport)
-    const result = await runVisualTask({
+    const result = await runArenaTask({
       page,
       goal,
-      config: terraConfig,
-      slot: 'chat',
       signal: stop.signal,
-      arena: true,
-      controls: gameControls(goal),
       send,
       log(event, details) {
         if (event === 'input') console.log('Input', details.id, details.action.name)

@@ -14,15 +14,13 @@ const offlineWatchdogMs = 20000
 
 const NOOP_PREVIEW = Object.freeze({ partial() {}, cancel() {} })
 
-// Enforce at most one active audio input owner (mic, PTT) and one active output owner.
+// Enforce at most one active audio input owner (mic, PTT).
 export class AudioCoordinator {
   inputOwner = null
-  outputOwner = null
 
   claimInput(owner) {
     if (!owner || typeof owner.id !== 'string' || typeof owner.stop !== 'function')
       throw Error('Invalid audio input owner')
-    this.stopOutput('input-claimed')
     if (this.inputOwner && this.inputOwner.id !== owner.id) {
       const prev = this.inputOwner
       this.inputOwner = null
@@ -35,39 +33,11 @@ export class AudioCoordinator {
     if (this.inputOwner?.id === id) this.inputOwner = null
   }
 
-  claimOutput(owner) {
-    if (!owner || typeof owner.id !== 'string' || typeof owner.stop !== 'function')
-      throw Error('Invalid audio output owner')
-    if (this.outputOwner && this.outputOwner.id !== owner.id) {
-      const prev = this.outputOwner
-      this.outputOwner = null
-      prev.stop('superseded')
-    }
-    this.outputOwner = owner
-  }
-
-  releaseOutput(id) {
-    if (this.outputOwner?.id === id) this.outputOwner = null
-  }
-
-  stopOutput(reason = 'manual') {
-    const prev = this.outputOwner
-    this.outputOwner = null
-    if (!prev) return false
-    return prev.stop(reason) !== false
-  }
-
   stopInput(reason = 'manual') {
     const prev = this.inputOwner
     this.inputOwner = null
     if (!prev) return false
     return prev.stop(reason) !== false
-  }
-
-  stopAll(reason = 'manual') {
-    const stoppedOutput = this.stopOutput(reason)
-    const stoppedInput = this.stopInput(reason)
-    return stoppedOutput || stoppedInput
   }
 }
 

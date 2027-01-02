@@ -163,42 +163,20 @@ test('a standalone no cancels a punctuated correction without a draft', () => {
   assert.deepEqual(events, ['takeover', 'clear', 'stop'])
 })
 
-test('AudioCoordinator enforces one input owner and one output source with unified stop', () => {
+test('AudioCoordinator keeps a single input owner and ignores stale releases', () => {
   const log = []
   const audio = new AudioCoordinator()
-
-  audio.claimOutput({ id: 'cue-1', stop: (r) => log.push(['cue-1-stop', r]) })
+  assert.throws(() => audio.claimInput({ id: 'bad' }), /Invalid audio input owner/)
   audio.claimInput({ id: 'local-mic', stop: (r) => log.push(['mic-stop', r]) })
   assert.equal(audio.inputOwner?.id, 'local-mic')
-  assert.equal(audio.outputOwner, null)
-  assert.deepEqual(log, [['cue-1-stop', 'input-claimed']])
-
-  // Output can play while mic stays open; claiming a second output supersedes the first.
-  audio.claimOutput({ id: 'cue-1', stop: (r) => log.push(['cue-1-stop', r]) })
-  audio.claimOutput({ id: 'cue-2', stop: (r) => log.push(['cue-2-stop', r]) })
-  assert.equal(audio.inputOwner?.id, 'local-mic')
-  assert.equal(audio.outputOwner?.id, 'cue-2')
-  assert.deepEqual(log.slice(-1), [['cue-1-stop', 'superseded']])
-
-  // Claiming a new input owner stops both active output and previous input.
   audio.claimInput({ id: 'ptt-mic', stop: (r) => log.push(['ptt-in-stop', r]) })
+  assert.deepEqual(log, [['mic-stop', 'superseded']])
+  audio.releaseInput('local-mic')
   assert.equal(audio.inputOwner?.id, 'ptt-mic')
-  assert.equal(audio.outputOwner, null)
-  assert.deepEqual(log.slice(-2), [
-    ['cue-2-stop', 'input-claimed'],
-    ['mic-stop', 'superseded'],
-  ])
-
-  // stopAll halts both input and output cleanly.
-  audio.claimOutput({ id: 'cue-1', stop: (r) => log.push(['cue-1-stop', r]) })
-  assert.equal(audio.stopAll('escape'), true)
+  assert.equal(audio.stopInput('escape'), true)
   assert.equal(audio.inputOwner, null)
-  assert.equal(audio.outputOwner, null)
-  assert.deepEqual(log.slice(-2), [
-    ['cue-1-stop', 'escape'],
-    ['ptt-in-stop', 'escape'],
-  ])
-  assert.equal(audio.stopAll('again'), false)
+  assert.deepEqual(log, [['mic-stop', 'superseded'], ['ptt-in-stop', 'escape']])
+  assert.equal(audio.stopInput('again'), false)
 })
 
 test('SpeechTurns triggers barge-in on onset/speech and drops echoed transcripts without triggering commands', () => {

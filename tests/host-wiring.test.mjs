@@ -340,7 +340,7 @@ test('desktop/main.mjs wires core Spotlight, workflow, voice, shortcut, and upda
     'micState',
     'checkUpdate',
     'cancelVoiceInstall',
-    'openPractice',
+    'configure',
     'workflowList',
     'workflowLastDraft',
     'workflowSave',
@@ -349,6 +349,7 @@ test('desktop/main.mjs wires core Spotlight, workflow, voice, shortcut, and upda
   ]
   const handlers = controlHandlers()
   assert.equal(Object.getPrototypeOf(handlers), null)
+  assert.equal(Object.hasOwn(handlers, 'openPractice'), false)
   for (const op of requiredCases) {
     assert.equal(typeof handlers[op], 'function', 'missing IPC handler ' + op)
   }

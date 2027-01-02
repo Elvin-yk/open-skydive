@@ -1,6 +1,6 @@
 ---
 title: Performance archive
-description: Read the first native Product E2E and Smoke results, their testing limits and the separate paired desktop measurements.
+description: Read the first native Product E2E and Smoke results, their testing limits and links to earlier desktop reports.
 ---
 
 # Performance archive
@@ -15,15 +15,11 @@ Skydive passed **7/12** on the [first Product E2E run](https://github.com/Valen-
 
 The [test at `eda2998`](https://github.com/Valen-Team/Valen-Skydive/blob/main/docs/performance.md#native-product-results) used Gemini Helium on Linux X11 with fresh profiles and synthetic data. Local speech recognition used a virtual microphone. Physical microphones, Wayland, macOS, Windows, installer upgrades and other models were outside this run. Keep these scores separate from the paired desktop results.
 
-## What counted as success?
+## Earlier desktop checks
 
-In the [paired desktop runs](https://github.com/Valen-Team/Valen-Skydive/pull/599), the undo task ended with the correct file. The editor never showed the required replacement text on its own. The independent scorer caught that missed step even though the vision agent and its verifier both reported success.
+The [#599 report](https://github.com/Valen-Team/Valen-Skydive/pull/599) records the retired paired harness. Its results are excluded from Product E2E.
 
-Read the [paired results](https://github.com/Valen-Team/Valen-Skydive/blob/main/docs/performance.md#paired-desktop-results) in three parts. The reference checks feasibility. The vision agent attempts 15 operational tasks and 15 protection cases. A protection case can pass when the system prevents a click. The fixed runs do not measure generalization.
-
-## Which 30 tasks?
-
-The [30 + 12 plan](testing.md) counts 42 scenarios. The [earlier 30 engineering checks](https://github.com/Valen-Team/Valen-Skydive/pull/166) remain in the archive outside that count. Their 10 controlled fixtures and 20 simulated protocols cannot establish autonomous completion on a live desktop.
+The [earlier 30 engineering checks](https://github.com/Valen-Team/Valen-Skydive/pull/166) remain in the archive. Their 10 controlled fixtures and 20 simulated protocols cannot establish autonomous completion on a live desktop.
 
 ## Choose a measurement
 

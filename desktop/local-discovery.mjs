@@ -70,18 +70,7 @@ export function rankLocalModels(models) {
   })
 }
 
-export function ollamaInventory(signal) {
-  return loopbackRequest(LOCAL_SERVICES[0], AbortSignal.any([signal, AbortSignal.timeout(3000)]))
-}
-
-export function localModelPost(provider, path, body, signal) {
-  const service = LOCAL_SERVICES.find(s => s.provider === provider)
-  if (!service || !(path === '/v1/chat/completions' || (provider === 'ollama' && path === '/api/pull')))
-    throw Error('Invalid local model operation')
-  return loopbackRequest({ ...service, path }, signal, JSON.stringify(body))
-}
-
-function loopbackRequest(service, signal, payload) {
+function loopbackRequest(service, signal) {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
       reject(signal.reason || Error('aborted'))
@@ -102,9 +91,9 @@ function loopbackRequest(service, signal, payload) {
         host: service.host,
         port: service.port,
         path: service.path,
-        method: payload ? 'POST' : 'GET',
+        method: 'GET',
         agent: false,
-        headers: { Accept: 'application/json', ...(payload && { 'Content-Type': 'application/json' }) },
+        headers: { Accept: 'application/json' },
       },
       (res) => {
         resRef = res
@@ -143,7 +132,7 @@ function loopbackRequest(service, signal, payload) {
     }
     signal.addEventListener('abort', onAbort, { once: true })
     req.on('error', () => done(Error('network')))
-    req.end(payload)
+    req.end()
   })
 }
 

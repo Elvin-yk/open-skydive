@@ -48,6 +48,7 @@ export async function runVisualTask({
   controls,
   synchronize,
   arena = false,
+  ax = false,
   pinInitialImage = true,
   maxDialogueTurns = 60,
   log = () => {},
@@ -100,7 +101,7 @@ export async function runVisualTask({
   }
   const capture = createFrameSampler(page, check)
   const watch = createWatch()
-  const axCollector = controls ? null : createCdpAxCollector(page)
+  const axCollector = ax && !controls ? createCdpAxCollector(page) : null
   const axFrames = new WeakMap()
   const started = performance.now()
   const now = () => Math.round(performance.now() - started)

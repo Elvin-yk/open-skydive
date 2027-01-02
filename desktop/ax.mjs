@@ -491,36 +491,6 @@ export function createLocalAxAccess({
   }
 }
 
-// Speech previews use AX without a screenshot. Keep the original control
-// instance so a lock or a new desktop session invalidates a pending read.
-export async function captureAxPreview(control, collector, focusOrPid, signal, options = {}) {
-  control.assertDisplay()
-  const platform = options.platform ?? control.os ?? process.platform
-  const target = resolveAxFocusTarget(focusOrPid, {
-    platform,
-    resolvePid: options.resolvePid ?? ((id) => control.driver?.focusPid?.(id)),
-    excludePid: options.excludePid ?? process.pid,
-    sessionType: options.sessionType ?? null,
-  })
-  if (!target) return null
-  const budgetMs = options.budgetMs != null ? options.budgetMs : platform === 'win32' ? undefined : 65
-  const result = await collector.snapshot(
-    {
-      ...target,
-      area: control.area,
-      panels: [control.panel.getBounds()],
-      display: options.display ?? control.display,
-      ...(Array.isArray(options.displays) ? { displays: options.displays } : {}),
-      ...(options.sessionType ? { sessionType: options.sessionType } : {}),
-      ...(budgetMs != null ? { budgetMs } : {}),
-    },
-    signal,
-  )
-  signal.throwIfAborted()
-  control.assertDisplay()
-  return result?.observation
-}
-
 // Acquire a fresh screenshot and matching AX snapshot in the same observation.
 // Any change to focus, display, viewport or panel bounds drops the AX tree.
 // A native AX label can contain hidden text. Include it for planning only

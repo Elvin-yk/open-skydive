@@ -194,6 +194,7 @@ test('runVisualTask uses CDP AX target clicks, emits uiControlsDelta + lastActio
 
     const res = await runVisualTask({
       page,
+      ax: true,
       goal: 'Check Approve Dispatch and wait until READY TO SHIP appears.',
       config: { chatUrl: 'http://127.0.0.1:9999/v1/chat/completions', chatKey: '', chatModel: 'gpt-6.1-terra-azure' },
       slot: 'chat',
@@ -338,6 +339,7 @@ test('unchanged presentation preserves the active observations and wait state', 
     let targetId, observedAtSecondPlan, unchangedPixels
     const result = await runVisualTask({
       page,
+      ax: true,
       goal: 'Observe the public view and wait for any change.',
       config: { chatUrl: 'http://127.0.0.1:9999/v1/chat/completions', chatKey: '', chatModel: 'gpt-6.1-terra' },
       slot: 'chat',
@@ -406,6 +408,7 @@ test('AX dispatch rechecks a repainted button by visible identity and rejects a 
     let target, identical, nextPrompt
     const result = await runVisualTask({
       page,
+      ax: true,
       goal: 'Click Reserve.',
       config: { chatUrl: 'http://127.0.0.1:9999/v1/chat/completions', chatKey: '', chatModel: 'gpt-6.1-terra' },
       slot: 'chat',

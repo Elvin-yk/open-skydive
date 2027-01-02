@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { actionFormatError } from '../src/actions.mjs'
 import { buildTrayMenuTemplate } from '../desktop/tray.mjs'
-import { voiceIntent, voiceLabel, voicePreview, cancelled, unfinished } from '../desktop/voice-intent.mjs'
+import { voiceIntent, voiceLabel, cancelled, unfinished } from '../desktop/voice-intent.mjs'
 import { pendingRepair } from '../desktop/speech.mjs'
 import { shortcut, withdrawn, planLocal } from '../src/local.mjs'
 
@@ -174,7 +174,7 @@ test('Spanish voice intents, safety filters, local shortcuts, and repairs work a
   assert.equal(voiceIntent('cambia el tema a bosque')?.target, 'forest')
   assert.equal(voiceIntent('usa cielo')?.target, 'sea')
   assert.equal(voiceLabel('clic en Configuración')?.label, 'Configuración')
-  assert.equal(voicePreview('haz clic en Favorito y luego en Configuración')?.key.startsWith('sequence:'), true)
+  assert.equal(voiceLabel('haz clic en Favorito y luego en Configuración'), null)
 
   // Sensitive Spanish terms must never bypass review via localOnly
   for (const risky of ['clic en Contraseña', 'hacé clic en Pagar', 'pincha en Eliminar cuenta', 'pulsa Enviar', 'tocá Borrar', 'clic en Dirección', 'clic en Código']) {

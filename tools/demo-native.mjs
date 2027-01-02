@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron, chromium } from 'playwright-core'
-import { openPractice } from './launch-practice.mjs'
+import { configureDesktop, fixtureModel } from './x11-desktop.mjs'
 
 if (!/^:\d+$/.test(process.env.DISPLAY) || process.env.SKYDIVE_PRIVATE_XVFB !== process.env.DISPLAY) {
   throw Error('Use a private Xvfb instance with SKYDIVE_PRIVATE_XVFB set to DISPLAY')
@@ -58,29 +58,24 @@ async function stop() {
   capture = null
   assert.equal(code, 0)
 }
+const model = await fixtureModel()
 try {
   app = await _electron.launch({
     executablePath: createRequire(import.meta.url)('electron'),
     args: [...flags, '--user-data-dir=' + profile, root],
-    env: { ...process.env, LANG: locale, LC_ALL: locale },
+    env: { ...model.env, LANG: locale, LC_ALL: locale },
   })
   const panel = await app.firstWindow()
   const $ = (id) => panel.locator('#' + id)
-  await openPractice(panel)
-  if ((await panel.locator('html').getAttribute('lang')) !== (zh ? 'zh-CN' : 'en')) {
-    await $('language').click()
-    await panel.waitForSelector(
-      zh ? 'html[lang=zh-CN] body[data-ready=yes]' : 'html[lang=en] body[data-ready=yes]',
-    )
-    await openPractice(panel)
-  }
+  await panel.waitForSelector('body[data-ready=yes]')
+  assert.equal(await panel.locator('html').getAttribute('lang'), zh ? 'zh-CN' : 'en')
   const bar = await app.evaluate(async ({ BrowserWindow }, chinese) => {
     const control = BrowserWindow.getAllWindows()[0]
     const wallpaper = new BrowserWindow({
       x: 0,
       y: 0,
       width: 1280,
-      height: 800,
+      height: 170,
       frame: false,
       focusable: false,
       show: false,
@@ -132,12 +127,7 @@ try {
     x('windowfocus', '--sync', bar)
   }
   focus()
-  await $('config').click()
-  await $('mode').selectOption('local')
-  await $('localOcr').check()
-  await $('closeSettings').click()
-  await panel.evaluate(() => window.sky.call('configure', { desktop: true, mode: 'local', localOcr: true, speed: 'normal' }))
-  await panel.waitForSelector('body.desktop')
+  await configureDesktop(app, panel, { ocr: true })
   await idle(420)
   x('windowfocus', '--sync', chrome)
   x('mousemove', 1165, 645)
@@ -255,6 +245,7 @@ try {
 } finally {
   await stop()
   await browser?.close()
+  model.close()
   await app?.close()
   await rm(profile, { recursive: true, force: true })
 }

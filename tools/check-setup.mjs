@@ -230,7 +230,13 @@ try {
   // Test 5-item Settings model editor (proxy + local Ollama vision verification + secret isolation)
   const demo = 'local-test-value-000'
   await p.bringToFront()
-  await p.evaluate(() => window.__openDockForTest())
+  await p.evaluate(async () => {
+    await window.sky.call('saveConnection', {
+      provider: 'gemini', model: 'gemini-helium', token: 'AIzaLifecycleTestKey99', persist: false,
+    })
+    await window.sky.call('configure', { desktop: true, mode: 'vision', dryRun: true })
+  })
+  await p.waitForSelector('body.desktop #prompt')
   await $('config').click()
   assert(await $('settings').isVisible())
   assert(await $('modelEditor').isVisible())
@@ -298,7 +304,7 @@ try {
       delete globalThis.testOriginalFetch
     })
   }
-  await $('closeSettings').click()
+  if (await $('settings').isVisible()) await $('closeSettings').click()
 
   // Return to onboarding Step 2: verify clean connected card ("✓ Connected" + "Change model") & cancel switch
   await p.evaluate(async () => {

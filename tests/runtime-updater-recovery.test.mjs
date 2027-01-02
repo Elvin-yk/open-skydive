@@ -30,16 +30,21 @@ test('Linux portable helper retains recovery files until relaunch has been check
       writeFileSync(join(tree, 'open-skydive'), next, { mode: 0o755 })
       execFileSync('tar', ['-czf', archive, '-C', dir, 'open-skydive-linux-x64'])
       const sha256 = createHash('sha256').update(readFileSync(archive)).digest('hex')
-      writeFileSync(join(dir, 'latest.json'), JSON.stringify({ version: '0.6.8', tag: 'v0.6.8', assets: { 'linux-x64-tar': { name, sha256 } } }))
+      const url = 'https://github.com/Valen-Team/Valen-Skydive/releases/download/v0.6.8/' + name
+      const manifest = { version: '0.6.8', tag: 'v0.6.8', assets: { 'linux-x64-tar': { name, sha256, url } } }
       let helper
       const installTarget = { assetKey: 'linux-x64-tar', canInstallInPlace: true, installRoot: dest, targetPath: bin }
       const updater = createUpdater({
         currentVersion: '0.6.7', directory: prefs, platform: 'linux', arch: 'x64', isPackaged: true,
-        pid: spawnSync('/bin/true').pid, env: {}, installTarget, fetchImpl: () => { throw Error('network forbidden') },
+        pid: spawnSync('/bin/true').pid, env: {}, installTarget, fetchImpl(request) {
+          if (request.endsWith('/latest.json')) return Response.json(manifest)
+          assert.equal(request, url)
+          return new Response(readFileSync(archive))
+        },
         spawnImpl(cmd, args) { helper = { cmd, args }; return { unref() {} } },
       })
       t.after(() => updater.dispose())
-      assert.equal((await updater.importOfflineUpdate({ filePath: archive })).phase, 'ready')
+      assert.equal((await updater.check()).phase, 'ready')
       assert.deepEqual(await updater.apply(), { action: 'restarting' })
       if (['failed-restore', 'failed-swap', 'failed-backup'].includes(scenario)) {
         // Fault injection: fail only the named rename, allowing every other

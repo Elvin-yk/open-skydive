@@ -4,7 +4,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
-import { gameControls, viewport } from './launcher.mjs'
+import { viewport } from './launcher.mjs'
 import { runVisualTask } from './runner.mjs'
 
 function loopbackOrigin(value) {
@@ -99,7 +99,7 @@ export async function evaluateLocal({
       const deadline = performance.now() + timeoutMs
       const signal = AbortSignal.timeout(timeoutMs)
       const agent = await runVisualTask({
-        page: episode.page, goal, config, slot, signal, controls: gameControls(goal),
+        page: episode.page, goal, config, slot, signal, ax: false,
         async send(url, init) {
           init.signal?.throwIfAborted()
           if (requests >= requestLimit) {

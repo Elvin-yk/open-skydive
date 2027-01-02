@@ -1,6 +1,6 @@
 ---
 title: 性能记录
-description: 查看原生产品验收和冒烟测试的首轮结果、测试边界，以及单独报告的桌面配对回归成绩。
+description: 查看原生产品验收和冒烟测试的首轮结果、测试边界，以及早期桌面评测的历史报告。
 ---
 
 # 性能记录
@@ -15,15 +15,11 @@ Skydive 在[首轮产品验收（Product E2E）](https://github.com/Valen-Team/V
 
 [本次实测](https://github.com/Valen-Team/Valen-Skydive/blob/main/docs/performance.md#native-product-results)在 Linux X11 上运行 `eda2998` 版本，使用 Gemini Helium。每题使用全新配置和合成数据，语音经虚拟麦克风输入，在本地识别。未覆盖实体麦克风、Wayland、macOS、Windows、安装升级或其他模型。原生产品验收和桌面配对回归分别报告。
 
-## 怎样才算完成？
+## 早期桌面评测
 
-在[桌面配对评测](https://github.com/Valen-Team/Valen-Skydive/pull/599)的撤销任务中，视觉 Agent 最后保存的文件正确，但中途没有按要求替换整篇文字。Agent 自报完成，模型验收也放行了。独立评分器核对编辑器的中间状态后，判定任务失败。
+配对评测工具已退役。[历史报告 #599](https://github.com/Valen-Team/Valen-Skydive/pull/599) 的结果不计入原生产品验收。
 
-查看[配对回归结果](https://github.com/Valen-Team/Valen-Skydive/blob/main/docs/performance.md#paired-desktop-results)时，分开看三项。确定性参考执行验证任务能否在预算内完成。视觉 Agent 的 15 道操作题考查任务完成情况，另外 15 道保护题中，有些要求系统成功阻止点击。固定题成绩不能说明泛化能力。
-
-## 两套 30 题有什么区别？
-
-[30 + 12 方案](testing.md)共 42 个场景。[早期 30 项工程回归](https://github.com/Valen-Team/Valen-Skydive/pull/166)单独保留在历史档案中，不计入这 42 个场景。其中 10 项使用受控环境，20 项采用模拟流程，全部通过也不能说明助手能自主完成真实桌面任务。
+[早期 30 项工程回归](https://github.com/Valen-Team/Valen-Skydive/pull/166)单独保留在历史档案中。其中 10 项使用受控环境，20 项采用模拟流程，全部通过也不能说明助手能自主完成真实桌面任务。
 
 ## 选择要看的数据
 

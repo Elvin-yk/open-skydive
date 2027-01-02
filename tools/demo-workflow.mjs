@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { _electron } from 'playwright-core'
 import { observeWorkflowForm } from './workflow-form.mjs'
-import { openPractice } from './launch-practice.mjs'
+import { configureDesktop, fixtureModel, waitForSpeech } from './x11-desktop.mjs'
 import assert from 'node:assert/strict'
 
 const mode = process.argv[2] ?? 'quotes'
@@ -28,10 +28,11 @@ const args = ['--disable-gpu', '--disable-dev-shm-usage', '--lang=en-US', '--use
 if (process.env.SKYDIVE_TEST_NO_SANDBOX === '1') args.push('--no-sandbox')
 if (!live)
   args.push('--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + wav + '%noloop')
+const model = live ? null : await fixtureModel()
 const desktop = await _electron.launch({
   executablePath: createRequire(import.meta.url)('electron'),
   args: [...args, fileURLToPath(new URL('../', import.meta.url))],
-  env: { ...process.env, LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' },
+  env: { ...(live ? process.env : { ...model.env, SKYDIVE_SPEECH_WARMUP: '1' }), LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' },
 })
 const root = fileURLToPath(new URL('fixtures/', import.meta.url))
 const run = (...args) => execFileSync('xdotool', args.map(String)).toString().trim()
@@ -94,7 +95,7 @@ async function stopRecord() {
 try {
   const page = await desktop.firstWindow()
   const $ = (s) => page.locator(s)
-  await openPractice(page)
+  await page.waitForSelector('body[data-ready=yes]')
 
   const create = async (name, bounds) => {
     const next = desktop.waitForEvent('window', { predicate: (w) => w !== page })
@@ -185,7 +186,7 @@ try {
     const text = await $('#status').innerText()
     if (expected) assert.match(text, expected)
     if (live) {
-      assert.match(text, /Review\s*·\s*(Click \(\d+, \d+\)|Type “.+”|Press primary\+a)$/u)
+      assert.match(text, /^(Click \(\d+, \d+\)|Type “.+”|Press primary\+a)$/u)
       const match = text.match(/Click \((\d+), (\d+)\)$/)
       if (match) {
         const [x, y] = [24 + Number(match[1]) * 1.392, 242 + Number(match[2]) * 0.562]
@@ -218,23 +219,10 @@ try {
     await $('#allow').click()
     await pause(250)
   }
-  await $('#computer').click()
-  await $('#mode').selectOption(live ? 'vision' : 'local')
-  if (!live) await $('#localOcr').check()
-  await $('#speed').selectOption(live ? 'fast' : 'normal')
-  const ready = desktop.waitForEvent('window', {
-    predicate: (w) => w !== page && w !== l.page && w !== r.page && w !== backdrop,
+  const x = live ? 24 : 722
+  await configureDesktop(desktop, page, {
+    live, ocr: !live, crop: { x, y: 242, width: 1417 - x, height: 563 },
   })
-  await $('#crop').click()
-  const picker = await ready
-  await picker.waitForSelector('p')
-  await picker.mouse.move(live ? 24 : 722, 242)
-  await picker.mouse.down()
-  await picker.mouse.move(1417, 805, { steps: 10 })
-  await picker.mouse.up()
-  await $('#fullScreen').waitFor()
-  await $('#apply').click()
-  await $('body.desktop').waitFor()
   await pause(350)
   run('windowfocus', '--sync', r.id)
   await pause(130)
@@ -251,6 +239,7 @@ try {
       'Select a time and prepare a workshop agenda. We will change the time before saving.',
     )
   }
+  if (!live) await waitForSpeech(page)
   startRecord(join(output, mode + '-raw.mp4'))
   await pause(1150)
   let saved
@@ -334,9 +323,11 @@ try {
     report = await $('#runSummary').innerText()
     await pause(1350)
     await caption('LOCAL SHORTCUT', 'Circle the new time on the screen.')
+    const before = model.requests.length
     await submit('circle 414,395', 700)
     await verify('done')
-    assert.match(await $('#runSummary').innerText(), /Local.*1 action/)
+    assert.equal(model.requests.length, before, 'The local shortcut made no model request')
+    assert.match(await $('#runSummary').innerText(), /Dispatched 1.*1 action/)
     const ink = desktop.windows().find((w) => w.url().includes('overlay.html'))
     const target = await r.page.locator('#evening').boundingBox()
     const ring = await ink.locator('ellipse,rect').first().boundingBox({ timeout: 3500 })
@@ -351,6 +342,7 @@ try {
   await writeFile(join(output, mode + '-run.json'), JSON.stringify({ report, events }, null, 2) + '\n')
 } finally {
   await stopRecord()
+  model?.close()
   await desktop.close()
   await rm(profile, { recursive: true, force: true })
 }

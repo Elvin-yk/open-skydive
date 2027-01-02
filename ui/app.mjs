@@ -1742,9 +1742,6 @@ if (native) {
       refreshModels()
     },
   })
-  globalThis.__openDockForTest = () => {
-    launch?.show(false)
-  }
   syncSavedConnectionMeta(caps)
   refreshModels()
   if (caps.macOnboarding && !caps.settings.desktop) {
