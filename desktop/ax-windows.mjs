@@ -928,6 +928,7 @@ export function createWindowsAxReader(api = winAxApi(), now = () => performance.
           windowId: winInfo.windowId,
           capturedAt: startedAt,
           scope: {
+            occluders: winInfo.occluders.map((rect) => ({ ...rect })),
             area: { ...area },
             windowRect: { ...winInfo.windowRect },
             panels: panelRects.map((p) => ({ ...p })),

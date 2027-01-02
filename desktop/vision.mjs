@@ -4,7 +4,7 @@ import { buildCompactedHistoryPayload } from '../src/context-compaction.mjs'
 
 export { axInstructions }
 import { assembleAxPromptContext } from '../src/loop-policy.mjs'
-import { actionEvidenceInstruction, dedupeMemory } from '../src/turn-history.mjs'
+import { actionEvidenceInstruction, dedupeMemory, progressInstruction, visibleTextContext, visibleTextInstruction } from '../src/turn-history.mjs'
 import { termHints } from '../src/terms.mjs'
 import { StreamError, planDeadline, requestPlan } from './action-stream.mjs'
 
@@ -41,6 +41,8 @@ export const instructions = [
   'When validationFeedback is present, reevaluate the latest state before proposing a different valid action.',
   'Only include a short "review" reason when the action itself is a sensitive, destructive, payment, permission, or non-chat external-submission change that must stop for user confirmation; never put ordinary navigation, app launching, or coordinate-adjustment notes in "review" (use "note" instead), and do not add a redundant "review" reason on an ordinary chat send that already carries "messageReview". If unsure, blocked, finished or answering a question, use {"actions":[{"name":"done","text":"short answer"}]} with no newline. Never claim success based solely on an attempted action.',
   actionEvidenceInstruction,
+  progressInstruction,
+  visibleTextInstruction,
   'For information requests, put the requested facts in done.text in the user’s language. Use evidence read from the screen during this task. If the answer is missing or unreadable, say what could not be verified. Never guess or just say the task is complete.',
 ].join('\n')
 
@@ -85,6 +87,7 @@ export function isolatedPlannerView(task) {
     axDelta: null,
     axReadback: shareAx ? task.axReadback : null,
     waitWakeup: shareAx ? task.waitWakeup : null,
+    screenText: shareAx ? visibleTextContext(task.visibleTextObservation) : undefined,
   }
 }
 
@@ -159,12 +162,13 @@ export function requestText(task, { bindAxObservation = false } = {}) {
     }),
     ...(recentTasks !== undefined ? { recentTasks } : {}),
     ...axPrompt,
+    ...(task.screenText && { visibleText: task.screenText }),
     observationId,
     currentRequest: task.goal,
     ...(hints.length && { termHints: hints }),
     ...(task.validationFeedback && { validationFeedback: task.validationFeedback }),
     ...(task.actionViews?.length && {
-      actionViews: 'Additional earlier shared screenshots show the source at copy time or states around an undo. Use the last screenshot for current state and coordinates.',
+      actionViews: 'Earlier views show prior progress within this share, including the copy source or changes around an undo. Use the last screenshot for current state and coordinates.',
     }),
     ...historyPayload,
     step: task.rounds,

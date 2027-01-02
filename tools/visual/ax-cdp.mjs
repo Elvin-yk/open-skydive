@@ -32,6 +32,8 @@ const ROLE_ALIASES = Object.freeze({
   switch: 'checkbox',
 })
 
+const TEXT_BLOCKS = new Set(['DIV', 'P', 'LI', 'TD', 'TH', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'OUTPUT', 'PRE'])
+const MAX_BODY_FRAGMENTS = 32
 const MAX_CANDIDATES = 160
 const nativeRoles = {
   A: 'link', BUTTON: 'button', SELECT: 'combobox', TEXTAREA: 'textbox', SUMMARY: 'button',
@@ -49,7 +51,7 @@ function cleanText(value, limit = 80) {
 const styles = [
   'visibility', 'opacity', 'overflow-x', 'overflow-y', 'clip-path', 'content-visibility',
   'color', 'appearance', 'outline-style', 'background-color', 'background-image', 'filter',
-  'mask-image', 'clip', '-webkit-text-fill-color',
+  'mask-image', 'clip', '-webkit-text-fill-color', '-webkit-text-security',
 ]
 const snapshotOptions = { computedStyles: styles, includePaintOrder: true }
 
@@ -93,12 +95,12 @@ function collectLayoutBoxes(snap, viewport, frame, docIndexOffset = 0) {
     for (const [layoutIndex, ni] of layout.nodeIndex.entries()) {
       const [
         visibility, opacity, overflowX, overflowY, clipPath, content, color, appearance, outline,
-        background, backgroundImage, filter, mask, clip, textFill,
+        background, backgroundImage, filter, mask, clip, textFill, textSecurity,
       ] = (layout.styles[layoutIndex] ?? []).map((style) => strings[style])
       const rect = translate(layout.bounds[layoutIndex])
       const box = {
         rect, visibility, opacity, overflowX, overflowY, clipPath, content, color, appearance, outline,
-        background, backgroundImage, filter, mask, clip, textFill,
+        background, backgroundImage, filter, mask, clip, textFill, textSecurity,
         tag: strings[nodeName[ni]], texts: [], descendants: new Set([backendNodeId[ni]]),
         order: layout.paintOrders?.[layoutIndex],
       }
@@ -114,7 +116,7 @@ function collectLayoutBoxes(snap, viewport, frame, docIndexOffset = 0) {
           (box.visibility && box.visibility !== 'visible') || Number(box.opacity ?? 1) < 0.1 ||
           (box.clipPath && box.clipPath !== 'none') || (box.clip && box.clip !== 'auto') ||
           (box.filter && box.filter !== 'none') || (box.mask && box.mask !== 'none') ||
-          box.content === 'hidden'
+          (box.textSecurity && box.textSecurity !== 'none') || box.content === 'hidden'
         ) return false
         if (i === ni || box.tag === 'HTML' || box.tag === 'BODY') continue
         if (box.overflowX && box.overflowX !== 'visible' &&
@@ -189,7 +191,8 @@ function collectLayoutBoxes(snap, viewport, frame, docIndexOffset = 0) {
       }
       return Boolean(ink && contrast(ink, [255, 255, 255]) >= 24)
     }
-    // Use rendered text fragments only when clipping and paint support visibility.
+    // Only paint-backed text from a control or a visible text block.
+    const body = []
     for (const [ti, li] of (textBoxes?.layoutIndex ?? []).entries()) {
       const ni = layout.nodeIndex[li]
       const text = (strings[layout.text[li]] ?? '').slice(textBoxes.start[ti], textBoxes.start[ti] + textBoxes.length[ti])
@@ -197,7 +200,18 @@ function collectLayoutBoxes(snap, viewport, frame, docIndexOffset = 0) {
       if (!cleanText(text) || rect.width < 2 || rect.height < 5 || !uncut(ni, rect) ||
           !hasVisibleInk(ni) || !unobstructed(ni, rect, layout.paintOrders?.[li])) continue
       const fragment = { text, rect, backend: backendNodeId[ni], parent: backendNodeId[parentIndex[ni]] }
-      for (let i = ni; i >= 0; i = parentIndex[i]) byIndex.get(i)?.texts.push(fragment)
+      let bodyText = false
+      let controlText = false
+      for (let i = ni; i >= 0; i = parentIndex[i]) {
+        const ancestor = byIndex.get(i)
+        if (!ancestor) continue
+        if (ancestor.role || ancestor.tag === 'LABEL' || ancestor.tag === 'INPUT' || ancestor.tag === 'TEXTAREA') {
+          ancestor.texts.push(fragment)
+          controlText = true
+        }
+        if (TEXT_BLOCKS.has(ancestor.tag)) bodyText = true
+      }
+      if (bodyText && !controlText) body.push(fragment)
     }
     const labels = new Map()
     for (const [ni, box] of byIndex) {
@@ -227,7 +241,8 @@ function collectLayoutBoxes(snap, viewport, frame, docIndexOffset = 0) {
       [...byIndex].filter(([ni, box]) => box.tag === 'IFRAME' && uncut(ni, box.rect) && unobstructed(ni, box.rect))
         .map(([ni]) => backendNodeId[ni]),
     )
-    boxesByDoc.set(docIndexOffset + di, { frameId, rectByBackend, visibleFrameOwners })
+    body.sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x)
+    boxesByDoc.set(docIndexOffset + di, { frameId, rectByBackend, visibleFrameOwners, body: body.slice(0, MAX_BODY_FRAGMENTS) })
   }
   return boxesByDoc
 }
@@ -289,6 +304,7 @@ function projectPaintedControls({ boxesByDoc, viewport, observationId, windowId,
     windowId,
     candidates,
     bindings,
+    visibleText: [...boxesByDoc.values()].flatMap(({ body }) => body).map(({ text }) => text),
   }
 }
 
@@ -386,19 +402,29 @@ export function createCdpAxCollector(page, { windowId = 'tab-1' } = {}) {
             }).catch(() => null)
             return res && accepted.has(res.backendNodeId)
           }
-          const targets = [...doc.rectByBackend].slice(0, MAX_CANDIDATES)
-          doc.rectByBackend.clear()
-          const verified = await Promise.all(targets.map(async ([backend, box]) => {
-            if (!(await hit(box.rect, box.descendants))) return null
-            const texts = [...new Set(box.texts)]
-            const painted = await Promise.all(texts.map(async (fragment) => {
+          const hits = new Map()
+          const textVisible = (fragment) => {
+            if (!hits.has(fragment)) {
               const owners = new Set([fragment.backend, fragment.parent])
-              const points = await Promise.all([0.12, 0.5, 0.88].map((at) => hit(fragment.rect, owners, at, true)))
-              return points.every(Boolean)
-            }))
-            box.texts = texts.filter((_, i) => painted[i])
-            return [backend, box]
-          }))
+              hits.set(fragment, Promise.all([0.12, 0.5, 0.88].map((at) => hit(fragment.rect, owners, at, true)))
+                .then((points) => points.every(Boolean)))
+            }
+            return hits.get(fragment)
+          }
+          const filterText = async (fragments) => {
+            const checks = await Promise.all(fragments.map(textVisible))
+            return fragments.filter((_, i) => checks[i])
+          }
+          const targets = [...doc.rectByBackend].slice(0, MAX_CANDIDATES)
+          const [verified, body] = await Promise.all([
+            Promise.all(targets.map(async ([backend, box]) => {
+              if (!(await hit(box.rect, box.descendants))) return null
+              box.texts = await filterText([...new Set(box.texts)])
+              return [backend, box]
+            })),
+            filterText(doc.body),
+          ])
+          doc.body = body
           doc.rectByBackend = new Map(verified.filter(Boolean))
         }))
         const observation = projectPaintedControls({

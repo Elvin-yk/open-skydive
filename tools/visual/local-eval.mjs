@@ -42,13 +42,14 @@ async function prepareEpisode(context, origin, id, seed) {
       (req.method() === 'GET' && (url.pathname.startsWith('/assets/' + id + '/') ||
         url.pathname === '/static/realtime-runtime.js' || url.pathname === api + '/state')) ||
       (req.method() === 'POST' && (url.pathname === api + '/action' || url.pathname === '/api/start/' + id)))
-    if (!permitted) return route.abort()
     try {
+      if (!permitted) return await route.abort()
       const response = await route.fetch({ maxRedirects: 0 })
-      if (response.status() >= 300 && response.status() < 400) return route.abort()
-      return route.fulfill({ response })
+      if (response.status() >= 300 && response.status() < 400) return await route.abort()
+      await route.fulfill({ response })
     } catch {
-      return route.abort()
+      // A pending fixture request can be disposed as the episode closes.
+      await route.abort().catch(() => {})
     }
   })
   const page = await context.newPage()

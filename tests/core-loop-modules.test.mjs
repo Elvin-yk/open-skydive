@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createActionEvidence, createTurnHistory, dedupeMemory, extractCachedTokens } from '../src/turn-history.mjs'
+import {
+  completionReferences, createActionEvidence, createTurnHistory,
+  dedupeMemory, extractCachedTokens, visibleTextContext,
+} from '../src/turn-history.mjs'
 import {
   actionsMatchForLoop,
   assembleAxPromptContext,
@@ -306,4 +309,41 @@ test('action evidence preserves the shared copy source and the two views around 
     sliceEvalBatch([{ name: 'key', key: 'primary+z' }, { name: 'type', text: 'another edit' }]),
     [{ name: 'key', key: 'primary+z' }],
   )
+})
+
+test('visible text summarizes the current window and never carries another window into its delta', () => {
+  const old = { scope: 'first', lines: ['Title', 'Control outside the new view'] }
+  assert.deepEqual(visibleTextContext({ scope: 'first', lines: ['Title', 'Current item'] }, old),
+    { added: ['Current item'], noLongerVisible: 1 })
+  assert.deepEqual(visibleTextContext({ scope: 'second', lines: ['Current item', 'Current item'] }, old),
+    { lines: ['Current item'] })
+  assert.equal(visibleTextContext(old, old), undefined)
+})
+
+test('earlier window views are available only in the same authorized capture region', () => {
+  const evidence = createActionEvidence()
+  const owner = {}
+  const scope = { owner, region: 'area-a' }
+  evidence.dispatched({ name: 'click' }, { scope, window: 'a', frame: 1, image: 'before' })
+  evidence.observed({ scope, window: 'a', frame: 2, image: 'after' }, { progressed: true })
+  assert.deepEqual(evidence.planningViews({ scope: { owner, region: 'area-a' }, window: 'b' }).map(({ image }) => image), ['after'])
+  assert.deepEqual(evidence.planningViews({ scope: { owner, region: 'area-b' }, window: 'b' }), [])
+  assert.deepEqual(evidence.planningViews({ scope: { owner: {}, region: 'area-a' }, window: 'b' }), [])
+  assert.deepEqual(completionReferences({ frame: 0, image: 'before' }, evidence, 'after').map(({ frame }) => frame), [0])
+})
+
+test('completion evidence preserves a restored view even when its bytes match the initial screenshot', () => {
+  const evidence = createActionEvidence()
+  const initial = { frame: 1, image: 'before' }
+  const edited = { frame: 2, image: 'edit' }
+  const restored = { frame: 3, image: 'before' }
+  const finished = { frame: 4, image: 'final' }
+  evidence.dispatched({ name: 'click' }, initial)
+  evidence.observed(edited, { progressed: true })
+  evidence.dispatched({ name: 'key', key: 'primary+z' }, edited)
+  evidence.observed(restored, { progressed: true })
+  assert.deepEqual(completionReferences(initial, evidence, restored.image), [initial, edited])
+  evidence.dispatched({ name: 'click' }, restored)
+  evidence.observed(finished, { progressed: true })
+  assert.deepEqual(completionReferences(initial, evidence, finished.image), [initial, edited, restored])
 })

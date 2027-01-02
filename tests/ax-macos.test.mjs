@@ -17,6 +17,7 @@ import {
   isEligibleAxPlan,
   isLocalAxEnabled,
   resolveAxFocusTarget,
+  screenAxObservation,
 } from '../desktop/ax.mjs'
 import { runAxWorker } from '../desktop/ax-worker.mjs'
 import { makeFakeAxApi as makeFakeApi } from '../tools/ax-test-helpers.mjs'
@@ -1682,6 +1683,22 @@ test('native AX planning exposes only controls corroborated in the current maske
     })
   }
   assert.deepEqual((await capture('primary', [])).observation.candidates, [])
+})
+
+test('visible OCR text excludes other windows and an unverified native capture', () => {
+  const area = { x: 100, y: 100, width: 800, height: 600 }
+  const windowRect = { x: 150, y: 145, width: 525, height: 420 }
+  const scope = { area, windowRect, occluders: [{ x: 310, y: 260, width: 90, height: 90 }] }
+  const observation = { scope, candidates: [], bindings: {} }
+  const box = (text, x, y) => ({ text, x, y, width: 80, height: 25 })
+  const visible = [
+    box('Document title', 220, 140),
+    box('Unrelated neighboring window', 900, 280),
+    box('A different window overlays the active document', 320, 310),
+  ]
+  assert.deepEqual(screenAxObservation(observation, visible).visibleText, ['Document title'])
+  assert.equal(screenAxObservation({ ...observation, scope: { area, windowRect } }, visible).visibleText, undefined)
+  assert.equal(screenAxObservation({ ...observation, protectedRects: [{ rawRect: windowRect }] }, visible).visibleText, undefined)
 })
 
 test('localAx is strictly isolated from model sharing, works without a vision model, supports numbering/hitTest, and clears on disable', async () => {

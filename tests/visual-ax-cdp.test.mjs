@@ -294,8 +294,14 @@ test('unchanged presentation preserves the active observations and wait state', 
       <button style="width:300px;text-align:left;font:inherit">Public control label <span id="suffix">ABC123</span></button>
       <div style="position:absolute;inset:0 0 0 168px;z-index:2;background:white"></div>
     </div>
-    <div role="button" id="custom">Visible action</div>
+    <div role="switch" id="custom" style="width:180px;cursor:pointer"><span>Visible action</span></div>
     <div role="status" id="status">Visible state</div>
+    <p>Visible document text</p>
+    <script>
+      document.getElementById('custom').onclick = () => {
+        document.querySelector('p').textContent = 'Visible action clicked';
+      }
+    </script>
   </body>`
   const server = createServer((_req, res) => {
     res.setHeader('Content-Type', 'text/html')
@@ -311,11 +317,25 @@ test('unchanged presentation preserves the active observations and wait state', 
     const before = await collector.snapshot()
     const pixels = await page.screenshot()
     assert.ok(before.candidates.some(({ name }) => name === 'Visible state'))
-    assert.ok(before.candidates.some(({ name }) => name === 'Visible action'))
+    assert.ok(before.candidates.some(({ name, role }) => name === 'Visible action' && role === 'checkbox'))
+    assert.ok(before.visibleText.includes('Visible document text'))
     assert.doesNotMatch(JSON.stringify(before), /ABC123/)
     const prompts = []
     const logs = []
+    const context = page.context()
+    const openSession = context.newCDPSession.bind(context)
+    let snapshots = 0
+    context.newCDPSession = async (target) => {
+      const session = await openSession(target)
+      const send = session.send.bind(session)
+      session.send = (method, params) => {
+        if (method === 'DOMSnapshot.captureSnapshot') snapshots++
+        return send(method, params)
+      }
+      return session
+    }
     let mutation
+    let targetId, observedAtSecondPlan, unchangedPixels
     const result = await runVisualTask({
       page,
       goal: 'Observe the public view and wait for any change.',
@@ -328,41 +348,98 @@ test('unchanged presentation preserves the active observations and wait state', 
       async send(_url, init) {
         const body = JSON.parse(init.body)
         prompts.push(body)
-        const actions = prompts.length === 1
-          ? [{ name: 'wait', watchUntil: 'visible change', region: [0, 0, 800, 180], timeoutMs: 1000 }]
-          : [{ name: 'blocked', text: 'Unchanged public view' }]
+        let actions
         if (prompts.length === 1) {
+          const request = JSON.parse(body.messages.at(-1).content[0].text)
+          targetId = request.uiControls.find(({ name, role }) => name === 'Visible action' && role === 'checkbox')?.id
+          assert.ok(targetId)
+          actions = [{ name: 'wait', watchUntil: 'visible change', region: [0, 0, 800, 180], timeoutMs: 1000 }]
           mutation = new Promise((resolve, reject) => setTimeout(() => {
             page.evaluate(() => {
               document.getElementById('covered').textContent = 'XYZ789'
               document.getElementById('suffix').textContent = 'XYZ789'
-              document.getElementById('custom').setAttribute('aria-disabled', 'true')
+              document.getElementById('status').setAttribute('aria-label', 'Private metadata')
+              document.getElementById('status').setAttribute('role', 'link')
               document.getElementById('status').setAttribute('aria-hidden', 'true')
             }).then(resolve, reject)
           }, 300))
+        } else if (prompts.length === 2) {
+          observedAtSecondPlan = snapshots
+          unchangedPixels = await sharp(await page.screenshot()).raw().toBuffer()
+          actions = [{ name: 'click', target: targetId }]
+        } else {
+          actions = [{ name: 'blocked', text: 'Observed updated document' }]
         }
         return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ actions }) } }] })
       },
     })
     await mutation
-    const actualPixels = await sharp(await page.screenshot()).raw().toBuffer()
     const originalPixels = await sharp(pixels).raw().toBuffer()
-    assert.ok(actualPixels.equals(originalPixels), 'No rendered pixels should change')
-    const after = await collector.snapshot()
-    assert.deepEqual(after.candidates, before.candidates)
-    assert.deepEqual(detectAxWaitWakeup(before, after), { woke: false })
+    assert.ok(unchangedPixels?.equals(originalPixels), 'Only the click should change rendered pixels')
+    assert.equal(observedAtSecondPlan, 1)
+    assert.equal(snapshots, 3, 'Initial observation, private dispatch recheck, then changed view')
     assert.equal(result.phase, 'blocked')
+    assert.equal(result.inputs, 1)
+    assert.equal(await page.locator('p').textContent(), 'Visible action clicked')
     assert.equal(logs[0]?.reason, 'timeout')
     const observed = prompts.map((body) => JSON.parse(body.messages.at(-1).content[0].text))
-    assert.ok(observed.every((context) => !/ABC123|XYZ789|ax_delta/.test(JSON.stringify(context))))
-    assert.ok(observed.every((context) => context.uiControlsDelta == null || context.uiControlsDelta.unchanged === true))
-    await page.locator('#status').evaluate((node) => { node.textContent = 'Visible change' })
-    const visible = await collector.snapshot()
-    assert.ok(visible.candidates.some(({ name }) => name === 'Visible change'))
-    assert.equal(detectAxWaitWakeup(after, visible).woke, true)
+    assert.ok(observed.every((context) => !/ABC123|XYZ789|Private metadata|ax_delta/.test(JSON.stringify(context))))
+    assert.doesNotMatch(JSON.stringify(observed[1]), /"link"/)
+    assert.ok(observed[1].uiControlsDelta == null || observed[1].uiControlsDelta.unchanged === true)
+    assert.ok(observed[2].visibleText?.added?.includes('Visible action clicked') ||
+      observed[2].visibleText?.lines?.includes('Visible action clicked'))
     await collector.close()
   } finally {
     await browser.close()
     server.close()
+  }
+})
+
+test('AX dispatch rechecks a repainted button by visible identity and rejects a covered replacement', async (t) => {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 800, height: 600 } })
+  await page.route('**/*', (route) => route.fulfill({ contentType: 'text/html', body: '<button>Reserve</button>' }))
+  for (const covered of [false, true]) {
+    await page.goto('http://127.0.0.1/')
+    const before = await page.screenshot()
+    let target, identical, nextPrompt
+    const result = await runVisualTask({
+      page,
+      goal: 'Click Reserve.',
+      config: { chatUrl: 'http://127.0.0.1:9999/v1/chat/completions', chatKey: '', chatModel: 'gpt-6.1-terra' },
+      slot: 'chat',
+      signal: AbortSignal.timeout(8000),
+      async send(_url, init) {
+        let actions = [{ name: 'blocked', text: 'End of test' }]
+        const request = JSON.parse(JSON.parse(init.body).messages.at(-1).content[0].text)
+        if (!target) {
+          target = request.uiControls.find((control) => control.name === 'Reserve').id
+          actions = [{ name: 'click', target }]
+        } else {
+          nextPrompt = request
+        }
+        return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ actions }) } }] })
+      },
+      async synchronize() {
+        await page.evaluate((covered) => {
+          const button = document.querySelector('button')
+          const replacement = button.cloneNode(true)
+          replacement.onclick = () => { replacement.textContent = 'Reserved' }
+          button.replaceWith(replacement)
+          if (covered) {
+            const shield = document.createElement('div')
+            shield.style.cssText = 'position:fixed;inset:0'
+            document.body.append(shield)
+          }
+        }, covered)
+        identical = before.equals(await page.screenshot())
+      },
+    })
+    assert.ok(identical, 'The replacement must not change a pixel')
+    assert.equal(result.phase, 'blocked', result.reason)
+    assert.equal(result.inputs, covered ? 0 : 1)
+    if (covered) assert.equal(nextPrompt.uiControlsDelta?.unchanged, true, 'Keep the private recheck out of the next plan')
+    assert.equal(await page.locator('button').textContent(), covered ? 'Reserve' : 'Reserved')
   }
 })

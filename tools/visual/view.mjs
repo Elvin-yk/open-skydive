@@ -4,16 +4,37 @@ import { setTimeout as delay } from 'node:timers/promises'
 const width = 288,
   height = 180
 
-export async function sample(page, check) {
+export async function sample(page, check, previous) {
   check()
   const png = await page.screenshot({ type: 'png', scale: 'css', timeout: 12000 })
   check()
+  if (previous?.png.equals(png)) return previous
   const pixels = await sharp(png).resize(width, height, { fit: 'fill' }).greyscale().raw().toBuffer()
   check()
   return { png, pixels }
 }
 
-export async function encode(frame) {
+export function createFrameSampler(page, check) {
+  let latest
+  let pending
+  return () => {
+    check()
+    pending ??= sample(page, check, latest).then((frame) => {
+      latest = frame
+      return frame
+    }).finally(() => { pending = undefined })
+    return pending
+  }
+}
+
+const encoded = new WeakMap()
+
+export function encode(frame) {
+  if (!encoded.has(frame)) encoded.set(frame, encodeJpeg(frame))
+  return encoded.get(frame)
+}
+
+async function encodeJpeg(frame) {
   const {
     data,
     info: { width: w, height: h },
@@ -47,6 +68,7 @@ export function boxAround(x, y, rx = 140, ry = 100) {
 // around changed pixels + target focus points (~80-85% fewer visual tokens than
 // a second full 1152x720 frame while keeping 1:1 pixel fidelity on tiny indicators).
 export async function buildRoiComparison(before, after, focusPoints = [], focusRegion) {
+  if (before === after || before.png.equals(after.png)) return null
   let minX = width,
     minY = height,
     maxX = -1,

@@ -34,9 +34,10 @@ test('local evaluation limits preview resources and classifies a model service f
   const [trial] = await evaluateLocal({
     preview: 'http://127.0.0.1:' + server.address().port,
     taskRoot: fixture, ids: [id], output, config: terraConfig, slot: 'chat',
-    timeoutMs: 800, concurrency: 1, requestLimit: 3,
+    timeoutMs: 5000, concurrency: 1, requestLimit: 3,
     createTransport: () => async () => new Response('', { status: 422 }),
   })
+  assert.equal(trial.requests, 1)
   assert.equal(trial.valid, false)
   assert.equal(trial.stop, 'provider_error')
   assert.ok(requested.includes('/assets/sample/image.png'))

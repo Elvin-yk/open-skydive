@@ -41,7 +41,7 @@ const ui = selector => bar.locator(selector)
 const visible = selector => ui(selector).isVisible()
 const click = async selector => {
   await ui(selector).click({ timeout: 4000 })
-  log('control', { selector })
+  if (selector !== '#allow' && selector !== '#deny') log('control', { selector })
 }
 async function until(check, ms = 6000) {
   const end = Date.now() + ms
@@ -144,7 +144,13 @@ async function prepare() {
   if (id === 'P06' || id === 'probe') result.reload = await until(() => access('reload'))
   await bar.exposeFunction('recordNotification', data => log('notice', data))
   await bar.exposeFunction('observeBar', data => log('bar', data))
+  await bar.exposeFunction('observeApprovalClick', data => log('control', data))
   await bar.evaluate(() => {
+    // The target may react before Playwright returns from click().
+    document.addEventListener('click', (event) => {
+      const button = event.target?.closest?.('#allow, #deny')
+      if (event.isTrusted && button) window.observeApprovalClick({ selector: '#' + button.id, time: Date.now() })
+    }, { capture: true })
     // Observe the same outbound notifications as the UI. No IPC commands.
     window.sky.listen((op, data) => {
       if (op === 'configured') window.recordNotification({ op, data: { region: data?.region }, at: Date.now() })

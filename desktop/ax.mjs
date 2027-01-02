@@ -541,7 +541,20 @@ export function screenAxObservation(observation, labels = []) {
         return label ? [{ id, role, name: label.text, x, y, width, height }] : []
       })
   const bindings = Object.fromEntries(candidates.map(({ id }) => [id, observation.bindings[id]]))
-  return { ...observation, candidates, bindings }
+  const { area, windowRect, occluders } = observation.scope ?? {}
+  const canShareText = area && windowRect && Array.isArray(occluders) && observation.occlusionVerified !== false &&
+    !observation.sensitiveBoundaryUnknown && !observation.sensitiveFocused && !observation.protectedRects?.length
+  const visibleText = canShareText ? labels.filter(({ x, y, width, height }) => {
+    const left = area.x + (x - width / 2) / 1000 * area.width
+    const top = area.y + (y - height / 2) / 1000 * area.height
+    const right = left + width / 1000 * area.width
+    const bottom = top + height / 1000 * area.height
+    return left >= windowRect.x && top >= windowRect.y && right <= windowRect.x + windowRect.width &&
+      bottom <= windowRect.y + windowRect.height &&
+      !occluders.some((rect) => left < rect.x + rect.width && right > rect.x &&
+        top < rect.y + rect.height && bottom > rect.y)
+  }).map(({ text }) => text) : []
+  return { ...observation, candidates, bindings, ...(visibleText.length && { visibleText }) }
 }
 
 export async function captureDesktopSample({

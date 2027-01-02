@@ -1100,6 +1100,7 @@ export function createMacAxReader(api = macAxApi(), now = () => performance.now(
           windowId: winInfo.windowId,
           capturedAt: startedAt,
           scope: {
+            occluders: winInfo.occluders.map((rect) => ({ ...rect })),
             area: { ...area },
             windowRect: { ...winInfo.windowRect },
             panels: panelRects.map((p) => ({ ...p })),

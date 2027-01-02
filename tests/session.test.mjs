@@ -2227,6 +2227,42 @@ function axObs(id = 'obs-1', overrides = {}) {
   }
 }
 
+test('desktop progress follows the AX window within one process and resets with the shared region', async () => {
+  const owner = {}
+  let region = 'left'
+  const views = []
+  const { session } = harness({
+    focusToken: () => 42,
+    shareScope: () => ({ owner, region }),
+    plan(task) {
+      const frame = 'view-' + task.rounds
+      task.observe({ hash: frame })
+      if (task.rounds === 4) {
+        assert.equal(task.lastAxObservation, null)
+        assert.equal(task.axReadback, null)
+        assert.equal(task.dialogueTurns, undefined)
+        assert.deepEqual(task.actionViews, [])
+        return [done]
+      }
+      const windowId = task.rounds < 3 ? '42:1' : '42:2'
+      task.recordObservation(axObs(frame, { windowId, candidates: [], bindings: {}, visibleText: [frame] }))
+      task.recordAxReadback({ status: 'changed' })
+      views.push(task.actionViews.map(({ image }) => image))
+      task.recordDialogueTurn({ image: frame, userText: '{}', assistantText: '{}' })
+      if (task.rounds === 3) {
+        region = 'right'
+        assert.deepEqual(task.actionViews, [])
+        assert.equal(task.screenText, undefined)
+        assert.equal(task.dialogueTurns, undefined)
+      }
+      return [{ ...click, x: task.rounds * 100 }]
+    },
+  }, { desktop: true, mode: 'vision', axTree: true, quick: false, fastClicks: true, countdown: false })
+  await session.submit('Compare the two document windows')
+  assert.equal(session.state.phase, 'done', session.state.text)
+  assert.deepEqual(views, [[], [], ['view-2']])
+})
+
 test('an AX label cannot hide an unearned completion claim from the action check', async () => {
   const { session } = harness({
     plan(task) {

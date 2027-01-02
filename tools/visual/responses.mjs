@@ -5,10 +5,12 @@ export const terraConfig = {
   chatUrl: 'http://127.0.0.1:9999/v1/chat/completions',
   chatKey: '',
   chatModel: terraModel,
+  visualReasoningEffort: 'none',
   modelSlot: 'chat',
 }
 
-export function responsesRequest(messages, cacheKey) {
+export function responsesRequest({ messages, temperature, max_tokens, response_format }, cacheKey) {
+  const json = response_format?.type === 'json_object'
   const input = []
   let instructions
   for (const { role, content } of messages) {
@@ -24,9 +26,14 @@ export function responsesRequest(messages, cacheKey) {
         : { type: role === 'assistant' ? 'output_text' : 'input_text', text: part.text }),
     })
   }
+  // JSON mode checks the input messages separately from the top-level instructions.
+  if (json) input[0].content.splice(1, 0, { type: 'input_text', text: 'Return only a JSON object.' })
   return {
     model: terraModel, instructions, input,
     reasoning: { effort: 'none' }, store: false, prompt_cache_key: cacheKey,
+    ...(temperature !== undefined ? { temperature } : {}),
+    ...(max_tokens !== undefined ? { max_output_tokens: max_tokens } : {}),
+    ...(json ? { text: { format: { type: 'json_object' } } } : {}),
   }
 }
 
@@ -36,7 +43,10 @@ export function chatResponse(response, fallback = '') {
     .flatMap(({ content }) => content)
     .findLast(({ type, text }) => type === 'output_text' && text?.trim())?.text ?? fallback
   return Response.json({
-    choices: [{ finish_reason: 'stop', message: { content } }],
+    choices: [{
+      finish_reason: response?.incomplete_details?.reason === 'max_output_tokens' ? 'length' : 'stop',
+      message: { content },
+    }],
     usage: response?.usage,
   })
 }
@@ -50,7 +60,7 @@ export function terraTransport(proxy, key, { send = fetch } = {}) {
     const response = await send(proxy + '/responses', {
       method: 'POST',
       headers: { authorization: 'Bearer ' + key.trim(), 'content-type': 'application/json' },
-      body: JSON.stringify(responsesRequest(JSON.parse(body).messages, cacheKey)),
+      body: JSON.stringify(responsesRequest(JSON.parse(body), cacheKey)),
       redirect: 'error',
       signal,
     })

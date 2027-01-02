@@ -662,6 +662,11 @@ const host = {
   },
   timing,
   focusToken,
+  shareScope() {
+    if (!control?.area) return null
+    const { x, y, width, height } = control.area
+    return { owner: control, region: JSON.stringify([control.display?.id, x, y, width, height]) }
+  },
   ...(inputVerifier
     ? {
         captureInputRecovery: async ({ action, focus, authorization, signal }) => {
@@ -962,7 +967,8 @@ const host = {
   },
   async wait(a, cfg, signal, task) {
     const baseline = task?.lastAxObservation ?? null
-    if (!control || !cfg?.desktop || !cfg.axTree || !session.config.axTree || !supportsAxTree() || !baseline) {
+    const baselineFrame = observedFrames.get(task?.activity)
+    if (!control || !cfg?.desktop || !cfg.axTree || !session.config.axTree || !supportsAxTree() || !baseline || !baselineFrame) {
       await delay(a.ms, signal)
       return
     }
@@ -979,6 +985,8 @@ const host = {
       async snapshot(sig) {
         if (!control) return null
         const curFocus = focusToken()
+        const sample = await captureMaskedWithMeta(sig, cfg.speed === 'fast' && !cfg.localOcr)
+        if (!sample?.frame || sample.frame === baselineFrame || sample.panelMoved || focusToken() !== curFocus) return null
         if (curFocus !== startFocus) {
           return { windowId: `focus:${String(curFocus)}`, candidates: [] }
         }
@@ -1003,8 +1011,6 @@ const host = {
           sig,
         )
         if (!res?.ok || !res.observation) return null
-        const sample = await captureMaskedWithMeta(sig)
-        if (!sample?.frame || sample.panelMoved || focusToken() !== curFocus) return null
         const labels = res.observation.candidates.length && !res.observation.sensitiveBoundaryUnknown
           ? await visibleAxLabels(sample.frame, sig) : []
         if (focusToken() !== curFocus) return null

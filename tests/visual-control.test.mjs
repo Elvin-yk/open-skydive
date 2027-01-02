@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { chromium } from 'playwright-core'
 import { decodePlan, extractCachedTokens, extractJsonObject, InvalidPlan, visualPlanner } from '../tools/visual/plan.mjs'
-import { batchBoundary, buildRoiComparison, changed, createWatch, encode, sample } from '../tools/visual/view.mjs'
+import { batchBoundary, buildRoiComparison, changed, createFrameSampler, createWatch, encode, sample } from '../tools/visual/view.mjs'
 import { runVisualTask } from '../tools/visual/runner.mjs'
 
 test('extractJsonObject and decodePlan handle fences, edge pixels, action prefixes and live inputs', () => {
@@ -691,4 +691,27 @@ test('runVisualTask can revisit one control after two observed waits, while a no
     await browser.close()
     server.close()
   }
+})
+
+test('frame sampler shares an in-flight observation and reuses encoding only for identical pixels', async () => {
+  const sharp = (await import('sharp')).default
+  const image = (background) => sharp({ create: { width: 120, height: 90, channels: 3, background } }).png().toBuffer()
+  const [a, b] = await Promise.all([image('#ffffff'), image('#321fc0')])
+  const frames = [a, Buffer.from(a), b]
+  let screenshots = 0
+  const page = { async screenshot() { return frames[screenshots++] } }
+  const capture = createFrameSampler(page, () => {})
+  const [first, concurrent] = await Promise.all([capture(), capture()])
+  assert.equal(screenshots, 1)
+  assert.equal(first, concurrent)
+  const unchanged = await capture()
+  assert.equal(screenshots, 2)
+  assert.equal(first, unchanged)
+  assert.equal(encode(first), encode(unchanged))
+  assert.equal(await buildRoiComparison(first, unchanged), null)
+  const next = await capture()
+  assert.equal(screenshots, 3)
+  assert.notEqual(next, first)
+  assert.notEqual((await encode(next)).image, (await encode(first)).image)
+  assert.ok(await buildRoiComparison(first, next))
 })

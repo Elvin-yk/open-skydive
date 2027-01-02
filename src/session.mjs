@@ -23,7 +23,9 @@ import {
 } from './actions.mjs'
 import { axPromptObservation, diffAxPromptObservations } from './ax-state.mjs'
 import { actionMadeProgress, sliceDesktopBatch } from './loop-policy.mjs'
-import { createActionEvidence, createTurnHistory } from './turn-history.mjs'
+import {
+  createActionEvidence, createTurnHistory, sameShareScope, visibleTextContext, visibleTextLines,
+} from './turn-history.mjs'
 import {
   assessSafetyFloor,
   evaluateApproval,
@@ -521,8 +523,24 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
     task.revisionTarget = focus
   }
   const turn = task.turn
+  const shareScope = config.desktop ? host.shareScope?.() : undefined
+  if (!sameShareScope(task.shareScope, shareScope)) {
+    task.actionEvidence = null
+    task.sharedFrame = null
+    task.turnHistory = null
+    task.lastAxPrompt = null
+    task.lastAxObservation = null
+    task.axReadback = null
+    task.axDelta = null
+    task.waitWakeup = null
+    task.lastVisibleText = null
+    task.shareScope = shareScope
+  }
   task.evidence = undefined
+  const inScope = () => !config.desktop || sameShareScope(shareScope, host.shareScope?.())
+  const currentWindow = () => task.axContext?.windowId ?? focus
   function discardObservation() {
+    task.visibleTextObservation = null
     task.verifiedTurn = null
     task.axContext?.invalidate()
     task.axContext = null
@@ -583,6 +601,9 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
       const ctx = createAxContext(observation)
       task.axContext = ctx
       task.lastAxObservation = observation
+      if (observation.visibleText && !ctx.sensitiveFocused) {
+        task.visibleTextObservation = { scope: observation.windowId, lines: visibleTextLines(observation.visibleText) }
+      }
       const promptObservation = axPromptObservation(ctx, { allowReadOnly: config.guide === true })
       task.axDelta = task.turnHistory?.hasAxBase() ? diffAxPromptObservations(task.lastAxPrompt, promptObservation) : null
       if (promptObservation) task.axPromptActive = true
@@ -597,8 +618,8 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
     },
     recordSharedFrame(image) {
       signal.throwIfAborted()
-      if (!config.desktop || config.guide || config.dryRun || !image) return
-      task.sharedFrame = { frame: rounds, image }
+      if (!config.desktop || config.guide || config.dryRun || !image || !inScope()) return
+      task.sharedFrame = { frame: rounds, image, scope: shareScope, window: currentWindow() }
       task.actionEvidence?.observed(task.sharedFrame, {
         progressed: actionMadeProgress({
           readback: task.axReadback,
@@ -609,15 +630,23 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
       })
     },
     get actionViews() {
-      const evidence = task.actionEvidence
-      if (!evidence) return []
-      return [evidence.copiedView(), ...evidence.intermediateViews().slice(-2)].filter(Boolean).sort((a, b) => a.frame - b.frame)
+      if (!inScope() || task.axContext?.sensitiveFocused ||
+          task.axContext?.sensitiveBoundaryUnknown) return []
+      return task.actionEvidence?.planningViews({ scope: shareScope, window: currentWindow() }) ?? []
+    },
+    get visibleTextObservation() {
+      return inScope() ? task.visibleTextObservation : null
+    },
+    get screenText() {
+      return visibleTextContext(planTask.visibleTextObservation, task.turnHistory?.hasTurns() ? task.lastVisibleText : null)
     },
     recordDialogueTurn(entry) {
       signal.throwIfAborted()
+      if (!inScope()) return
       planTask.recordSharedFrame(entry?.image)
       if (!task.turnHistory) task.turnHistory = createTurnHistory()
       const { uiControls, uiControlsDelta } = JSON.parse(entry.userText)
+      task.lastVisibleText = task.visibleTextObservation
       task.lastAxPrompt = uiControls || uiControlsDelta
         ? axPromptObservation(task.axContext, { allowReadOnly: config.guide === true })
         : null
@@ -628,7 +657,7 @@ async function modelPlan(host, task, config, memory, signal, { focus, inputHeld,
       )
     },
     get dialogueTurns() {
-      return task.turnHistory?.turns()
+      return inScope() ? task.turnHistory?.turns() : undefined
     },
     get waitWakeup() {
       return task.waitWakeup ?? null

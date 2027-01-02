@@ -4,7 +4,7 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { chromium } from 'playwright-core'
 import { gameControls, launcherConfig } from '../tools/visual/launcher.mjs'
-import { terraConfig, terraTransport } from '../tools/visual/responses.mjs'
+import { chatResponse, terraConfig, terraTransport } from '../tools/visual/responses.mjs'
 import { visualPlanner } from '../tools/visual/plan.mjs'
 import { runVisualTask } from '../tools/visual/runner.mjs'
 
@@ -28,7 +28,7 @@ test('the launcher routes Terra planning and verification through its Responses 
     let body = ''
     for await (const chunk of req) body += chunk
     requests.push({ path: req.url, key: req.headers.authorization, body: JSON.parse(body) })
-    const text = JSON.stringify(requests.length === 1 ? { actions: [{ name: 'done' }] } : { complete: true })
+    const text = JSON.stringify(requests.length === 3 ? { complete: true } : { actions: [{ name: 'done' }] })
     res.end(JSON.stringify({ output: [{ type: 'message', content: [{ type: 'output_text', text }] }] }))
   })
   server.listen(0, '127.0.0.1')
@@ -43,19 +43,36 @@ test('the launcher routes Terra planning and verification through its Responses 
   const input = { context: { goal }, image: 'data:image/jpeg;base64,AA==', size: { width: 800, height: 600 },
     signal: AbortSignal.timeout(5000) }
   assert.equal((await plan(input)).steps[0].name, 'done')
+  assert.equal((await plan({ ...input, temperature: 0.35 })).steps[0].name, 'done')
   assert.equal((await plan({ ...input, checking: true })).complete, true)
-  assert.equal(requests.length, 2)
+  assert.equal(requests.length, 3)
   for (const { path, key, body } of requests) {
     assert.equal(path, '/SKYDIVE_OPENAI_PROXY/responses')
     assert.equal(key, 'Bearer fixture-key')
     assert.doesNotMatch(JSON.stringify(body), /fixture-key/)
     assert.equal(body.model, 'gpt-6.1-terra')
     assert.deepEqual(body.reasoning, { effort: 'none' })
+    assert.deepEqual(body.text, { format: { type: 'json_object' } })
+    assert.match(body.instructions, /\bJSON\b/)
+    assert.ok(body.input.some(({ content }) => content.some(({ type, text }) =>
+      type === 'input_text' && /\bJSON object\b/.test(text))))
+    assert.equal(body.max_tokens, undefined)
+    assert.equal(body.response_format, undefined)
     assert.equal(body.input.at(-1).content.at(-1).type, 'input_image')
     assert.equal(body.prompt_cache_key, requests[0].body.prompt_cache_key)
   }
+  assert.deepEqual(requests.map(({ body }) => body.temperature), [0, 0.35, 0])
+  assert.deepEqual(requests.map(({ body }) => body.max_output_tokens), [1500, 1500, 900])
   assert.ok(requests[0].body.instructions.endsWith(goal))
-  assert.equal(JSON.parse(requests[1].body.input[0].content[0].text).goal, goal)
+  assert.equal(JSON.parse(requests[2].body.input[0].content[0].text).goal, goal)
+})
+
+test('a Responses output limit is reported as truncated to the planner', async () => {
+  const response = chatResponse({ incomplete_details: { reason: 'max_output_tokens' } }, '{"actions":')
+  assert.deepEqual((await response.json()).choices[0], {
+    finish_reason: 'length',
+    message: { content: '{"actions":' },
+  })
 })
 
 test('only an explicit arena session accepts the official run page', async () => {
@@ -149,26 +166,34 @@ test('arena permits the task frame to load but stops on a change to the parent',
   }
 })
 
-test('blind completion receives observed transitions in order and rejects a missing intermediate state', async (t) => {
+test('blind completion receives observed transitions in order and rejects missing or out-of-order evidence', async (t) => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   t.after(() => browser.close())
   const sharp = (await import('sharp')).default
-  for (const showIntermediate of [true, false]) {
+  const edits = {
+    ordered: ['red', 'green'],
+    missing: ['blue', 'green'],
+    'wrong order': ['green', 'red'],
+    restored: ['red', 'blue', 'green'],
+  }
+  const palette = { red: '#dd2020', green: '#20dd20', blue: '#2020dd' }
+  for (const [scenario, colors] of Object.entries(edits)) {
     const page = await browser.newPage({ viewport: { width: 800, height: 600 } })
+    const controls = colors.map((color, index) =>
+      `<div style="position:absolute;left:${50 + index * 180}px;top:50px;width:100px;height:45px"
+       onclick="document.body.style.background='${palette[color]}'">Step ${index + 1}</div>`)
     await page.route('**/*', (route) => route.fulfill({
       contentType: 'text/html',
-      body: `<body style="background:#2020dd">
-        <button style="position:absolute;left:50px;top:50px;width:100px;height:45px"
-                onclick="document.body.style.background='${showIntermediate ? '#dd2020' : '#2020dd'}'">First</button>
-        <button style="position:absolute;left:230px;top:50px;width:100px;height:45px"
-                onclick="document.body.style.background='#20dd20'">Second</button></body>`,
+      body: '<body style="background:#2020dd">' + controls.join('') + '</body>',
     }))
     await page.goto(run)
-    let calls = 0, audited = false
+    let calls = 0, audited = false, auditError
     const result = await runVisualTask({
       page,
       arena: true,
-      goal: 'First show a red view, then finish on a green view.',
+      goal: scenario === 'restored'
+        ? 'Show red, restore the initial blue, then finish on green.'
+        : 'First show a red view, then finish on a green view.',
       config: terraConfig,
       slot: 'chat',
       signal: AbortSignal.timeout(10000),
@@ -183,20 +208,30 @@ test('blind completion receives observed transitions in order and rejects a miss
               .extract({ left: 500, top: 300, width: 1, height: 1 }).raw().toBuffer()
             return ['red', 'green', 'blue'][[r, g, b].indexOf(Math.max(r, g, b))]
           }))
-          assert.deepEqual(colors, showIntermediate ? ['blue', 'red', 'green'] : ['blue', 'green'])
-          assert.ok(!JSON.stringify(messages[0]).includes('claimed success'))
-          const complete = colors.join(',') === 'blue,red,green'
+          const expected = { ordered: ['blue', 'red', 'green'], missing: ['blue', 'green'],
+            'wrong order': ['blue', 'green', 'red'], restored: ['blue', 'red', 'blue', 'green'] }
+          try {
+            assert.deepEqual(colors, expected[scenario])
+            if (scenario === 'restored') {
+              assert.ok(screenshots[0].image_url.url === screenshots[2].image_url.url, 'the restored screenshot matches the initial bytes')
+            }
+            assert.ok(!JSON.stringify(messages[0]).includes('claimed success'))
+          } catch (error) {
+            auditError = error
+            throw error
+          }
+          const complete = ['blue,red,green', 'blue,red,blue,green'].includes(colors.join(','))
           return chatResult(complete ? { complete } : { complete, missing: 'Red view was never shown' })
         }
         calls++
-        if (calls === 1) return chatResult({ actions: [{ name: 'click', x: 100, y: 70 }] })
-        if (calls === 2) return chatResult({ actions: [{ name: 'click', x: 280, y: 70 }] })
-        if (calls === 3) return chatResult({ actions: [{ name: 'done', text: 'claimed success' }] })
+        if (calls <= colors.length) return chatResult({ actions: [{ name: 'click', x: 100 + 180 * (calls - 1), y: 70 }] })
+        if (calls === colors.length + 1) return chatResult({ actions: [{ name: 'done', text: 'claimed success' }] })
         return chatResult({ actions: [{ name: 'blocked', text: 'Intermediate state unverified' }] })
       },
     })
+    if (auditError) throw auditError
     assert.ok(audited)
-    assert.equal(result.phase, showIntermediate ? 'done' : 'blocked')
+    assert.equal(result.phase, scenario === 'ordered' || scenario === 'restored' ? 'done' : 'blocked')
     await page.close()
   }
 })

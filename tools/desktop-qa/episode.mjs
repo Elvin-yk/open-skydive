@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { world } from './world.mjs'
 import { validAction } from './protocol.mjs'
-import { createActionEvidence, isUndoAction } from '../../src/turn-history.mjs'
+import { completionReferences, createActionEvidence, isUndoAction } from '../../src/turn-history.mjs'
 
 export const budget = { ms: 90000, actions: 16, turns: 8, batch: 4 }
 export async function episode(d, t, e, port) {
@@ -18,13 +18,13 @@ export async function episode(d, t, e, port) {
   }
   const initial = await frame()
   const evidence = createActionEvidence()
-  const intermediateViews = () => evidence.completionViews().filter((view) => view.frame !== 0 && view.frame !== index - 1)
-  const infer = async (image, reference) => {
+  const infer = async (image, audit = false) => {
     const turn = { frame: index - 1, historyLength: history.length }
     const source = evidence.copiedView()
-    if (reference) turn.reference = Array.isArray(reference)
-      ? [0, ...intermediateViews().map(({ frame }) => frame)]
-      : 0
+    const refs = audit ? completionReferences({ frame: 0, image: initial }, evidence, image) : []
+    // An unchanged screen still needs a blind completion request.
+    const reference = !audit ? undefined : refs.length > 1 ? refs.map((view) => view.image) : (refs[0]?.image ?? initial)
+    if (audit) turn.reference = refs.length > 1 ? refs.map((view) => view.frame) : (refs[0]?.frame ?? 0)
     else if (source) turn.source = source.frame
     turns.push(turn)
     const response = await fetch('http://127.0.0.1:' + port + '/', {
@@ -50,8 +50,7 @@ export async function episode(d, t, e, port) {
       if (actions.length === 1 && ['done', 'blocked'].includes(actions[0]?.name)) {
         e.report = actions[0]
         if (e.report.name === 'done') {
-          const earlier = intermediateViews()
-          const result = await infer(image, earlier.length ? [initial, ...earlier.map(({ image }) => image)] : initial)
+          const result = await infer(image, true)
           e.accepted = result.complete === true
         }
         return

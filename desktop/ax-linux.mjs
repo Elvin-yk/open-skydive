@@ -1124,6 +1124,7 @@ export function createLinuxAxReader(
           windowId: winInfo.windowId,
           capturedAt: startedAt,
           scope: {
+            occluders: occluders.map((rect) => ({ ...rect })),
             area: { ...area },
             windowRect: { ...winInfo.windowRect },
             panels: panelRects.map((p) => ({ ...p })),
