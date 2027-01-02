@@ -61,6 +61,8 @@ import {
   createAxCollector,
   createLocalAxAccess,
   observeDesktopFrame,
+  resolveAxFocusTarget,
+  waitForAxWakeup,
 } from './ax.mjs'
 import { createGrid } from './grid.mjs'
 import { createControlNumberController, holdPointedControl } from './control-numbers.mjs'
@@ -947,6 +949,52 @@ const host = {
     }
     await request('perform', { action: a, speed: cfg.speed }, signal)
     timing(a.name, started)
+  },
+  async wait(a, cfg, signal, task) {
+    const baseline = task?.lastAxObservation ?? null
+    if (!control || !cfg?.desktop || !cfg.axTree || !session.config.axTree || !supportsAxTree() || !baseline) {
+      await delay(a.ms, signal)
+      return
+    }
+    const startFocus = focusToken()
+    const collector = getAxCollector()
+    if (!collector) {
+      await delay(a.ms, signal)
+      return
+    }
+    await waitForAxWakeup({
+      ms: a.ms,
+      baseline,
+      signal,
+      async snapshot(sig) {
+        if (!control) return null
+        const curFocus = focusToken()
+        if (curFocus !== startFocus) {
+          return { windowId: `focus:${String(curFocus)}`, candidates: [] }
+        }
+        const target = resolveAxFocusTarget(curFocus, {
+          platform: process.platform,
+          resolvePid: resolveAxPid,
+          excludePid: process.pid,
+          sessionType: axSessionType(),
+        })
+        if (!target) return null
+        const panels = win && !win.isDestroyed() ? [win.getBounds()] : []
+        const res = await collector.snapshot(
+          {
+            ...target,
+            area: control.area,
+            panels,
+            maskRects: [],
+            display: axDisplayMeta(control.display),
+            excludePid: process.pid,
+            budgetMs: 120,
+          },
+          sig,
+        )
+        return res?.ok && res.observation ? res.observation : null
+      },
+    })
   },
   preview(a) {
     control?.rememberTarget(a)

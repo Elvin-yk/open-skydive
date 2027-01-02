@@ -2,7 +2,7 @@ import { fork } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 import { Worker } from 'node:worker_threads'
-import { isAxClick } from '../src/actions.mjs'
+import { delay, isAxClick } from '../src/actions.mjs'
 import { compareEvidence } from './capture.mjs'
 import { AX_VISION_SLOTS, SUPPORTED_AX_PLATFORMS, supportsAxTree } from './native-route.mjs'
 
@@ -830,6 +830,158 @@ export function diffAxObservations(
     ...(changed.length ? { changed } : {}),
     totalCount: nextList.length,
   })
+}
+
+const CLOCK_TIME_RE = /\b\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:\s*[ap]m)?\b/gi
+const DURATION_PCT_EN_RE =
+  /\b\d+(?:\.\d+)?\s*(?:(?:ms|s|sec|secs|second|seconds|min|mins|minute|minutes|hr|hrs|hour|hours)\b|%)/gi
+const DURATION_ZH_RE = /\d+(?:\.\d+)?\s*(?:毫秒|秒钟|秒|分钟|分|小时)/g
+
+function normalizeJitterText(text) {
+  if (typeof text !== 'string') return ''
+  return text
+    .replace(CLOCK_TIME_RE, '<TIME>')
+    .replace(DURATION_PCT_EN_RE, '<NUM>')
+    .replace(DURATION_ZH_RE, '<NUM>')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
+}
+
+export function isJitterOnlyTextChange(before, after) {
+  const a = typeof before === 'string' ? before.trim() : ''
+  const b = typeof after === 'string' ? after.trim() : ''
+  if (a === b) return true
+  if (!a || !b) return false
+  const na = normalizeJitterText(a)
+  const nb = normalizeJitterText(b)
+  return na === nb && (na.includes('<time>') || na.includes('<num>'))
+}
+
+function parseNameChange(entry) {
+  const m = /^name: (".*") -> (".*")$/.exec(entry)
+  if (!m) return null
+  try {
+    return [JSON.parse(m[1]), JSON.parse(m[2])]
+  } catch {
+    return null
+  }
+}
+
+export function detectAxWaitWakeup(baselineObservation, nextObservation) {
+  if (!baselineObservation || !nextObservation) return { woke: false }
+  if (baselineObservation.windowId !== nextObservation.windowId) {
+    return { woke: true, reason: 'window_changed' }
+  }
+  if (
+    Boolean(baselineObservation.sensitiveFocused) !== Boolean(nextObservation.sensitiveFocused) ||
+    Boolean(baselineObservation.sensitiveBoundaryUnknown) !== Boolean(nextObservation.sensitiveBoundaryUnknown)
+  ) {
+    return { woke: true, reason: 'sensitive_changed' }
+  }
+  const delta = diffAxObservations(baselineObservation, nextObservation)
+  if (delta === null) return { woke: true, reason: 'major_change' }
+  if (delta.mode === 'sparse' || delta.unchanged) return { woke: false }
+
+  const filteredChanged = []
+  for (const item of delta.changed ?? []) {
+    const meaningful = item.changes.filter((entry) => {
+      if (entry.startsWith('id: ')) return false
+      if (entry.startsWith('name: ')) {
+        const pair = parseNameChange(entry)
+        return pair ? !isJitterOnlyTextChange(pair[0], pair[1]) : true
+      }
+      return true
+    })
+    if (meaningful.length) filteredChanged.push({ ...item, changes: meaningful })
+  }
+
+  const priorById = new Map(visibleSafeCandidates(baselineObservation).map((c) => [c.id, c]))
+  const removedItems = (delta.removed ?? []).map((entry) => {
+    const id = entry.split(':')[0]
+    return { entry, node: priorById.get(id) ?? null }
+  })
+  const matchedRemovedIdx = new Set()
+  const filteredAdded = []
+  for (const added of delta.added ?? []) {
+    const addedNorm = normalizeJitterText(added.name ?? '')
+    const hasJitterToken = addedNorm.includes('<time>') || addedNorm.includes('<num>')
+    let jitterPairIdx = -1
+    if (hasJitterToken) {
+      jitterPairIdx = removedItems.findIndex(
+        (r, idx) =>
+          !matchedRemovedIdx.has(idx) &&
+          r.node &&
+          r.node.role === added.role &&
+          (r.node.context ?? '') === (added.context ?? '') &&
+          isJitterOnlyTextChange(r.node.name ?? '', added.name ?? ''),
+      )
+    }
+    if (jitterPairIdx >= 0) {
+      matchedRemovedIdx.add(jitterPairIdx)
+    } else {
+      filteredAdded.push(added)
+    }
+  }
+  const filteredRemoved = removedItems.filter((_, idx) => !matchedRemovedIdx.has(idx)).map((r) => r.entry)
+
+  if (!filteredAdded.length && !filteredRemoved.length && !filteredChanged.length) {
+    return { woke: false }
+  }
+  return {
+    woke: true,
+    reason: 'ax_delta',
+    delta: Object.freeze({
+      ...(filteredAdded.length ? { added: filteredAdded } : {}),
+      ...(filteredRemoved.length ? { removed: filteredRemoved } : {}),
+      ...(filteredChanged.length ? { changed: filteredChanged } : {}),
+      totalCount: delta.totalCount,
+    }),
+  }
+}
+
+export async function waitForAxWakeup({
+  ms,
+  baseline,
+  snapshot,
+  signal,
+  pollMs = 150,
+  delayFn = delay,
+  now = () => performance.now(),
+} = {}) {
+  const startedAt = now()
+  const waitSignal = signal ?? new AbortController().signal
+  if (!Number.isFinite(ms) || ms <= 0) {
+    return { woke: false, reason: 'timer', elapsedMs: 0 }
+  }
+  if (!baseline || typeof snapshot !== 'function' || ms <= pollMs) {
+    await delayFn(ms, waitSignal)
+    return { woke: false, reason: 'timer', elapsedMs: roundMs(now() - startedAt) }
+  }
+  while (true) {
+    const remaining = ms - (now() - startedAt)
+    if (remaining <= 0) break
+    await delayFn(Math.min(pollMs, remaining), waitSignal)
+    if (waitSignal.aborted) break
+    let next = null
+    try {
+      next = await snapshot(waitSignal)
+    } catch (err) {
+      if (waitSignal.aborted) throw err
+    }
+    if (!next) continue
+    const check = detectAxWaitWakeup(baseline, next)
+    if (check.woke) {
+      return {
+        woke: true,
+        reason: check.reason,
+        ...(check.delta ? { delta: check.delta } : {}),
+        observation: next,
+        elapsedMs: roundMs(now() - startedAt),
+      }
+    }
+  }
+  return { woke: false, reason: 'timeout', elapsedMs: roundMs(now() - startedAt) }
 }
 
 // Shared post-click evidence + frame-bound AX registration used by desktop/main.mjs

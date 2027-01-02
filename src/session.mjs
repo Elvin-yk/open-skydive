@@ -2882,8 +2882,10 @@ export class Session {
             generation: task.progress.generation,
           })
         : null
-    if (a.name === 'wait') await delay(a.ms, signal)
-    else if (cfg.dryRun && typeof this.host.perform !== 'function' && !visibleOnly.has(a.name)) {
+    if (a.name === 'wait') {
+      if (typeof this.host.wait === 'function') await this.host.wait(a, cfg, signal, task)
+      else await delay(a.ms, signal)
+    } else if (cfg.dryRun && typeof this.host.perform !== 'function' && !visibleOnly.has(a.name)) {
       if (a.x != null && a.y != null) {
         this.host.previewAnnotation?.({
           name: 'mark',
